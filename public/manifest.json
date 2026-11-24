@@ -1,0 +1,25 @@
+{
+  "name": "PAUD Gembira RW 06 — Sistem Perkembangan Anak",
+  "short_name": "PAUD Gembira",
+  "description": "Sistem Informasi Perkembangan Anak & Rapor Naratif untuk Guru PAUD Gembira RW 06.",
+  "start_url": "/masuk",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F8FA",
+  "theme_color": "#4E61F6",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
