@@ -9,11 +9,20 @@ import { Button } from "@/components/ui/Button";
 import { PwaInstallSheet } from "@/components/pwa/PwaInstallSheet";
 import { offlineDb } from "@/lib/offline/db";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  clearActiveUserProfile,
+  loadActiveUserProfile,
+  refreshActiveUserProfileFromSupabase,
+  type ActiveUserProfile,
+} from "@/lib/auth/sessionProfile";
 
 function AkunContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  const [userProfile, setUserProfile] = useState<ActiveUserProfile>(() =>
+    loadActiveUserProfile("guru")
+  );
   const [pendingCount, setPendingCount] = useState(0);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [showInstallSheet, setShowInstallSheet] = useState(false);
@@ -22,6 +31,12 @@ function AkunContent() {
   );
 
   useEffect(() => {
+    refreshActiveUserProfileFromSupabase()
+      .then((fresh) => {
+        if (fresh) setUserProfile(fresh);
+      })
+      .catch(() => {});
+
     offlineDb.syncQueue
       .where("status")
       .equals("pending")
@@ -31,6 +46,7 @@ function AkunContent() {
   }, []);
 
   const handleLogout = async () => {
+    clearActiveUserProfile();
     if (isSupabaseConfigured()) {
       const supabase = createClient();
       await supabase?.auth.signOut();
@@ -58,17 +74,17 @@ function AkunContent() {
         {/* Kartu Akun Guru */}
         <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex items-center gap-[14px]">
           <div className="size-[48px] rounded-full bg-[#4E61F6] text-white text-[18px] font-semibold flex items-center justify-center shrink-0">
-            RS
+            {userProfile.inisial}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
-              Rina Pratiwi
+            <p className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E] truncate">
+              {userProfile.nama}
             </p>
             <p className="text-[12px] leading-[16px] text-[#6B7085]">
-              Guru · Wali Kelas A
+              {userProfile.roleLabel}
             </p>
             <p className="text-[12px] leading-[16px] text-[#6B7085] truncate">
-              rina.pratiwi@paudgembira.sch.id
+              {userProfile.email}
             </p>
           </div>
         </section>

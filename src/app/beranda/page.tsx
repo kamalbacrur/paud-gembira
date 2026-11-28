@@ -13,8 +13,16 @@ import {
   type ObservasiItem,
 } from "@/lib/data/guruStore";
 import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
+import {
+  loadActiveUserProfile,
+  refreshActiveUserProfileFromSupabase,
+  type ActiveUserProfile,
+} from "@/lib/auth/sessionProfile";
 
 export default function BerandaPage() {
+  const [userProfile, setUserProfile] = useState<ActiveUserProfile>(() =>
+    loadActiveUserProfile("guru")
+  );
   const [kegiatanList, setKegiatanList] = useState<KegiatanItem[]>(() =>
     loadKegiatanList()
   );
@@ -23,6 +31,12 @@ export default function BerandaPage() {
   );
 
   useEffect(() => {
+    refreshActiveUserProfileFromSupabase()
+      .then((fresh) => {
+        if (fresh) setUserProfile(fresh);
+      })
+      .catch(() => {});
+
     hydrateGuruDataFromSupabase()
       .then((hydrated) => {
         if (hydrated) {
@@ -57,14 +71,14 @@ export default function BerandaPage() {
           aria-label="Buka profil dan pengaturan"
           className="size-[48px] rounded-full bg-[#4E61F6] text-white flex items-center justify-center shrink-0 text-[20px] font-semibold hover:bg-[#3D50E0] transition-colors"
         >
-          RS
+          {userProfile.inisial}
         </Link>
         <Link href="/akun" className="flex-1 min-w-0 flex flex-col">
           <h1 className="text-[18px] font-semibold leading-[26px] text-[#0E0E0E] truncate">
-            Selamat pagi, Bu Rina
+            Selamat pagi, {userProfile.nama}
           </h1>
           <p className="text-[14px] leading-[20px] text-[#646464] truncate">
-            Kelas A · Senin, 13 Oktober 2026
+            {userProfile.kelas} · Senin, 13 Oktober 2026
           </p>
         </Link>
         <Link

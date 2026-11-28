@@ -9,6 +9,11 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Alert } from "@/components/ui/Alert";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  buildProfileFromEmail,
+  saveActiveUserProfile,
+  type UserRole,
+} from "@/lib/auth/sessionProfile";
 
 type AuthScreenMode = "form" | "offline" | "session-expired";
 
@@ -147,7 +152,7 @@ function MasukContent() {
           if (!error && data.user) {
             const { data: profile } = await supabase
               .from("pengguna")
-              .select("status_aktif, peran")
+              .select("id_pengguna, status_aktif, peran, email")
               .eq("auth_user_id", data.user.id)
               .maybeSingle();
 
@@ -162,13 +167,34 @@ function MasukContent() {
               return;
             }
 
-            const resolvedRole =
-              profile?.peran ??
+            let namaGuru: string | undefined;
+            if (profile?.id_pengguna) {
+              const { data: guruRow } = await supabase
+                .from("guru")
+                .select("nama_guru")
+                .eq("id_pengguna", profile.id_pengguna)
+                .maybeSingle();
+              if (guruRow?.nama_guru) {
+                namaGuru = guruRow.nama_guru;
+              }
+            }
+
+            const resolvedRole: UserRole =
+              (profile?.peran as UserRole | undefined) ??
               (KEPALA_DEMO_USERS.has(email)
                 ? "kepala_paud"
                 : OPERATOR_DEMO_USERS.has(email)
                   ? "operator"
                   : "guru");
+
+            saveActiveUserProfile(
+              buildProfileFromEmail(
+                profile?.email ?? data.user.email ?? email,
+                resolvedRole,
+                "supabase",
+                namaGuru
+              )
+            );
 
             if (resolvedRole === "kepala_paud") {
               router.push("/kepala");
@@ -180,6 +206,16 @@ function MasukContent() {
             }
 
             router.push("/beranda");
+            return;
+          }
+
+          if (error?.message?.toLowerCase().includes("email not confirmed")) {
+            setAlertState({
+              type: "mismatch",
+              title: "Email akun belum dikonfirmasi",
+              description:
+                "Buka Supabase → Authentication → Users, lalu pastikan email sudah terkonfirmasi (Auto Confirm User).",
+            });
             return;
           }
 
@@ -216,15 +252,28 @@ function MasukContent() {
       }
 
       if (trimmedPass === "paud1234") {
+        const resolvedEmail = trimmedUser.includes("@")
+          ? lowerUser
+          : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
+
         if (GURU_DEMO_USERS.has(lowerUser)) {
+          saveActiveUserProfile(
+            buildProfileFromEmail(resolvedEmail, "guru", "demo")
+          );
           router.push("/beranda");
           return;
         }
         if (KEPALA_DEMO_USERS.has(lowerUser)) {
+          saveActiveUserProfile(
+            buildProfileFromEmail(resolvedEmail, "kepala_paud", "demo")
+          );
           router.push("/kepala");
           return;
         }
         if (OPERATOR_DEMO_USERS.has(lowerUser)) {
+          saveActiveUserProfile(
+            buildProfileFromEmail(resolvedEmail, "operator", "demo")
+          );
           router.push("/operator");
           return;
         }

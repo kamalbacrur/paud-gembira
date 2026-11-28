@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -14,6 +14,14 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  clearActiveUserProfile,
+  getDefaultProfileForRole,
+  loadActiveUserProfile,
+  refreshActiveUserProfileFromSupabase,
+  type ActiveUserProfile,
+} from "@/lib/auth/sessionProfile";
 
 interface DesktopNavItem {
   label: string;
@@ -91,20 +99,37 @@ export function DesktopShell({
   const router = useRouter();
 
   const navItems = role === "kepala" ? KEPALA_NAV : OPERATOR_NAV;
-  const userInfo =
-    role === "kepala"
-      ? {
-          initials: "SW",
-          name: "Sari Wulandari",
-          roleLabel: "Kepala PAUD",
-          email: "sari.wulandari@paudgembira.sch.id",
-        }
-      : {
-          initials: "OP",
-          name: "Andi Pratama",
-          roleLabel: "Operator PAUD",
-          email: "operator@paudgembira.sch.id",
-        };
+  const expectedRole = role === "kepala" ? "kepala_paud" : "operator";
+  const [activeProfile, setActiveProfile] = useState<ActiveUserProfile>(() => {
+    const loaded = loadActiveUserProfile(expectedRole);
+    return loaded.peran === expectedRole
+      ? loaded
+      : getDefaultProfileForRole(expectedRole);
+  });
+
+  useEffect(() => {
+    refreshActiveUserProfileFromSupabase()
+      .then((fresh) => {
+        if (fresh) setActiveProfile(fresh);
+      })
+      .catch(() => {});
+  }, []);
+
+  const userInfo = {
+    initials: activeProfile.inisial,
+    name: activeProfile.nama,
+    roleLabel: role === "kepala" ? "Kepala PAUD" : "Operator PAUD",
+    email: activeProfile.email,
+  };
+
+  const handleLogout = async () => {
+    clearActiveUserProfile();
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      await supabase?.auth.signOut();
+    }
+    router.push("/masuk");
+  };
 
   return (
     <div className="min-h-dvh w-full bg-[#F7F8FA] flex">
@@ -169,7 +194,7 @@ export function DesktopShell({
           </div>
           <button
             type="button"
-            onClick={() => router.push("/masuk")}
+            onClick={handleLogout}
             className="h-[38px] w-full rounded-[10px] border border-[#E6E8EE] text-[13px] font-semibold text-[#646464] hover:border-[#EE443F] hover:text-[#EE443F] hover:bg-[#FDECEC]/40 flex items-center justify-center gap-[8px] transition-colors cursor-pointer"
           >
             <LogOut className="size-[15px]" />
