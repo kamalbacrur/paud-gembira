@@ -15,6 +15,7 @@ import {
   saveKaryaList,
   type HasilKaryaItem,
 } from "@/lib/data/guruStore";
+import { syncHasilKaryaToSupabase } from "@/lib/supabase/syncService";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -32,8 +33,10 @@ export default function UnggahHasilKaryaPage() {
     name: string;
     sizeMb: string;
     previewUrl?: string;
+    rawFile?: File;
     status: "ready" | "too-large" | "unsupported";
   } | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [errorAlert, setErrorAlert] = useState<{
     title: string;
     description: string;
@@ -87,6 +90,7 @@ export default function UnggahHasilKaryaPage() {
       name: file.name,
       sizeMb: `${sizeMb} MB`,
       previewUrl,
+      rawFile: file,
       status: "ready",
     });
 
@@ -95,7 +99,7 @@ export default function UnggahHasilKaryaPage() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setJudulError("");
 
@@ -112,25 +116,40 @@ export default function UnggahHasilKaryaPage() {
       return;
     }
 
-    const newKarya: HasilKaryaItem = {
-      id: `kry-${Date.now()}`,
-      anakId: selectedAnak.id,
-      kegiatanId: "keg-1",
-      judulKarya: judulKarya.trim(),
-      namaFile: selectedFile.name,
-      ukuranLabel: selectedFile.sizeMb,
-      previewUrl: selectedFile.previewUrl,
-      keterangan:
-        keterangan.trim() ||
-        `${selectedAnak.nama} menyelesaikan karya ${judulKarya.trim()} dengan antusias.`,
-      tanggalLabel: "13 Okt 2026",
-      aspek: "Seni & Motorik Halus",
-      synced: typeof navigator === "undefined" ? true : navigator.onLine,
-    };
+    setIsUploading(true);
+    try {
+      const newKarya: HasilKaryaItem = {
+        id: `kry-${Date.now()}`,
+        anakId: selectedAnak.id,
+        kegiatanId: "keg-1",
+        judulKarya: judulKarya.trim(),
+        namaFile: selectedFile.name,
+        ukuranLabel: selectedFile.sizeMb,
+        previewUrl: selectedFile.previewUrl,
+        keterangan:
+          keterangan.trim() ||
+          `${selectedAnak.nama} menyelesaikan karya ${judulKarya.trim()} dengan antusias.`,
+        tanggalLabel: "13 Okt 2026",
+        aspek: "Seni & Motorik Halus",
+        synced: typeof navigator === "undefined" ? true : navigator.onLine,
+      };
 
-    const existing = loadKaryaList();
-    saveKaryaList([newKarya, ...existing]);
-    router.push("/catatan?tab=karya&tersimpan=karya");
+      const result = await syncHasilKaryaToSupabase(
+        newKarya,
+        selectedFile.rawFile
+      );
+      const savedKarya: HasilKaryaItem = {
+        ...newKarya,
+        previewUrl: result.signedUrl ?? newKarya.previewUrl,
+        synced: result.synced,
+      };
+
+      const existing = loadKaryaList();
+      saveKaryaList([savedKarya, ...existing]);
+      router.push("/catatan?tab=karya&tersimpan=karya");
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   return (
@@ -274,7 +293,9 @@ export default function UnggahHasilKaryaPage() {
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">Unggah Karya</Button>
+          <Button type="submit" disabled={isUploading}>
+            {isUploading ? "Mengunggah..." : "Unggah Karya"}
+          </Button>
         </footer>
       </form>
 

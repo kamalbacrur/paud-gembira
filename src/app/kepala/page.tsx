@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Eye, MessageSquareWarning, X } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
@@ -11,6 +11,10 @@ import {
   saveRaporList,
   type RaporItem,
 } from "@/lib/data/guruStore";
+import {
+  hydrateGuruDataFromSupabase,
+  syncRaporToSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function DasborKepalaPage() {
   const [raporList, setRaporList] = useState<RaporItem[]>(() => loadRaporList());
@@ -19,6 +23,16 @@ export default function DasborKepalaPage() {
   const [noteError, setNoteError] = useState("");
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((hydrated) => {
+        if (hydrated) {
+          setRaporList(loadRaporList());
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const getAnak = (id: number) =>
     ANAK_KELAS_A.find((a) => a.id === id) ?? ANAK_KELAS_A[0];
@@ -29,6 +43,7 @@ export default function DasborKepalaPage() {
     );
     saveRaporList(next);
     setRaporList(next);
+    syncRaporToSupabase(updated).catch(() => {});
     setSelectedRapor(null);
     setShowApproveConfirm(false);
     setRevisiNote("");

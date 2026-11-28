@@ -14,6 +14,7 @@ import {
   saveRaporList,
   type RaporItem,
 } from "@/lib/data/guruStore";
+import { syncRaporToSupabase } from "@/lib/supabase/syncService";
 
 function DetailRaporContent() {
   const params = useParams<{ anakId: string }>();
@@ -57,6 +58,7 @@ function DetailRaporContent() {
     );
     saveRaporList(next);
     setRapor(updated);
+    syncRaporToSupabase(updated).catch(() => {});
   };
 
   // 4.2 -> 4.3 -> 4.4

@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import { ANAK_KELAS_A } from "@/lib/data/guruStore";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
+import {
+  flushOfflineSyncQueue,
+  getSyncConnectionStatus,
+} from "@/lib/supabase/syncService";
 
 export default function ModeOfflinePage() {
   const [pendingItems, setPendingItems] = useState<OfflineSyncItem[]>([]);
@@ -16,13 +20,18 @@ export default function ModeOfflinePage() {
   const [syncError, setSyncError] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState<string | null>(null);
   const [offlineCacheEnabled, setOfflineCacheEnabled] = useState(true);
+  const [connectionMode, setConnectionMode] = useState<"supabase" | "demo">("demo");
 
   useEffect(() => {
     offlineDb.syncQueue
       .where("status")
-      .equals("pending")
+      .anyOf("pending", "failed")
       .toArray()
       .then((list) => setPendingItems(list))
+      .catch(() => {});
+
+    getSyncConnectionStatus()
+      .then((res) => setConnectionMode(res.mode))
       .catch(() => {});
   }, []);
 
@@ -36,28 +45,44 @@ export default function ModeOfflinePage() {
     }
 
     setIsSyncing(true);
-    await new Promise((r) => setTimeout(r, 700));
+    try {
+      const result = await flushOfflineSyncQueue();
+      setConnectionMode(result.mode);
 
-    if (pendingItems.length > 0) {
-      await Promise.all(
-        pendingItems
-          .filter((i) => i.id !== undefined)
-          .map((i) => offlineDb.syncQueue.update(i.id!, { status: "synced" }))
+      const remaining = await offlineDb.syncQueue
+        .where("status")
+        .anyOf("pending", "failed")
+        .toArray();
+      setPendingItems(remaining);
+
+      if (result.failedCount > 0) {
+        setSyncError(true);
+      } else if (result.syncedCount > 0) {
+        setSyncSuccess(
+          result.mode === "supabase"
+            ? `${result.syncedCount} catatan berhasil dikirim ke Supabase.`
+            : `${result.syncedCount} catatan berhasil disinkronkan (Mode Demo Lokal).`
+        );
+      } else {
+        setSyncSuccess(
+          result.mode === "supabase"
+            ? "Semua data sudah tersinkron dengan Supabase."
+            : "Semua data sudah tersinkron (Mode Demo Lokal)."
+        );
+      }
+
+      const now = new Date();
+      setLastSync(
+        `Hari ini, ${now.getHours().toString().padStart(2, "0")}.${now
+          .getMinutes()
+          .toString()
+          .padStart(2, "0")}`
       );
-      setSyncSuccess(`${pendingItems.length} catatan berhasil dikirim ke server.`);
-      setPendingItems([]);
-    } else {
-      setSyncSuccess("Semua data sudah tersinkron dengan server.");
+    } catch {
+      setSyncError(true);
+    } finally {
+      setIsSyncing(false);
     }
-
-    const now = new Date();
-    setLastSync(
-      `Hari ini, ${now.getHours().toString().padStart(2, "0")}.${now
-        .getMinutes()
-        .toString()
-        .padStart(2, "0")}`
-    );
-    setIsSyncing(false);
   };
 
   return (
@@ -111,6 +136,15 @@ export default function ModeOfflinePage() {
                   : "text-[#2B8A44]",
             },
             { label: "Terakhir sinkron", value: lastSync, highlight: "text-[#1E2235]" },
+            {
+              label: "Server database",
+              value:
+                connectionMode === "supabase"
+                  ? "Terhubung Supabase"
+                  : "Mode Demo Lokal",
+              highlight:
+                connectionMode === "supabase" ? "text-[#2B8A44]" : "text-[#4E61F6]",
+            },
             {
               label: "Data offline",
               value: `Kelas A · ${ANAK_KELAS_A.length} anak`,

@@ -14,7 +14,7 @@ import {
   saveAnekdotList,
   type AnekdotItem,
 } from "@/lib/data/guruStore";
-import { offlineDb } from "@/lib/offline/db";
+import { syncAnekdotToSupabase } from "@/lib/supabase/syncService";
 
 export default function TambahAnekdotPage() {
   const router = useRouter();
@@ -82,24 +82,10 @@ export default function TambahAnekdotPage() {
       synced: isOnline,
     };
 
+    const result = await syncAnekdotToSupabase(newItem);
+    const savedItem: AnekdotItem = { ...newItem, synced: result.synced };
     const existing = loadAnekdotList();
-    saveAnekdotList([newItem, ...existing]);
-
-    if (!isOnline) {
-      await offlineDb.syncQueue.add({
-        clientId: crypto.randomUUID(),
-        table: "catatan_anekdot",
-        action: "insert",
-        payload: {
-          anakNama: selectedAnak.nama,
-          kegiatanJudul: newItem.tempat,
-          uraian: newItem.uraianKejadian,
-        },
-        status: "pending",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
+    saveAnekdotList([savedItem, ...existing]);
 
     router.push("/catatan?tab=anekdot&tersimpan=anekdot");
   };

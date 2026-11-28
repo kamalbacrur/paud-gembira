@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -14,6 +14,11 @@ import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { INITIAL_ANAK_CMS, type AnakCmsItem } from "@/lib/data/cmsStore";
+import {
+  createAnakInSupabase,
+  deleteAnakInSupabase,
+  fetchAnakCmsFromSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function OperatorDataAnakPage() {
   const [anakList, setAnakList] = useState<AnakCmsItem[]>(INITIAL_ANAK_CMS);
@@ -23,6 +28,16 @@ export default function OperatorDataAnakPage() {
   const [deleteTarget, setDeleteTarget] = useState<AnakCmsItem | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [isZipping, setIsZipping] = useState(false);
+
+  useEffect(() => {
+    fetchAnakCmsFromSupabase()
+      .then((rows) => {
+        if (rows && rows.length > 0) {
+          setAnakList(rows);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Form Tambah Anak (8.3 & 8.5)
   const [nomorInduk, setNomorInduk] = useState("");
@@ -38,7 +53,7 @@ export default function OperatorDataAnakPage() {
       : true
   );
 
-  const handleAddAnak = (e: React.FormEvent) => {
+  const handleAddAnak = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
     if (!nomorInduk.trim() || !namaAnak.trim() || !namaOrangTua.trim()) {
@@ -50,8 +65,18 @@ export default function OperatorDataAnakPage() {
       return;
     }
 
+    const dbRes = await createAnakInSupabase({
+      nomorInduk: nomorInduk.trim(),
+      namaAnak: namaAnak.trim(),
+      kelas,
+      jenisKelamin: "P",
+      tanggalLahir: "2021-08-15",
+      namaOrangTua: namaOrangTua.trim(),
+      noTeleponOrtu: "0812-0000-1234",
+    });
+
     const created: AnakCmsItem = {
-      id: Date.now(),
+      id: dbRes.id ?? Date.now(),
       nomorInduk: nomorInduk.trim(),
       namaAnak: namaAnak.trim(),
       kelas,
@@ -67,13 +92,22 @@ export default function OperatorDataAnakPage() {
     setNomorInduk("");
     setNamaAnak("");
     setNamaOrangTua("");
-    setBanner(`Data anak "${created.namaAnak}" berhasil disimpan.`);
+    setBanner(
+      dbRes.synced
+        ? `Data anak "${created.namaAnak}" berhasil disimpan ke Supabase.`
+        : `Data anak "${created.namaAnak}" berhasil disimpan (Mode Demo Lokal).`
+    );
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteTarget) return;
+    const synced = await deleteAnakInSupabase(deleteTarget.id);
     setAnakList((prev) => prev.filter((a) => a.id !== deleteTarget.id));
-    setBanner(`Data anak "${deleteTarget.namaAnak}" berhasil dihapus.`);
+    setBanner(
+      synced
+        ? `Data anak "${deleteTarget.namaAnak}" berhasil dihapus dari Supabase.`
+        : `Data anak "${deleteTarget.namaAnak}" berhasil dihapus.`
+    );
     setDeleteTarget(null);
   };
 

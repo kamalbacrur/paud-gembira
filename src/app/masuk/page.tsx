@@ -89,29 +89,26 @@ function MasukContent() {
     setIsLoading(true);
 
     try {
+      const lowerUser = trimmedUser.toLowerCase();
+      const USERNAME_EMAIL_MAP: Record<string, string> = {
+        "bu.rina": "rina.pratiwi@paudgembira.sch.id",
+        "bu.sari": "sari.wulandari@paudgembira.sch.id",
+        operator: "operator@paudgembira.sch.id",
+      };
+
       if (isSupabaseConfigured()) {
         const supabase = createClient();
         if (supabase) {
           const email = trimmedUser.includes("@")
-            ? trimmedUser
-            : `${trimmedUser}@paudgembira.sch.id`;
+            ? lowerUser
+            : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@paudgembira.sch.id`;
 
           const { data, error } = await supabase.auth.signInWithPassword({
             email,
             password: trimmedPass,
           });
 
-          if (error) {
-            setAlertState({
-              type: "mismatch",
-              title: "Nama pengguna atau kata sandi belum cocok",
-              description: "Coba periksa lagi, ya. Huruf besar dan kecil dibedakan.",
-            });
-            setPasswordError("Kata sandi tidak cocok dengan nama pengguna");
-            return;
-          }
-
-          if (data.user) {
+          if (!error && data.user) {
             const { data: profile } = await supabase
               .from("pengguna")
               .select("status_aktif, peran")
@@ -137,17 +134,35 @@ function MasukContent() {
               router.push("/operator");
               return;
             }
+
+            router.push("/beranda");
+            return;
           }
 
-          router.push("/beranda");
-          return;
+          // Jika bukan akun demo bawaan, langsung tampilkan error dari Supabase Auth
+          const isDemoAccount =
+            trimmedPass === "paud1234" &&
+            (lowerUser === "bu.rina" ||
+              lowerUser === "rina.pratiwi@paudgembira.sch.id" ||
+              lowerUser === "bu.sari" ||
+              lowerUser === "sari.wulandari@paudgembira.sch.id" ||
+              lowerUser === "operator" ||
+              lowerUser === "operator@paudgembira.sch.id");
+
+          if (!isDemoAccount && lowerUser !== "bu.nonaktif") {
+            setAlertState({
+              type: "mismatch",
+              title: "Nama pengguna atau kata sandi belum cocok",
+              description: "Coba periksa lagi, ya. Huruf besar dan kecil dibedakan.",
+            });
+            setPasswordError("Kata sandi tidak cocok dengan nama pengguna");
+            return;
+          }
         }
       }
 
       // Mode demo lokal (1 link masuk -> otomatis arahkan sesuai peran)
       await new Promise((r) => setTimeout(r, 350));
-
-      const lowerUser = trimmedUser.toLowerCase();
 
       if (lowerUser === "bu.nonaktif") {
         setAlertState({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
@@ -12,10 +12,26 @@ import {
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
 export default function BerandaPage() {
-  const [kegiatanList] = useState<KegiatanItem[]>(() => loadKegiatanList());
-  const [observasiList] = useState<ObservasiItem[]>(() => loadObservasiList());
+  const [kegiatanList, setKegiatanList] = useState<KegiatanItem[]>(() =>
+    loadKegiatanList()
+  );
+  const [observasiList, setObservasiList] = useState<ObservasiItem[]>(() =>
+    loadObservasiList()
+  );
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((hydrated) => {
+        if (hydrated) {
+          setKegiatanList(loadKegiatanList());
+          setObservasiList(loadObservasiList());
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [showInstallSheet, setShowInstallSheet] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     const seen = window.sessionStorage.getItem("pg_pwa_prompt_seen");

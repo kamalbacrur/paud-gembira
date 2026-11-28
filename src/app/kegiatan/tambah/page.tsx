@@ -13,7 +13,7 @@ import {
   saveKegiatanList,
   type KegiatanItem,
 } from "@/lib/data/guruStore";
-import { offlineDb } from "@/lib/offline/db";
+import { syncKegiatanToSupabase } from "@/lib/supabase/syncService";
 
 export default function TambahKegiatanPage() {
   const router = useRouter();
@@ -82,20 +82,9 @@ export default function TambahKegiatanPage() {
       pesertaIds: selectedIds,
     };
 
+    await syncKegiatanToSupabase(newItem);
     const existing = loadKegiatanList();
     saveKegiatanList([newItem, ...existing]);
-
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      await offlineDb.syncQueue.add({
-        clientId: crypto.randomUUID(),
-        table: "kegiatan_pembelajaran",
-        action: "insert",
-        payload: { judul: newItem.judul, kegiatanJudul: newItem.tema },
-        status: "pending",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-    }
 
     router.push("/kegiatan?tersimpan=1");
   };

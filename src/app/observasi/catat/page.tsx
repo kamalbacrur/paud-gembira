@@ -17,7 +17,7 @@ import {
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
-import { offlineDb } from "@/lib/offline/db";
+import { syncObservasiToSupabase } from "@/lib/supabase/syncService";
 
 function CatatObservasiContent() {
   const router = useRouter();
@@ -71,25 +71,10 @@ function CatatObservasiContent() {
       synced: isOnline,
     };
 
+    const result = await syncObservasiToSupabase(newObs);
+    const savedObs: ObservasiItem = { ...newObs, synced: result.synced };
     const existing = loadObservasiList();
-    saveObservasiList([newObs, ...existing]);
-
-    if (!isOnline) {
-      await offlineDb.syncQueue.add({
-        clientId: crypto.randomUUID(),
-        table: "observasi",
-        action: "insert",
-        payload: {
-          anakNama: selectedAnak.nama,
-          kegiatanJudul: kegiatan?.judul ?? "Kegiatan Kelas A",
-          capaian,
-          catatan: catatan.trim(),
-        },
-        status: "pending",
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-      });
-    }
+    saveObservasiList([savedObs, ...existing]);
 
     router.push("/kegiatan?tersimpan=observasi");
   };
