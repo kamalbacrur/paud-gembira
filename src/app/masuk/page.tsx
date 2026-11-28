@@ -91,17 +91,53 @@ function MasukContent() {
     try {
       const lowerUser = trimmedUser.toLowerCase();
       const USERNAME_EMAIL_MAP: Record<string, string> = {
+        marsuli: "marsuli@gmail.com",
+        fitri: "fitri@gmail.com",
+        eka: "eka@gmail.com",
+        ade: "ade@gmail.com",
+        handarti: "handarti@gmail.com",
+        adminpaud: "adminpaud@gmail.com",
+        kepsek06: "kepsek06@gmail.com",
         "bu.rina": "rina.pratiwi@paudgembira.sch.id",
         "bu.sari": "sari.wulandari@paudgembira.sch.id",
         operator: "operator@paudgembira.sch.id",
       };
+
+      const GURU_DEMO_USERS = new Set([
+        "marsuli",
+        "marsuli@gmail.com",
+        "fitri",
+        "fitri@gmail.com",
+        "eka",
+        "eka@gmail.com",
+        "ade",
+        "ade@gmail.com",
+        "handarti",
+        "handarti@gmail.com",
+        "bu.rina",
+        "rina.pratiwi@paudgembira.sch.id",
+      ]);
+
+      const KEPALA_DEMO_USERS = new Set([
+        "kepsek06",
+        "kepsek06@gmail.com",
+        "bu.sari",
+        "sari.wulandari@paudgembira.sch.id",
+      ]);
+
+      const OPERATOR_DEMO_USERS = new Set([
+        "adminpaud",
+        "adminpaud@gmail.com",
+        "operator",
+        "operator@paudgembira.sch.id",
+      ]);
 
       if (isSupabaseConfigured()) {
         const supabase = createClient();
         if (supabase) {
           const email = trimmedUser.includes("@")
             ? lowerUser
-            : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@paudgembira.sch.id`;
+            : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
 
           const { data, error } = await supabase.auth.signInWithPassword({
             email,
@@ -126,11 +162,19 @@ function MasukContent() {
               return;
             }
 
-            if (profile?.peran === "kepala_paud") {
+            const resolvedRole =
+              profile?.peran ??
+              (KEPALA_DEMO_USERS.has(email)
+                ? "kepala_paud"
+                : OPERATOR_DEMO_USERS.has(email)
+                  ? "operator"
+                  : "guru");
+
+            if (resolvedRole === "kepala_paud") {
               router.push("/kepala");
               return;
             }
-            if (profile?.peran === "operator") {
+            if (resolvedRole === "operator") {
               router.push("/operator");
               return;
             }
@@ -139,15 +183,12 @@ function MasukContent() {
             return;
           }
 
-          // Jika bukan akun demo bawaan, langsung tampilkan error dari Supabase Auth
+          // Jika bukan akun test/demo bawaan, langsung tampilkan error dari Supabase Auth
           const isDemoAccount =
             trimmedPass === "paud1234" &&
-            (lowerUser === "bu.rina" ||
-              lowerUser === "rina.pratiwi@paudgembira.sch.id" ||
-              lowerUser === "bu.sari" ||
-              lowerUser === "sari.wulandari@paudgembira.sch.id" ||
-              lowerUser === "operator" ||
-              lowerUser === "operator@paudgembira.sch.id");
+            (GURU_DEMO_USERS.has(lowerUser) ||
+              KEPALA_DEMO_USERS.has(lowerUser) ||
+              OPERATOR_DEMO_USERS.has(lowerUser));
 
           if (!isDemoAccount && lowerUser !== "bu.nonaktif") {
             setAlertState({
@@ -175,15 +216,15 @@ function MasukContent() {
       }
 
       if (trimmedPass === "paud1234") {
-        if (lowerUser === "bu.rina" || lowerUser === "rina.pratiwi@paudgembira.sch.id") {
+        if (GURU_DEMO_USERS.has(lowerUser)) {
           router.push("/beranda");
           return;
         }
-        if (lowerUser === "bu.sari" || lowerUser === "sari.wulandari@paudgembira.sch.id") {
+        if (KEPALA_DEMO_USERS.has(lowerUser)) {
           router.push("/kepala");
           return;
         }
-        if (lowerUser === "operator" || lowerUser === "operator@paudgembira.sch.id") {
+        if (OPERATOR_DEMO_USERS.has(lowerUser)) {
           router.push("/operator");
           return;
         }
