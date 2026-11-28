@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   loadKaryaList,
   saveKaryaList,
   type HasilKaryaItem,
@@ -37,7 +37,7 @@ function DetailKaryaContent() {
   }
 
   const anak =
-    ANAK_KELAS_A.find((a) => a.id === karya.anakId) ?? ANAK_KELAS_A[0];
+    findAnakById(karya.anakId);
 
   const handleSaveNote = () => {
     const updated = { ...karya, keterangan: draftKet.trim() };

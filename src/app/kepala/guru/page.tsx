@@ -1,12 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellRing, CheckCircle2 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { INITIAL_GURU_CMS } from "@/lib/data/cmsStore";
+import type { GuruCmsItem } from "@/lib/data/cmsStore";
+import { fetchGuruCmsFromSupabase } from "@/lib/supabase/syncService";
 
 export default function KepalaDataGuruPage() {
+  const [guruList, setGuruList] = useState<GuruCmsItem[]>([]);
   const [remindedIds, setRemindedIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    fetchGuruCmsFromSupabase()
+      .then((rows) => setGuruList(rows))
+      .catch(() => {});
+  }, []);
 
   const handleRemind = (id: number) => {
     if (!remindedIds.includes(id)) {
@@ -32,7 +40,13 @@ export default function KepalaDataGuruPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-            {INITIAL_GURU_CMS.map((guru) => {
+            {guruList.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-[40px] px-[20px] text-center text-[#6B7085]">
+                  Belum ada data guru tersinkron. Pastikan Operator sudah menambahkan guru.
+                </td>
+              </tr>
+            ) : guruList.map((guru) => {
               const reminded = remindedIds.includes(guru.id);
               return (
                 <tr key={guru.id} className="hover:bg-[#F7F8FA]/60">

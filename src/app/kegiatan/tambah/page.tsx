@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -8,35 +8,56 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
   loadKegiatanList,
   saveKegiatanList,
+  type AnakItem,
   type KegiatanItem,
 } from "@/lib/data/guruStore";
-import { syncKegiatanToSupabase } from "@/lib/supabase/syncService";
+import {
+  hydrateGuruDataFromSupabase,
+  syncKegiatanToSupabase,
+} from "@/lib/supabase/syncService";
+import { getWibDateLong } from "@/lib/utils/wibDate";
 
 export default function TambahKegiatanPage() {
   const router = useRouter();
 
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [judul, setJudul] = useState("");
   const [tema, setTema] = useState("");
-  const [tanggal, setTanggal] = useState("Senin, 13 Oktober 2026");
-  const [selectedIds, setSelectedIds] = useState<number[]>(
-    ANAK_KELAS_A.map((a) => a.id)
+  const [tanggal, setTanggal] = useState(() => getWibDateLong());
+  const [selectedIds, setSelectedIds] = useState<number[]>(() =>
+    loadAnakList().map((a) => a.id)
   );
   const [showAllAnak, setShowAllAnak] = useState(false);
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const fresh = loadAnakList();
+          setAnakList(fresh);
+          setSelectedIds((prev) =>
+            prev.length === 0 ? fresh.map((a) => a.id) : prev
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [judulError, setJudulError] = useState("");
   const [temaError, setTemaError] = useState("");
   const [pesertaError, setPesertaError] = useState("");
 
-  const allSelected = selectedIds.length === ANAK_KELAS_A.length;
+  const allSelected =
+    anakList.length > 0 && selectedIds.length === anakList.length;
 
   const toggleSelectAll = () => {
     if (allSelected) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(ANAK_KELAS_A.map((a) => a.id));
+      setSelectedIds(anakList.map((a) => a.id));
       setPesertaError("");
     }
   };
@@ -89,8 +110,8 @@ export default function TambahKegiatanPage() {
     router.push("/kegiatan?tersimpan=1");
   };
 
-  const visibleAnak = showAllAnak ? ANAK_KELAS_A : ANAK_KELAS_A.slice(0, 3);
-  const remainingCount = ANAK_KELAS_A.length - visibleAnak.length;
+  const visibleAnak = showAllAnak ? anakList : anakList.slice(0, 3);
+  const remainingCount = Math.max(0, anakList.length - visibleAnak.length);
 
   return (
     <MobileShell>
@@ -156,7 +177,9 @@ export default function TambahKegiatanPage() {
           </div>
 
           <p className="text-[14px] leading-[20px] text-[#646464]">
-            {selectedIds.length} dari {ANAK_KELAS_A.length} anak di Kelas A dipilih
+            {anakList.length === 0
+              ? "Belum ada data anak. Minta Operator menambahkan anak di CMS terlebih dahulu."
+              : `${selectedIds.length} dari ${anakList.length} anak dipilih`}
           </p>
 
           {pesertaError ? (

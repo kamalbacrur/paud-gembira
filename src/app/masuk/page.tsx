@@ -103,145 +103,66 @@ function MasukContent() {
         handarti: "handarti@gmail.com",
         adminpaud: "adminpaud@gmail.com",
         kepsek06: "kepsek06@gmail.com",
-        "bu.rina": "rina.pratiwi@paudgembira.sch.id",
-        "bu.sari": "sari.wulandari@paudgembira.sch.id",
-        operator: "operator@paudgembira.sch.id",
       };
 
-      const GURU_DEMO_USERS = new Set([
-        "marsuli",
-        "marsuli@gmail.com",
-        "fitri",
-        "fitri@gmail.com",
-        "eka",
-        "eka@gmail.com",
-        "ade",
-        "ade@gmail.com",
-        "handarti",
-        "handarti@gmail.com",
-        "bu.rina",
-        "rina.pratiwi@paudgembira.sch.id",
-      ]);
-
-      const KEPALA_DEMO_USERS = new Set([
-        "kepsek06",
-        "kepsek06@gmail.com",
-        "bu.sari",
-        "sari.wulandari@paudgembira.sch.id",
-      ]);
-
-      const OPERATOR_DEMO_USERS = new Set([
-        "adminpaud",
-        "adminpaud@gmail.com",
-        "operator",
-        "operator@paudgembira.sch.id",
-      ]);
-
-      if (isSupabaseConfigured()) {
-        const supabase = createClient();
-        if (supabase) {
-          const email = trimmedUser.includes("@")
-            ? lowerUser
-            : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
-
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email,
-            password: trimmedPass,
-          });
-
-          if (!error && data.user) {
-            const { data: profile } = await supabase
-              .from("pengguna")
-              .select("id_pengguna, status_aktif, peran, email")
-              .eq("auth_user_id", data.user.id)
-              .maybeSingle();
-
-            if (profile && profile.status_aktif === false) {
-              await supabase.auth.signOut();
-              setAlertState({
-                type: "disabled",
-                title: "Akun sedang dinonaktifkan",
-                description:
-                  "Akun ini belum bisa dipakai. Hubungi Operator PAUD untuk mengaktifkannya kembali.",
-              });
-              return;
-            }
-
-            let namaGuru: string | undefined;
-            if (profile?.id_pengguna) {
-              const { data: guruRow } = await supabase
-                .from("guru")
-                .select("nama_guru")
-                .eq("id_pengguna", profile.id_pengguna)
-                .maybeSingle();
-              if (guruRow?.nama_guru) {
-                namaGuru = guruRow.nama_guru;
-              }
-            }
-
-            const resolvedRole: UserRole =
-              (profile?.peran as UserRole | undefined) ??
-              (KEPALA_DEMO_USERS.has(email)
-                ? "kepala_paud"
-                : OPERATOR_DEMO_USERS.has(email)
-                  ? "operator"
-                  : "guru");
-
-            saveActiveUserProfile(
-              buildProfileFromEmail(
-                profile?.email ?? data.user.email ?? email,
-                resolvedRole,
-                "supabase",
-                namaGuru
-              )
-            );
-
-            if (resolvedRole === "kepala_paud") {
-              router.push("/kepala");
-              return;
-            }
-            if (resolvedRole === "operator") {
-              router.push("/operator");
-              return;
-            }
-
-            router.push("/beranda");
-            return;
-          }
-
-          if (error?.message?.toLowerCase().includes("email not confirmed")) {
-            setAlertState({
-              type: "mismatch",
-              title: "Email akun belum dikonfirmasi",
-              description:
-                "Buka Supabase → Authentication → Users, lalu pastikan email sudah terkonfirmasi (Auto Confirm User).",
-            });
-            return;
-          }
-
-          // Jika bukan akun test/demo bawaan, langsung tampilkan error dari Supabase Auth
-          const isDemoAccount =
-            trimmedPass === "paud1234" &&
-            (GURU_DEMO_USERS.has(lowerUser) ||
-              KEPALA_DEMO_USERS.has(lowerUser) ||
-              OPERATOR_DEMO_USERS.has(lowerUser));
-
-          if (!isDemoAccount && lowerUser !== "bu.nonaktif") {
-            setAlertState({
-              type: "mismatch",
-              title: "Nama pengguna atau kata sandi belum cocok",
-              description: "Coba periksa lagi, ya. Huruf besar dan kecil dibedakan.",
-            });
-            setPasswordError("Kata sandi tidak cocok dengan nama pengguna");
-            return;
-          }
-        }
+      if (!isSupabaseConfigured()) {
+        setAlertState({
+          type: "mismatch",
+          title: "Koneksi database belum dikonfigurasi",
+          description:
+            "Pastikan NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY sudah terpasang di environment.",
+        });
+        return;
       }
 
-      // Mode demo lokal (1 link masuk -> otomatis arahkan sesuai peran)
-      await new Promise((r) => setTimeout(r, 350));
+      const supabase = createClient();
+      if (!supabase) {
+        setAlertState({
+          type: "mismatch",
+          title: "Koneksi Supabase tidak tersedia",
+          description: "Muat ulang halaman lalu coba masuk kembali.",
+        });
+        return;
+      }
 
-      if (lowerUser === "bu.nonaktif") {
+      const email = trimmedUser.includes("@")
+        ? lowerUser
+        : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: trimmedPass,
+      });
+
+      if (error || !data.user) {
+        if (error?.message?.toLowerCase().includes("email not confirmed")) {
+          setAlertState({
+            type: "mismatch",
+            title: "Email akun belum dikonfirmasi",
+            description:
+              "Buka Supabase → Authentication → Users, lalu pastikan email sudah terkonfirmasi (Auto Confirm User).",
+          });
+          return;
+        }
+
+        setAlertState({
+          type: "mismatch",
+          title: "Email atau kata sandi belum cocok",
+          description:
+            "Pastikan email dan kata sandi sesuai dengan yang terdaftar di Supabase Authentication.",
+        });
+        setPasswordError("Kata sandi tidak cocok dengan akun yang terdaftar");
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("pengguna")
+        .select("id_pengguna, status_aktif, peran, email")
+        .eq("auth_user_id", data.user.id)
+        .maybeSingle();
+
+      if (profile && profile.status_aktif === false) {
+        await supabase.auth.signOut();
         setAlertState({
           type: "disabled",
           title: "Akun sedang dinonaktifkan",
@@ -251,40 +172,57 @@ function MasukContent() {
         return;
       }
 
-      if (trimmedPass === "paud1234") {
-        const resolvedEmail = trimmedUser.includes("@")
-          ? lowerUser
-          : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
-
-        if (GURU_DEMO_USERS.has(lowerUser)) {
-          saveActiveUserProfile(
-            buildProfileFromEmail(resolvedEmail, "guru", "demo")
-          );
-          router.push("/beranda");
-          return;
-        }
-        if (KEPALA_DEMO_USERS.has(lowerUser)) {
-          saveActiveUserProfile(
-            buildProfileFromEmail(resolvedEmail, "kepala_paud", "demo")
-          );
-          router.push("/kepala");
-          return;
-        }
-        if (OPERATOR_DEMO_USERS.has(lowerUser)) {
-          saveActiveUserProfile(
-            buildProfileFromEmail(resolvedEmail, "operator", "demo")
-          );
-          router.push("/operator");
-          return;
+      let namaGuru: string | undefined;
+      let namaKelas: string | undefined;
+      if (profile?.id_pengguna) {
+        const { data: guruRow } = await supabase
+          .from("guru")
+          .select("id_guru, nama_guru")
+          .eq("id_pengguna", profile.id_pengguna)
+          .maybeSingle();
+        if (guruRow?.nama_guru) {
+          namaGuru = guruRow.nama_guru;
+          const { data: kelasRow } = await supabase
+            .from("kelas")
+            .select("nama_kelas")
+            .eq("id_guru", guruRow.id_guru)
+            .limit(1)
+            .maybeSingle();
+          if (kelasRow?.nama_kelas) {
+            namaKelas = kelasRow.nama_kelas;
+          }
         }
       }
 
-      setAlertState({
-        type: "mismatch",
-        title: "Nama pengguna atau kata sandi belum cocok",
-        description: "Coba periksa lagi, ya. Huruf besar dan kecil dibedakan.",
-      });
-      setPasswordError("Kata sandi tidak cocok dengan nama pengguna");
+      const resolvedRole: UserRole =
+        (profile?.peran as UserRole | undefined) ??
+        (email === "kepsek06@gmail.com"
+          ? "kepala_paud"
+          : email === "adminpaud@gmail.com"
+            ? "operator"
+            : "guru");
+
+      saveActiveUserProfile(
+        buildProfileFromEmail(
+          profile?.email ?? data.user.email ?? email,
+          resolvedRole,
+          "supabase",
+          namaGuru,
+          namaKelas
+        )
+      );
+
+      if (resolvedRole === "kepala_paud") {
+        router.push("/kepala");
+        return;
+      }
+      if (resolvedRole === "operator") {
+        router.push("/operator");
+        return;
+      }
+
+      router.push("/beranda");
+      return;
     } finally {
       setIsLoading(false);
     }

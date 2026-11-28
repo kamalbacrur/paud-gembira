@@ -1,22 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Alert } from "@/components/ui/Alert";
+import type { GuruCmsItem, KelasCmsItem } from "@/lib/data/cmsStore";
 import {
-  INITIAL_GURU_CMS,
-  INITIAL_KELAS_CMS,
-  type GuruCmsItem,
-  type KelasCmsItem,
-} from "@/lib/data/cmsStore";
+  createGuruInSupabase,
+  deleteKelasInSupabase,
+  fetchGuruCmsFromSupabase,
+  fetchKelasCmsFromSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function OperatorGuruKelasPage() {
   const [tab, setTab] = useState<"guru" | "kelas">("guru");
-  const [guruList, setGuruList] = useState<GuruCmsItem[]>(INITIAL_GURU_CMS);
-  const [kelasList, setKelasList] = useState<KelasCmsItem[]>(INITIAL_KELAS_CMS);
+  const [guruList, setGuruList] = useState<GuruCmsItem[]>([]);
+  const [kelasList, setKelasList] = useState<KelasCmsItem[]>([]);
   const [showAddGuru, setShowAddGuru] = useState(false);
 
   const [namaGuru, setNamaGuru] = useState("");
@@ -25,8 +26,13 @@ export default function OperatorGuruKelasPage() {
   const [guruError, setGuruError] = useState("");
   const [kelasAlert, setKelasAlert] = useState<string | null>(null);
 
+  useEffect(() => {
+    fetchGuruCmsFromSupabase().then(setGuruList).catch(() => {});
+    fetchKelasCmsFromSupabase().then(setKelasList).catch(() => {});
+  }, []);
+
   // Layar 8.11 & 8.12 Email guru sudah terdaftar
-  const handleAddGuru = (e: React.FormEvent) => {
+  const handleAddGuru = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuruError("");
     if (!namaGuru.trim() || !emailGuru.trim()) {
@@ -42,28 +48,25 @@ export default function OperatorGuruKelasPage() {
       return;
     }
 
-    setGuruList((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        nip: "19950101 202601 2 001",
-        nama: namaGuru.trim(),
-        email: emailGuru.trim(),
-        noTelepon: "0812-0000-0000",
-        kelas: kelasGuru,
-        statusAktif: true,
-        progresObservasi: "0/20 anak",
-        raporDiajukan: 0,
-        totalAnak: 20,
-      },
-    ]);
+    const res = await createGuruInSupabase({
+      nama: namaGuru.trim(),
+      email: emailGuru.trim(),
+    });
+
+    if (!res.synced) {
+      setGuruError(res.errorMessage ?? "Gagal menyimpan data guru ke Supabase.");
+      return;
+    }
+
+    const freshGuru = await fetchGuruCmsFromSupabase();
+    setGuruList(freshGuru);
     setNamaGuru("");
     setEmailGuru("");
     setShowAddGuru(false);
   };
 
   // Layar 8.14 Kelas masih berisi anak
-  const handleDeleteKelas = (k: KelasCmsItem) => {
+  const handleDeleteKelas = async (k: KelasCmsItem) => {
     setKelasAlert(null);
     if (k.jumlahAnak > 0) {
       setKelasAlert(
@@ -71,7 +74,10 @@ export default function OperatorGuruKelasPage() {
       );
       return;
     }
-    setKelasList((prev) => prev.filter((item) => item.id !== k.id));
+    const ok = await deleteKelasInSupabase(k.id);
+    if (ok) {
+      setKelasList((prev) => prev.filter((item) => item.id !== k.id));
+    }
   };
 
   return (

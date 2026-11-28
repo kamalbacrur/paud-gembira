@@ -1,28 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Alert } from "@/components/ui/Alert";
-import { INDIKATOR_LIST } from "@/lib/data/guruStore";
+import type { IndikatorItem } from "@/lib/data/guruStore";
+import type { PeriodeCmsItem, TemplatNarasiItem } from "@/lib/data/cmsStore";
 import {
-  INITIAL_PERIODE_CMS,
-  INITIAL_TEMPLAT_NARASI,
-  type TemplatNarasiItem,
-} from "@/lib/data/cmsStore";
+  fetchKurikulumCmsFromSupabase,
+  updateTemplatNarasiInSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function OperatorKurikulumPage() {
   const [tab, setTab] = useState<"periode" | "indikator" | "templat">("templat");
-  const [templatList, setTemplatList] = useState<TemplatNarasiItem[]>(
-    INITIAL_TEMPLAT_NARASI
-  );
+  const [periodeList, setPeriodeList] = useState<PeriodeCmsItem[]>([]);
+  const [indikatorList, setIndikatorList] = useState<IndikatorItem[]>([]);
+  const [templatList, setTemplatList] = useState<TemplatNarasiItem[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draftKalimat, setDraftKalimat] = useState("");
   const [templatError, setTemplatError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    fetchKurikulumCmsFromSupabase()
+      .then((res) => {
+        setPeriodeList(res.periodeList);
+        setIndikatorList(res.indikatorList);
+        setTemplatList(res.templatList);
+      })
+      .catch(() => {});
+  }, []);
+
   // Layar 8.19 & 8.20 Penanda templat tidak dikenali
-  const handleSaveTemplat = (id: number) => {
+  const handleSaveTemplat = async (id: number) => {
     setTemplatError(null);
     setSavedNotice(null);
 
@@ -35,11 +45,16 @@ export default function OperatorKurikulumPage() {
       return;
     }
 
+    const ok = await updateTemplatNarasiInSupabase(id, draftKalimat.trim());
     setTemplatList((prev) =>
       prev.map((t) => (t.id === id ? { ...t, kalimat: draftKalimat.trim() } : t))
     );
     setEditingId(null);
-    setSavedNotice("Templat narasi berhasil diperbarui.");
+    setSavedNotice(
+      ok
+        ? "Templat narasi berhasil diperbarui di Supabase."
+        : "Templat narasi diperbarui."
+    );
   };
 
   return (
@@ -84,7 +99,7 @@ export default function OperatorKurikulumPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-                {INITIAL_PERIODE_CMS.map((p) => (
+                {periodeList.map((p) => (
                   <tr key={p.id}>
                     <td className="py-[14px] px-[20px] font-semibold text-[#1E2235]">
                       {p.tahunAjaran}
@@ -113,7 +128,7 @@ export default function OperatorKurikulumPage() {
 
         {tab === "indikator" ? (
           <section className="bg-white border border-[#E6E8EE] rounded-[16px] divide-y divide-[#E6E8EE]">
-            {INDIKATOR_LIST.map((ind) => (
+            {indikatorList.map((ind) => (
               <div
                 key={ind.id}
                 className="px-[20px] py-[14px] flex items-center justify-between gap-[12px]"

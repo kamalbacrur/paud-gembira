@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   loadAnekdotList,
   saveAnekdotList,
   type AnekdotItem,
@@ -48,7 +48,7 @@ function DetailAnekdotContent() {
   }
 
   const anak =
-    ANAK_KELAS_A.find((a) => a.id === item.anakId) ?? ANAK_KELAS_A[0];
+    findAnakById(item.anakId);
 
   const handleSaveEdit = () => {
     if (!draftUraian.trim()) return;

@@ -6,9 +6,12 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { PwaInstallSheet } from "@/components/pwa/PwaInstallSheet";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
+  loadAnekdotList,
   loadKegiatanList,
   loadObservasiList,
+  type AnakItem,
+  type AnekdotItem,
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
@@ -18,17 +21,23 @@ import {
   refreshActiveUserProfileFromSupabase,
   type ActiveUserProfile,
 } from "@/lib/auth/sessionProfile";
+import { useWibClock } from "@/lib/utils/wibDate";
 
 export default function BerandaPage() {
   const [userProfile, setUserProfile] = useState<ActiveUserProfile>(() =>
     loadActiveUserProfile("guru")
   );
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [kegiatanList, setKegiatanList] = useState<KegiatanItem[]>(() =>
     loadKegiatanList()
   );
   const [observasiList, setObservasiList] = useState<ObservasiItem[]>(() =>
     loadObservasiList()
   );
+  const [anekdotList, setAnekdotList] = useState<AnekdotItem[]>(() =>
+    loadAnekdotList()
+  );
+  const { greeting: wibGreeting, dateLong: wibDate } = useWibClock();
 
   useEffect(() => {
     refreshActiveUserProfileFromSupabase()
@@ -40,8 +49,10 @@ export default function BerandaPage() {
     hydrateGuruDataFromSupabase()
       .then((hydrated) => {
         if (hydrated) {
+          setAnakList(loadAnakList());
           setKegiatanList(loadKegiatanList());
           setObservasiList(loadObservasiList());
+          setAnekdotList(loadAnekdotList());
         }
       })
       .catch(() => {});
@@ -57,7 +68,8 @@ export default function BerandaPage() {
   });
 
   const observedAnakCount = new Set(observasiList.map((o) => o.anakId)).size;
-  const totalAnak = ANAK_KELAS_A.length;
+  const totalAnak = anakList.length;
+  const anekdotCount = anekdotList.length;
   const todayKegiatan = kegiatanList.filter((k) => k.isToday);
   const displayKegiatan =
     todayKegiatan.length > 0 ? todayKegiatan : kegiatanList.slice(0, 1);
@@ -75,10 +87,10 @@ export default function BerandaPage() {
         </Link>
         <Link href="/akun" className="flex-1 min-w-0 flex flex-col">
           <h1 className="text-[18px] font-semibold leading-[26px] text-[#0E0E0E] truncate">
-            Selamat pagi, {userProfile.nama}
+            {wibGreeting}, {userProfile.nama}
           </h1>
           <p className="text-[14px] leading-[20px] text-[#646464] truncate">
-            {userProfile.kelas} · Senin, 13 Oktober 2026
+            {userProfile.kelas} · {wibDate}
           </p>
         </Link>
         <Link
@@ -192,7 +204,9 @@ export default function BerandaPage() {
               href="/catatan?tab=anekdot"
               className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[4px] hover:border-[#4E61F6]/50 transition-colors"
             >
-              <p className="text-[22px] font-bold leading-[30px] text-[#0E0E0E]">5</p>
+              <p className="text-[22px] font-bold leading-[30px] text-[#0E0E0E]">
+                {anekdotCount}
+              </p>
               <p className="text-[14px] leading-[20px] text-[#646464]">
                 Catatan anekdot baru
               </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
@@ -8,21 +8,30 @@ import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
-  ANAK_KELAS_A,
   ASPEK_LIST,
+  loadAnakList,
   loadAnekdotList,
   saveAnekdotList,
+  type AnakItem,
   type AnekdotItem,
 } from "@/lib/data/guruStore";
-import { syncAnekdotToSupabase } from "@/lib/supabase/syncService";
+import {
+  hydrateGuruDataFromSupabase,
+  syncAnekdotToSupabase,
+} from "@/lib/supabase/syncService";
+import { getWibDateLong, getWibDateShort, getWibTime } from "@/lib/utils/wibDate";
+import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
 
 export default function TambahAnekdotPage() {
   const router = useRouter();
 
-  const [selectedAnakId, setSelectedAnakId] = useState<number>(2);
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [selectedAnakId, setSelectedAnakId] = useState<number>(
+    () => loadAnakList()[0]?.id ?? 0
+  );
   const [showAnakPicker, setShowAnakPicker] = useState(false);
-  const [tanggal, setTanggal] = useState("Senin, 13 Okt 2026");
-  const [waktu, setWaktu] = useState("09.30");
+  const [tanggal, setTanggal] = useState(() => getWibDateLong());
+  const [waktu, setWaktu] = useState(() => getWibTime());
   const [tempat, setTempat] = useState("Sentra balok");
   const [uraian, setUraian] = useState("");
   const [tindakLanjut, setTindakLanjut] = useState("");
@@ -32,8 +41,28 @@ export default function TambahAnekdotPage() {
   const [uraianError, setUraianError] = useState("");
   const [showExitDialog, setShowExitDialog] = useState(false);
 
-  const selectedAnak =
-    ANAK_KELAS_A.find((a) => a.id === selectedAnakId) ?? ANAK_KELAS_A[0];
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const fresh = loadAnakList();
+          setAnakList(fresh);
+          setSelectedAnakId((prev) =>
+            prev && fresh.some((a) => a.id === prev) ? prev : (fresh[0]?.id ?? 0)
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
+    anakList[0] ?? {
+      id: 0,
+      inisial: "—",
+      nama: "Belum ada data anak",
+      kelas: "Tambahkan anak di Operator CMS",
+      usia: "-",
+    };
 
   const isDirty = uraian.trim().length > 0 || tindakLanjut.trim().length > 0;
 
@@ -65,20 +94,26 @@ export default function TambahAnekdotPage() {
       return;
     }
 
+    if (selectedAnak.id === 0) {
+      setUraianError("Belum ada data anak. Tambahkan data anak di CMS Operator terlebih dahulu.");
+      return;
+    }
+
     const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+    const activeUser = loadActiveUserProfile("guru");
     const newItem: AnekdotItem = {
       id: `ank-${Date.now()}`,
       anakId: selectedAnak.id,
-      tanggal: tanggal.trim() || "Senin, 13 Okt 2026",
-      waktu: waktu.trim() || "09.30",
-      waktuLabel: `Hari ini · ${waktu.trim() || "09.30"}`,
-      tempat: tempat.trim() || "Kelas A",
+      tanggal: tanggal.trim() || getWibDateLong(),
+      waktu: waktu.trim() || getWibTime(),
+      waktuLabel: `Hari ini · ${waktu.trim() || getWibTime()}`,
+      tempat: tempat.trim() || activeUser.kelas,
       uraianKejadian: uraian.trim(),
       analisisGuru:
         tindakLanjut.trim() || "Amati perkembangan perilaku ini pada kegiatan berikutnya.",
       aspekTags: selectedAspek,
-      updatedBy: "Bu Rina",
-      updatedAtLabel: `13 Okt 2026, ${waktu.trim() || "09.30"}`,
+      updatedBy: activeUser.nama,
+      updatedAtLabel: `${getWibDateShort()}, ${waktu.trim() || getWibTime()}`,
       synced: isOnline,
     };
 
@@ -241,7 +276,7 @@ export default function TambahAnekdotPage() {
               Pilih anak Kelas A
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {ANAK_KELAS_A.map((anak) => (
+              {anakList.map((anak) => (
                 <KartuAnak
                   key={anak.id}
                   inisial={anak.inisial}

@@ -6,9 +6,10 @@ import { CheckCircle2, Eye, MessageSquareWarning, X } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
   loadRaporList,
   saveRaporList,
+  type AnakItem,
   type RaporItem,
 } from "@/lib/data/guruStore";
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/lib/supabase/syncService";
 
 export default function DasborKepalaPage() {
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [raporList, setRaporList] = useState<RaporItem[]>(() => loadRaporList());
   const [selectedRapor, setSelectedRapor] = useState<RaporItem | null>(null);
   const [revisiNote, setRevisiNote] = useState("");
@@ -28,14 +30,21 @@ export default function DasborKepalaPage() {
     hydrateGuruDataFromSupabase()
       .then((hydrated) => {
         if (hydrated) {
+          setAnakList(loadAnakList());
           setRaporList(loadRaporList());
         }
       })
       .catch(() => {});
   }, []);
 
-  const getAnak = (id: number) =>
-    ANAK_KELAS_A.find((a) => a.id === id) ?? ANAK_KELAS_A[0];
+  const getAnak = (id: number): AnakItem =>
+    anakList.find((a) => a.id === id) ?? {
+      id,
+      inisial: "AN",
+      nama: `Anak #${id}`,
+      kelas: "Kelas A",
+      usia: "-",
+    };
 
   const updateRaporStatus = (updated: RaporItem, message: string) => {
     const next = raporList.map((r) =>
@@ -119,7 +128,7 @@ export default function DasborKepalaPage() {
             { label: "Perlu Ditinjau", value: menungguCount, accent: "text-[#4E61F6]" },
             { label: "Disetujui", value: disetujuiCount, accent: "text-[#2B8A44]" },
             { label: "Perlu Revisi", value: revisiCount, accent: "text-[#EE443F]" },
-            { label: "Total Anak Aktif", value: 66, accent: "text-[#1E2235]" },
+            { label: "Total Anak Aktif", value: anakList.length, accent: "text-[#1E2235]" },
           ].map((stat) => (
             <div
               key={stat.label}

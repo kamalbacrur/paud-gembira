@@ -6,7 +6,7 @@ import { Download } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
-import { ANAK_KELAS_A } from "@/lib/data/guruStore";
+import { loadAnakList } from "@/lib/data/guruStore";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
 import {
   flushOfflineSyncQueue,
@@ -147,7 +147,7 @@ export default function ModeOfflinePage() {
             },
             {
               label: "Data offline",
-              value: `Kelas A · ${ANAK_KELAS_A.length} anak`,
+              value: `${loadAnakList().length} anak tersinkron`,
               highlight: "text-[#1E2235]",
             },
             { label: "Ruang terpakai", value: "18 MB", highlight: "text-[#1E2235]" },

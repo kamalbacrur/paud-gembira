@@ -8,7 +8,8 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
+  loadAnakList,
   INDIKATOR_LIST,
   loadAnekdotList,
   loadKaryaList,
@@ -46,7 +47,7 @@ function CatatanContent() {
   });
 
   const getAnak = (id: number) =>
-    ANAK_KELAS_A.find((a) => a.id === id) ?? ANAK_KELAS_A[0];
+    findAnakById(id);
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -392,7 +393,7 @@ function CatatanContent() {
               >
                 Semua anak Kelas A
               </button>
-              {ANAK_KELAS_A.map((anak) => (
+              {loadAnakList().map((anak) => (
                 <button
                   key={anak.id}
                   type="button"

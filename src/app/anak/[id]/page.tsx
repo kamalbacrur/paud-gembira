@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
@@ -60,7 +60,7 @@ function ProfilAnakContent() {
     loadKaryaList().filter((k) => k.anakId === anakId)
   );
 
-  const anak = ANAK_KELAS_A.find((a) => a.id === anakId) ?? ANAK_KELAS_A[0];
+  const anak = findAnakById(anakId);
   const detail = PROFIL_DETAIL[anak.id] ?? {
     tanggalLahir: "10 Januari 2021",
     jenisKelamin: "Perempuan",

@@ -7,7 +7,7 @@ import { Download, Printer } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Alert } from "@/components/ui/Alert";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   loadRaporList,
   type RaporItem,
 } from "@/lib/data/guruStore";
@@ -33,7 +33,7 @@ function PdfPreviewContent() {
   }
 
   const anak =
-    ANAK_KELAS_A.find((a) => a.id === rapor.anakId) ?? ANAK_KELAS_A[0];
+    findAnakById(rapor.anakId);
 
   const handleDownloadPdf = () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {

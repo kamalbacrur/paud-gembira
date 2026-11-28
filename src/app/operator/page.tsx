@@ -1,13 +1,25 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, GraduationCap, ShieldCheck, Users } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import {
-  INITIAL_ANAK_CMS,
-  INITIAL_GURU_CMS,
-  INITIAL_KELAS_CMS,
-} from "@/lib/data/cmsStore";
+import { fetchOperatorDashboardStats } from "@/lib/supabase/syncService";
 
 export default function DasborOperatorPage() {
+  const [stats, setStats] = useState({
+    totalAnak: 0,
+    totalGuru: 0,
+    totalKelas: 0,
+    periodeLabel: "Sem 1",
+  });
+
+  useEffect(() => {
+    fetchOperatorDashboardStats()
+      .then((res) => setStats(res))
+      .catch(() => {});
+  }, []);
+
   return (
     <DesktopShell
       role="operator"
@@ -15,13 +27,13 @@ export default function DasborOperatorPage() {
       subtitle="Kelola data master anak, guru, kelas, kurikulum, templat narasi, dan akun pengguna."
     >
       <div className="flex flex-col gap-[24px]">
-        {/* 4 Kartu Statistik */}
+        {/* 4 Kartu Statistik Live Supabase */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[16px]">
           {[
-            { label: "Total Anak Terdaftar", value: INITIAL_ANAK_CMS.length + 62, color: "text-[#4E61F6]" },
-            { label: "Guru Aktif", value: INITIAL_GURU_CMS.length, color: "text-[#1E2235]" },
-            { label: "Kelas Aktif", value: INITIAL_KELAS_CMS.filter((k) => k.jumlahAnak > 0).length, color: "text-[#2B8A44]" },
-            { label: "Periode Aktif", value: "Sem 1", color: "text-[#1E2235]" },
+            { label: "Total Anak Terdaftar", value: stats.totalAnak, color: "text-[#4E61F6]" },
+            { label: "Guru Aktif", value: stats.totalGuru, color: "text-[#1E2235]" },
+            { label: "Kelas Aktif", value: stats.totalKelas, color: "text-[#2B8A44]" },
+            { label: "Periode Aktif", value: stats.periodeLabel, color: "text-[#1E2235]" },
           ].map((stat) => (
             <div
               key={stat.label}

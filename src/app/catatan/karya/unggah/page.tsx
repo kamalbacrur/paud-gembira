@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
@@ -10,12 +10,17 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Alert } from "@/components/ui/Alert";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
   loadKaryaList,
   saveKaryaList,
+  type AnakItem,
   type HasilKaryaItem,
 } from "@/lib/data/guruStore";
-import { syncHasilKaryaToSupabase } from "@/lib/supabase/syncService";
+import {
+  hydrateGuruDataFromSupabase,
+  syncHasilKaryaToSupabase,
+} from "@/lib/supabase/syncService";
+import { getWibDateShort } from "@/lib/utils/wibDate";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -24,10 +29,27 @@ export default function UnggahHasilKaryaPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedAnakId, setSelectedAnakId] = useState<number>(1);
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [selectedAnakId, setSelectedAnakId] = useState<number>(
+    () => loadAnakList()[0]?.id ?? 0
+  );
   const [showAnakPicker, setShowAnakPicker] = useState(false);
   const [judulKarya, setJudulKarya] = useState("");
   const [keterangan, setKeterangan] = useState("");
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const fresh = loadAnakList();
+          setAnakList(fresh);
+          setSelectedAnakId((prev) =>
+            prev && fresh.some((a) => a.id === prev) ? prev : (fresh[0]?.id ?? 0)
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [selectedFile, setSelectedFile] = useState<{
     name: string;
@@ -43,8 +65,14 @@ export default function UnggahHasilKaryaPage() {
   } | null>(null);
   const [judulError, setJudulError] = useState("");
 
-  const selectedAnak =
-    ANAK_KELAS_A.find((a) => a.id === selectedAnakId) ?? ANAK_KELAS_A[0];
+  const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
+    anakList[0] ?? {
+      id: 0,
+      inisial: "—",
+      nama: "Belum ada data anak",
+      kelas: "Tambahkan anak di Operator CMS",
+      usia: "-",
+    };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -129,7 +157,7 @@ export default function UnggahHasilKaryaPage() {
         keterangan:
           keterangan.trim() ||
           `${selectedAnak.nama} menyelesaikan karya ${judulKarya.trim()} dengan antusias.`,
-        tanggalLabel: "13 Okt 2026",
+        tanggalLabel: getWibDateShort(),
         aspek: "Seni & Motorik Halus",
         synced: typeof navigator === "undefined" ? true : navigator.onLine,
       };
@@ -168,7 +196,7 @@ export default function UnggahHasilKaryaPage() {
             Unggah Hasil Karya
           </h1>
           <p className="text-[14px] leading-[20px] text-[#646464] truncate">
-            Lukis Jari Warna Primer · 13 Okt
+            Dokumentasi Karya · {getWibDateShort()}
           </p>
         </div>
       </header>
@@ -316,7 +344,7 @@ export default function UnggahHasilKaryaPage() {
               Pilih anak Kelas A
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {ANAK_KELAS_A.map((anak) => (
+              {anakList.map((anak) => (
                 <KartuAnak
                   key={anak.id}
                   inisial={anak.inisial}

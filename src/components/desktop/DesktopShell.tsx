@@ -22,6 +22,7 @@ import {
   refreshActiveUserProfileFromSupabase,
   type ActiveUserProfile,
 } from "@/lib/auth/sessionProfile";
+import { useWibClock } from "@/lib/utils/wibDate";
 
 interface DesktopNavItem {
   label: string;
@@ -99,6 +100,7 @@ export function DesktopShell({
   const router = useRouter();
 
   const navItems = role === "kepala" ? KEPALA_NAV : OPERATOR_NAV;
+  const { dateLong: wibDate, time: wibTime } = useWibClock();
   const expectedRole = role === "kepala" ? "kepala_paud" : "operator";
   const [activeProfile, setActiveProfile] = useState<ActiveUserProfile>(() => {
     const loaded = loadActiveUserProfile(expectedRole);
@@ -219,6 +221,11 @@ export function DesktopShell({
           </div>
 
           <div className="flex items-center gap-[12px] shrink-0">
+            {wibDate ? (
+              <span className="hidden md:inline-flex h-[32px] px-[12px] rounded-[8px] bg-[#F7F8FA] border border-[#E6E8EE] text-[#6B7085] text-[12px] font-medium items-center">
+                {wibDate} · {wibTime} WIB
+              </span>
+            ) : null}
             <span className="h-[32px] px-[12px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
               Semester 1 · 2026/2027
             </span>

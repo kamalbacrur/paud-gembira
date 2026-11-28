@@ -5,7 +5,7 @@ import { Check, CheckCircle2, PenTool, Upload } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
-import { ANAK_KELAS_A } from "@/lib/data/guruStore";
+import { loadAnakList } from "@/lib/data/guruStore";
 
 export default function KepalaTandaTanganPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -117,7 +117,7 @@ export default function KepalaTandaTanganPage() {
           ) : null}
 
           <div className="flex flex-col gap-[10px]">
-            {ANAK_KELAS_A.slice(0, 4).map((anak) => {
+            {loadAnakList().map((anak) => {
               const checked = selectedAnakIds.includes(anak.id);
               return (
                 <button

@@ -6,7 +6,7 @@ import { BarChart3, Check, SlidersHorizontal } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
@@ -37,7 +37,7 @@ export default function RekapitulasiPage() {
     karya: Math.max(loadKaryaList().length, 3),
   }));
 
-  const anak = ANAK_KELAS_A[0];
+  const anak = findAnakById();
   const visibleAspek = ASPEK_REKAP.filter((a) => selectedAspek.includes(a.nama));
 
   const toggleAspek = (nama: string) => {

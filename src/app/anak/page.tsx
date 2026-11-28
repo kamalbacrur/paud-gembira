@@ -1,24 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
-import { ANAK_KELAS_A, loadObservasiList } from "@/lib/data/guruStore";
+import {
+  loadAnakList,
+  loadObservasiList,
+  type AnakItem,
+} from "@/lib/data/guruStore";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
+import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
 
 export default function DaftarAnakPage() {
   const router = useRouter();
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [searchQuery, setSearchQuery] = useState("");
   const [tab, setTab] = useState<"semua" | "belum">("semua");
-  const [observedIds] = useState<Set<number>>(
+  const [observedIds, setObservedIds] = useState<Set<number>>(
     () => new Set(loadObservasiList().map((o) => o.anakId))
   );
+  const [profile] = useState(() => loadActiveUserProfile("guru"));
 
-  const belumList = ANAK_KELAS_A.filter((a) => !observedIds.has(a.id));
-  const baseList = tab === "semua" ? ANAK_KELAS_A : belumList;
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          setAnakList(loadAnakList());
+          setObservedIds(new Set(loadObservasiList().map((o) => o.anakId)));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const belumList = anakList.filter((a) => !observedIds.has(a.id));
+  const baseList = tab === "semua" ? anakList : belumList;
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = baseList.filter((a) =>
@@ -38,10 +57,10 @@ export default function DaftarAnakPage() {
         </Link>
         <div className="flex-1 min-w-0">
           <h1 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-            Anak di Kelas A
+            Anak di {profile.kelas}
           </h1>
           <p className="text-[12px] leading-[16px] text-[#6B7085]">
-            {ANAK_KELAS_A.length} anak · Wali kelas Bu Rina
+            {anakList.length} anak · Wali kelas {profile.nama}
           </p>
         </div>
       </header>
@@ -70,7 +89,7 @@ export default function DaftarAnakPage() {
                 : "bg-white border border-[#E6E8EE] text-[#646464]"
             }`}
           >
-            Semua ({ANAK_KELAS_A.length})
+            Semua ({anakList.length})
           </button>
           <button
             type="button"
@@ -92,22 +111,27 @@ export default function DaftarAnakPage() {
               <img src="/icons/search.svg" alt="" width={32} height={32} />
             </div>
             <h2 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-              Tidak ada anak bernama &ldquo;{searchQuery}&rdquo;
+              {searchQuery.trim()
+                ? `Tidak ada anak bernama “${searchQuery}”`
+                : "Belum ada data anak"}
             </h2>
             <p className="text-[14px] leading-[20px] text-[#6B7085] max-w-[300px]">
-              Periksa ejaan nama. Jika anak baru saja mendaftar, datanya akan muncul
-              setelah ditambahkan Operator PAUD.
+              {searchQuery.trim()
+                ? "Periksa ejaan nama. Jika anak baru saja mendaftar, datanya akan muncul setelah ditambahkan Operator PAUD."
+                : "Data anak akan muncul otomatis setelah ditambahkan oleh Operator PAUD di CMS."}
             </p>
-            <div className="pt-[4px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setSearchQuery("")}
-              >
-                Hapus Pencarian
-              </Button>
-            </div>
+            {searchQuery.trim() ? (
+              <div className="pt-[4px]">
+                <Button
+                  type="button"
+                  variant="outline"
+                  fullWidth={false}
+                  onClick={() => setSearchQuery("")}
+                >
+                  Hapus Pencarian
+                </Button>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="flex flex-col gap-[10px]">

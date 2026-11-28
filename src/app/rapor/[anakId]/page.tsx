@@ -8,7 +8,7 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import {
-  ANAK_KELAS_A,
+  findAnakById,
   ASPEK_LIST,
   loadRaporList,
   saveRaporList,
@@ -50,7 +50,7 @@ function DetailRaporContent() {
   }
 
   const anak =
-    ANAK_KELAS_A.find((a) => a.id === rapor.anakId) ?? ANAK_KELAS_A[0];
+    findAnakById(rapor.anakId);
 
   const persistRapor = (updated: RaporItem) => {
     const next = loadRaporList().map((r) =>

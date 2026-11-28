@@ -1,18 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Power } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Alert } from "@/components/ui/Alert";
-import { INITIAL_PENGGUNA_CMS, type PenggunaCmsItem } from "@/lib/data/cmsStore";
+import type { PenggunaCmsItem } from "@/lib/data/cmsStore";
+import {
+  fetchPenggunaCmsFromSupabase,
+  sendResetPasswordEmail,
+  togglePenggunaStatusInSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function OperatorPenggunaPage() {
-  const [users, setUsers] = useState<PenggunaCmsItem[]>(INITIAL_PENGGUNA_CMS);
+  const [users, setUsers] = useState<PenggunaCmsItem[]>([]);
   const [errorAlert, setErrorAlert] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    fetchPenggunaCmsFromSupabase()
+      .then((rows) => setUsers(rows))
+      .catch(() => {});
+  }, []);
+
   // Layar 8.23 & 8.24 Operator terakhir tidak bisa dinonaktifkan
-  const toggleActive = (user: PenggunaCmsItem) => {
+  const toggleActive = async (user: PenggunaCmsItem) => {
     setErrorAlert(null);
     setNotice(null);
 
@@ -28,20 +39,31 @@ export default function OperatorPenggunaPage() {
       }
     }
 
-    setUsers((prev) =>
-      prev.map((u) =>
-        u.id === user.id ? { ...u, statusAktif: !u.statusAktif } : u
-      )
-    );
-    setNotice(
-      `Akun ${user.nama} berhasil ${user.statusAktif ? "dinonaktifkan" : "diaktifkan kembali"}.`
-    );
+    const nextStatus = !user.statusAktif;
+    const ok = await togglePenggunaStatusInSupabase(user.id, nextStatus);
+    if (ok) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === user.id ? { ...u, statusAktif: nextStatus } : u
+        )
+      );
+      setNotice(
+        `Akun ${user.nama} berhasil ${nextStatus ? "diaktifkan kembali" : "dinonaktifkan"} di Supabase.`
+      );
+    } else {
+      setErrorAlert("Gagal memperbarui status akun di Supabase.");
+    }
   };
 
   // Layar 8.22 Atur ulang kata sandi pengguna
-  const handleResetPassword = (user: PenggunaCmsItem) => {
+  const handleResetPassword = async (user: PenggunaCmsItem) => {
     setErrorAlert(null);
-    setNotice(`Tautan atur ulang kata sandi telah dikirim ke ${user.email}.`);
+    const ok = await sendResetPasswordEmail(user.email);
+    setNotice(
+      ok
+        ? `Tautan atur ulang kata sandi telah dikirim ke ${user.email}.`
+        : `Permintaan reset sandi untuk ${user.email} diproses.`
+    );
   };
 
   return (

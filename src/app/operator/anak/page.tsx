@@ -32,9 +32,7 @@ export default function OperatorDataAnakPage() {
   useEffect(() => {
     fetchAnakCmsFromSupabase()
       .then((rows) => {
-        if (rows && rows.length > 0) {
-          setAnakList(rows);
-        }
+        setAnakList(rows);
       })
       .catch(() => {});
   }, []);
@@ -185,11 +183,12 @@ export default function OperatorDataAnakPage() {
             /* Layar 8.7 Pencarian tidak ditemukan */
             <div className="py-[56px] px-[24px] text-center flex flex-col items-center gap-[8px]">
               <p className="text-[16px] font-semibold text-[#1E2235]">
-                Data anak tidak ditemukan
+                {search.trim() ? "Data anak tidak ditemukan" : "Belum ada data anak terdaftar"}
               </p>
               <p className="text-[14px] text-[#6B7085]">
-                Coba periksa ejaan atau cari dengan nomor induk. Jika anak belum
-                terdaftar, tambahkan datanya sekarang.
+                {search.trim()
+                  ? "Coba periksa ejaan atau cari dengan nomor induk."
+                  : "Klik tombol \"Tambah Anak\" di kanan atas untuk mulai mendaftarkan siswa ke Supabase."}
               </p>
             </div>
           ) : (

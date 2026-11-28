@@ -1,51 +1,89 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
   CAPAIAN_OPTIONS,
   INDIKATOR_LIST,
+  loadAnakList,
   loadKegiatanList,
   loadObservasiList,
   saveObservasiList,
+  type AnakItem,
   type CapaianCode,
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
-import { syncObservasiToSupabase } from "@/lib/supabase/syncService";
+import {
+  hydrateGuruDataFromSupabase,
+  syncObservasiToSupabase,
+} from "@/lib/supabase/syncService";
+import { getWibDateShort, getWibTime } from "@/lib/utils/wibDate";
 
 function CatatObservasiContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [kegiatan] = useState<KegiatanItem | null>(() => {
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [kegiatan, setKegiatan] = useState<KegiatanItem | null>(() => {
     const list = loadKegiatanList();
     const kegId = searchParams.get("kegiatan");
     return list.find((k) => k.id === kegId) ?? list[0] ?? null;
   });
   const [selectedAnakId, setSelectedAnakId] = useState<number>(() => {
+    const list = loadAnakList();
     const anakParam = Number(searchParams.get("anak"));
-    return anakParam && ANAK_KELAS_A.some((a) => a.id === anakParam)
+    return anakParam && list.some((a) => a.id === anakParam)
       ? anakParam
-      : 1;
+      : (list[0]?.id ?? 0);
   });
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const freshAnak = loadAnakList();
+          setAnakList(freshAnak);
+          setSelectedAnakId((prev) =>
+            prev && freshAnak.some((a) => a.id === prev)
+              ? prev
+              : (freshAnak[0]?.id ?? 0)
+          );
+          const kegList = loadKegiatanList();
+          const kegId = searchParams.get("kegiatan");
+          setKegiatan(kegList.find((k) => k.id === kegId) ?? kegList[0] ?? null);
+        }
+      })
+      .catch(() => {});
+  }, [searchParams]);
+
   const [showAnakPicker, setShowAnakPicker] = useState(false);
   const [indikatorId, setIndikatorId] = useState<number>(INDIKATOR_LIST[0].id);
   const [capaian, setCapaian] = useState<CapaianCode | null>("BSH");
   const [catatan, setCatatan] = useState("");
   const [capaianError, setCapaianError] = useState("");
 
-  const selectedAnak =
-    ANAK_KELAS_A.find((a) => a.id === selectedAnakId) ?? ANAK_KELAS_A[0];
+  const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
+    anakList[0] ?? {
+      id: 0,
+      inisial: "—",
+      nama: "Belum ada data anak",
+      kelas: "Tambahkan anak di Operator CMS",
+      usia: "-",
+    };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCapaianError("");
+
+    if (selectedAnak.id === 0) {
+      setCapaianError("Belum ada data anak. Tambahkan data anak di CMS Operator terlebih dahulu.");
+      return;
+    }
 
     // Layar 2.6 Capaian belum dipilih
     if (!capaian) {
@@ -53,11 +91,7 @@ function CatatObservasiContent() {
       return;
     }
 
-    const now = new Date();
-    const timeLabel = `${now.getHours().toString().padStart(2, "0")}.${now
-      .getMinutes()
-      .toString()
-      .padStart(2, "0")}`;
+    const timeLabel = getWibTime();
 
     const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
     const newObs: ObservasiItem = {
@@ -95,7 +129,7 @@ function CatatObservasiContent() {
             Catat Observasi
           </h1>
           <p className="text-[14px] leading-[20px] text-[#646464] truncate">
-            {kegiatan ? `${kegiatan.judul} · 13 Okt` : "Lukis Jari Warna Primer · 13 Okt"}
+            {kegiatan ? `${kegiatan.judul} · ${getWibDateShort()}` : `Observasi Harian · ${getWibDateShort()}`}
           </p>
         </div>
       </header>
@@ -245,7 +279,7 @@ function CatatObservasiContent() {
               Pilih anak Kelas A
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {ANAK_KELAS_A.map((anak) => (
+              {anakList.map((anak) => (
                 <KartuAnak
                   key={anak.id}
                   inisial={anak.inisial}

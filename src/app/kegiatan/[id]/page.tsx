@@ -7,7 +7,7 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
   loadKegiatanList,
   loadObservasiList,
   saveKegiatanList,
@@ -43,7 +43,7 @@ function DetailKegiatanContent() {
     );
   }
 
-  const pesertaAnak = ANAK_KELAS_A.filter((a) =>
+  const pesertaAnak = loadAnakList().filter((a) =>
     kegiatan.pesertaIds.includes(a.id)
   );
   const observedIds = new Set(

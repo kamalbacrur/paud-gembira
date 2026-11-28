@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import {
-  ANAK_KELAS_A,
+  loadAnakList,
   loadRaporList,
+  type AnakItem,
   type RaporItem,
   type RaporStatus,
 } from "@/lib/data/guruStore";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
 const STATUS_BADGE: Record<
   RaporStatus,
@@ -44,12 +46,30 @@ const STATUS_BADGE: Record<
 
 export default function RaporPage() {
   const [semester, setSemester] = useState<"1" | "2">("1");
-  const [raporList] = useState<RaporItem[]>(() => loadRaporList());
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [raporList, setRaporList] = useState<RaporItem[]>(() => loadRaporList());
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const getAnak = (id: number) =>
-    ANAK_KELAS_A.find((a) => a.id === id) ?? ANAK_KELAS_A[0];
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          setAnakList(loadAnakList());
+          setRaporList(loadRaporList());
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const getAnak = (id: number): AnakItem =>
+    anakList.find((a) => a.id === id) ?? {
+      id,
+      inisial: "AN",
+      nama: `Anak #${id}`,
+      kelas: "Kelas A",
+      usia: "-",
+    };
 
   const visibleList = raporList.filter((item) => {
     if (item.semester !== semester) return false;
@@ -63,8 +83,9 @@ export default function RaporPage() {
       r.semester === semester &&
       (r.status === "diajukan" || r.status === "disetujui" || r.status === "draf")
   ).length;
-  const totalCount = Math.max(visibleList.length, 4);
-  const progressPercent = Math.round((selesaiCount / totalCount) * 100);
+  const totalCount = visibleList.length;
+  const progressPercent =
+    totalCount > 0 ? Math.round((selesaiCount / totalCount) * 100) : 0;
 
   const getSubtitle = (item: RaporItem) => {
     if (item.status === "data_kurang") {
