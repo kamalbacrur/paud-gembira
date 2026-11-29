@@ -66,6 +66,32 @@ export default function OperatorGuruKelasPage() {
       return;
     }
 
+    const cleanNama = namaGuru.trim().toLowerCase();
+    const cleanEmail = emailGuru.trim().toLowerCase();
+    const cleanNip = nipGuru.trim().replace(/\s+/g, "");
+
+    const dupEmail = guruList.find((g) => g.email.trim().toLowerCase() === cleanEmail);
+    if (dupEmail) {
+      setGuruError(`Email "${emailGuru.trim()}" sudah terdaftar pada ${dupEmail.nama}.`);
+      return;
+    }
+
+    const dupNama = guruList.find((g) => g.nama.trim().toLowerCase() === cleanNama);
+    if (dupNama) {
+      setGuruError(`Guru dengan nama "${namaGuru.trim()}" sudah terdaftar.`);
+      return;
+    }
+
+    if (cleanNip && cleanNip !== "-") {
+      const dupNip = guruList.find(
+        (g) => g.nip !== "-" && g.nip.replace(/\s+/g, "") === cleanNip
+      );
+      if (dupNip) {
+        setGuruError(`NIP "${nipGuru.trim()}" sudah dipakai oleh ${dupNip.nama}.`);
+        return;
+      }
+    }
+
     setIsSavingGuru(true);
     try {
       const res = await createGuruInSupabase({
@@ -106,6 +132,19 @@ export default function OperatorGuruKelasPage() {
     setKelasError("");
     if (!namaKelasBaru.trim()) {
       setKelasError("Nama kelas wajib diisi (contoh: Kelas A).");
+      return;
+    }
+
+    const cleanTahun = tahunAjaranBaru.trim() || "2026/2027";
+    const dupKelas = kelasList.find(
+      (k) =>
+        k.namaKelas.trim().toLowerCase() === namaKelasBaru.trim().toLowerCase() &&
+        k.tahunAjaran === cleanTahun
+    );
+    if (dupKelas) {
+      setKelasError(
+        `Kelas "${dupKelas.namaKelas}" pada tahun ajaran ${cleanTahun} sudah terdaftar.`
+      );
       return;
     }
 

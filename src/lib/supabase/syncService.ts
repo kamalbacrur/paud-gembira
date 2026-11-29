@@ -1256,14 +1256,48 @@ export async function createAnakInSupabase(payload: {
     };
   }
 
+  const cleanInduk = payload.nomorInduk.trim();
+  const cleanNama = payload.namaAnak.trim();
+
+  // Cek duplikasi Nomor Induk atau kombinasi Nama + Tanggal Lahir di database
+  const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
+    ctx.supabase
+      .from("anak")
+      .select("id_anak, nama_anak")
+      .ilike("nomor_induk", cleanInduk)
+      .limit(1)
+      .maybeSingle(),
+    ctx.supabase
+      .from("anak")
+      .select("id_anak, nomor_induk, nama_anak")
+      .eq("tanggal_lahir", payload.tanggalLahir),
+  ]);
+
+  if (dupInduk) {
+    return {
+      synced: false,
+      errorMessage: `Nomor induk "${cleanInduk}" sudah terdaftar atas nama ${dupInduk.nama_anak}.`,
+    };
+  }
+
+  const dupNamaDob = (sameDobRows ?? []).find(
+    (r) => r.nama_anak.trim().toLowerCase() === cleanNama.toLowerCase()
+  );
+  if (dupNamaDob) {
+    return {
+      synced: false,
+      errorMessage: `Data anak "${cleanNama}" dengan tanggal lahir ${payload.tanggalLahir} sudah terdaftar (No. Induk: ${dupNamaDob.nomor_induk}).`,
+    };
+  }
+
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
 
   const { data, error } = await ctx.supabase
     .from("anak")
     .insert({
       id_kelas: idKelas,
-      nomor_induk: payload.nomorInduk.trim(),
-      nama_anak: payload.namaAnak.trim(),
+      nomor_induk: cleanInduk,
+      nama_anak: cleanNama,
       tanggal_lahir: payload.tanggalLahir,
       jenis_kelamin: payload.jenisKelamin,
       nama_orang_tua: payload.namaOrangTua.trim(),
@@ -1294,13 +1328,48 @@ export async function updateAnakInSupabase(
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase tidak aktif." };
 
+  const cleanInduk = payload.nomorInduk.trim();
+  const cleanNama = payload.namaAnak.trim();
+
+  const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
+    ctx.supabase
+      .from("anak")
+      .select("id_anak, nama_anak")
+      .ilike("nomor_induk", cleanInduk)
+      .neq("id_anak", idAnak)
+      .limit(1)
+      .maybeSingle(),
+    ctx.supabase
+      .from("anak")
+      .select("id_anak, nomor_induk, nama_anak")
+      .eq("tanggal_lahir", payload.tanggalLahir)
+      .neq("id_anak", idAnak),
+  ]);
+
+  if (dupInduk) {
+    return {
+      synced: false,
+      errorMessage: `Nomor induk "${cleanInduk}" sudah dipakai oleh ${dupInduk.nama_anak}.`,
+    };
+  }
+
+  const dupNamaDob = (sameDobRows ?? []).find(
+    (r) => r.nama_anak.trim().toLowerCase() === cleanNama.toLowerCase()
+  );
+  if (dupNamaDob) {
+    return {
+      synced: false,
+      errorMessage: `Anak "${cleanNama}" (${payload.tanggalLahir}) sudah terdaftar dengan No. Induk ${dupNamaDob.nomor_induk}.`,
+    };
+  }
+
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
   const { error } = await ctx.supabase
     .from("anak")
     .update({
       id_kelas: idKelas,
-      nomor_induk: payload.nomorInduk.trim(),
-      nama_anak: payload.namaAnak.trim(),
+      nomor_induk: cleanInduk,
+      nama_anak: cleanNama,
       tanggal_lahir: payload.tanggalLahir,
       jenis_kelamin: payload.jenisKelamin,
       nama_orang_tua: payload.namaOrangTua.trim(),
@@ -1326,30 +1395,50 @@ export async function bulkCreateAnakInSupabase(
     };
   }
 
+  const { data: existingRows } = await ctx.supabase
+    .from("anak")
+    .select("nomor_induk, nama_anak, tanggal_lahir");
+
+  const existingIndukSet = new Set(
+    (existingRows ?? []).map((e) => e.nomor_induk.trim().toLowerCase())
+  );
+  const existingNameDobSet = new Set(
+    (existingRows ?? []).map(
+      (e) => `${e.nama_anak.trim().toLowerCase()}::${e.tanggal_lahir}`
+    )
+  );
+
   let insertedCount = 0;
   let skippedCount = 0;
   let lastError: string | undefined;
 
   for (const r of rows) {
+    const indukKey = r.nomorInduk.trim().toLowerCase();
+    const nameDobKey = `${r.namaAnak.trim().toLowerCase()}::${r.tanggalLahir}`;
+
+    if (existingIndukSet.has(indukKey) || existingNameDobSet.has(nameDobKey)) {
+      skippedCount += 1;
+      continue;
+    }
+
     const idKelas = await ensureKelasIdByName(ctx, r.kelas);
-    const { error } = await ctx.supabase.from("anak").upsert(
-      {
-        id_kelas: idKelas,
-        nomor_induk: r.nomorInduk,
-        nama_anak: r.namaAnak,
-        tanggal_lahir: r.tanggalLahir,
-        jenis_kelamin: r.jenisKelamin,
-        nama_orang_tua: r.namaOrangTua,
-        no_telepon_orang_tua: r.noTeleponOrtu,
-        alamat: r.alamat || null,
-      },
-      { onConflict: "nomor_induk" }
-    );
+    const { error } = await ctx.supabase.from("anak").insert({
+      id_kelas: idKelas,
+      nomor_induk: r.nomorInduk.trim(),
+      nama_anak: r.namaAnak.trim(),
+      tanggal_lahir: r.tanggalLahir,
+      jenis_kelamin: r.jenisKelamin,
+      nama_orang_tua: r.namaOrangTua.trim(),
+      no_telepon_orang_tua: r.noTeleponOrtu.trim() || "-",
+      alamat: r.alamat?.trim() || null,
+    });
 
     if (error) {
       skippedCount += 1;
       lastError = friendlyDbError(error.message);
     } else {
+      existingIndukSet.add(indukKey);
+      existingNameDobSet.add(nameDobKey);
       insertedCount += 1;
     }
   }
@@ -1439,37 +1528,91 @@ export async function createGuruInSupabase(payload: {
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
-  const username = payload.email.split("@")[0].toLowerCase();
-  const { data: userRow, error: userErr } = await ctx.supabase
-    .from("pengguna")
-    .upsert(
-      {
-        username,
-        email: payload.email.toLowerCase(),
+  const cleanNama = payload.nama.trim();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanNip = payload.nip?.trim() ?? "";
+  const baseUsername = cleanEmail.split("@")[0].toLowerCase();
+
+  // Validasi ketat duplikasi Email, NIP, dan Nama Guru sebelum menyimpan
+  const [{ data: existingUsers }, { data: existingGurus }] = await Promise.all([
+    ctx.supabase.from("pengguna").select("id_pengguna, email, username"),
+    ctx.supabase.from("guru").select("id_guru, id_pengguna, nip, nama_guru"),
+  ]);
+
+  const matchedUserByEmail = (existingUsers ?? []).find(
+    (u) => (u.email ?? "").trim().toLowerCase() === cleanEmail
+  );
+
+  if (matchedUserByEmail) {
+    const alreadyGuru = (existingGurus ?? []).find(
+      (g) => g.id_pengguna === matchedUserByEmail.id_pengguna
+    );
+    if (alreadyGuru) {
+      return {
+        synced: false,
+        errorMessage: `Email "${cleanEmail}" sudah terdaftar pada guru ${alreadyGuru.nama_guru}.`,
+      };
+    }
+  }
+
+  const dupNama = (existingGurus ?? []).find(
+    (g) => g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+  );
+  if (dupNama) {
+    return {
+      synced: false,
+      errorMessage: `Guru dengan nama "${cleanNama}" sudah terdaftar di database.`,
+    };
+  }
+
+  if (cleanNip && cleanNip !== "-") {
+    const normalizedNip = cleanNip.replace(/\s+/g, "");
+    const dupNip = (existingGurus ?? []).find(
+      (g) => (g.nip ?? "").replace(/\s+/g, "") === normalizedNip
+    );
+    if (dupNip) {
+      return {
+        synced: false,
+        errorMessage: `NIP "${cleanNip}" sudah terdaftar pada ${dupNip.nama_guru}.`,
+      };
+    }
+  }
+
+  let idPengguna = matchedUserByEmail?.id_pengguna;
+  if (!idPengguna) {
+    const usernameTaken = (existingUsers ?? []).some(
+      (u) => u.username.toLowerCase() === baseUsername
+    );
+    const finalUsername = usernameTaken
+      ? `${baseUsername}_${Date.now().toString().slice(-4)}`
+      : baseUsername;
+
+    const { data: userRow, error: userErr } = await ctx.supabase
+      .from("pengguna")
+      .insert({
+        username: finalUsername,
+        email: cleanEmail,
         password: "managed-by-supabase-auth",
         peran: "guru",
         status_aktif: true,
-      },
-      { onConflict: "email" }
-    )
-    .select("id_pengguna")
-    .single();
+      })
+      .select("id_pengguna")
+      .single();
 
-  if (userErr || !userRow) {
-    return { synced: false, errorMessage: friendlyDbError(userErr?.message) };
+    if (userErr || !userRow) {
+      return { synced: false, errorMessage: friendlyDbError(userErr?.message) };
+    }
+    idPengguna = userRow.id_pengguna;
   }
 
   const { data: guruRow, error: guruErr } = await ctx.supabase
     .from("guru")
-    .upsert(
-      {
-        id_pengguna: userRow.id_pengguna,
-        nip: payload.nip?.trim() || `NIP-${Date.now().toString().slice(-6)}`,
-        nama_guru: payload.nama.trim(),
-        no_telepon: payload.noTelepon?.trim() || "-",
-      },
-      { onConflict: "id_pengguna" }
-    )
+    .insert({
+      id_pengguna: idPengguna,
+      nip: cleanNip || `NIP-${Date.now().toString().slice(-6)}`,
+      nama_guru: cleanNama,
+      no_telepon: payload.noTelepon?.trim() || "-",
+    })
     .select("id_guru")
     .single();
 
@@ -1530,11 +1673,29 @@ export async function createKelasInSupabase(payload: {
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
+  const cleanKelas = payload.namaKelas.trim();
+  const cleanTahun = payload.tahunAjaran.trim() || "2026/2027";
+
+  const { data: existingKelas } = await ctx.supabase
+    .from("kelas")
+    .select("id_kelas, nama_kelas")
+    .ilike("nama_kelas", cleanKelas)
+    .eq("tahun_ajaran", cleanTahun)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingKelas) {
+    return {
+      synced: false,
+      errorMessage: `Kelas "${existingKelas.nama_kelas}" untuk tahun ajaran ${cleanTahun} sudah terdaftar.`,
+    };
+  }
+
   const { data, error } = await ctx.supabase
     .from("kelas")
     .insert({
-      nama_kelas: payload.namaKelas.trim(),
-      tahun_ajaran: payload.tahunAjaran.trim() || "2026/2027",
+      nama_kelas: cleanKelas,
+      tahun_ajaran: cleanTahun,
       id_guru: payload.idGuru ?? null,
     })
     .select("id_kelas")

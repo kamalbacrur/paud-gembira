@@ -64,7 +64,9 @@ export default function OperatorDataAnakPage() {
   // Modal Impor Excel
   const [showImportModal, setShowImportModal] = useState(false);
   const [importFileName, setImportFileName] = useState<string | null>(null);
-  const [importPreviewRows, setImportPreviewRows] = useState<AnakImportRow[]>([]);
+  const [importPreviewRows, setImportPreviewRows] = useState<
+    (AnakImportRow & { duplicateReason?: string })[]
+  >([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
@@ -144,13 +146,31 @@ export default function OperatorDataAnakPage() {
       return;
     }
 
-    const duplicate = anakList.some(
+    const cleanInduk = nomorInduk.trim().toLowerCase();
+    const cleanNama = namaAnak.trim().toLowerCase();
+
+    const duplicateInduk = anakList.find(
       (a) =>
-        a.nomorInduk === nomorInduk.trim() &&
+        a.nomorInduk.trim().toLowerCase() === cleanInduk &&
         (!editingAnak || a.id !== editingAnak.id)
     );
-    if (duplicate) {
-      setFormError("Nomor induk tersebut sudah terdaftar pada siswa lain.");
+    if (duplicateInduk) {
+      setFormError(
+        `Nomor induk "${nomorInduk.trim()}" sudah terdaftar atas nama ${duplicateInduk.namaAnak}.`
+      );
+      return;
+    }
+
+    const duplicateNamaDob = anakList.find(
+      (a) =>
+        a.namaAnak.trim().toLowerCase() === cleanNama &&
+        a.tanggalLahir === tanggalLahir &&
+        (!editingAnak || a.id !== editingAnak.id)
+    );
+    if (duplicateNamaDob) {
+      setFormError(
+        `Anak "${namaAnak.trim()}" dengan tanggal lahir ${tanggalLahir} sudah terdaftar (No. Induk: ${duplicateNamaDob.nomorInduk}).`
+      );
       return;
     }
 
@@ -225,7 +245,38 @@ export default function OperatorDataAnakPage() {
         );
         return;
       }
-      setImportPreviewRows(rows);
+      const existingIndukSet = new Set(
+        anakList.map((a) => a.nomorInduk.trim().toLowerCase())
+      );
+      const existingNamaDobSet = new Set(
+        anakList.map(
+          (a) => `${a.namaAnak.trim().toLowerCase()}::${a.tanggalLahir}`
+        )
+      );
+      const seenIndukInFile = new Set<string>();
+      const seenNamaDobInFile = new Set<string>();
+
+      const annotated = rows.map((r) => {
+        const indukKey = r.nomorInduk.trim().toLowerCase();
+        const namaDobKey = `${r.namaAnak.trim().toLowerCase()}::${r.tanggalLahir}`;
+        let duplicateReason: string | undefined;
+
+        if (existingIndukSet.has(indukKey)) {
+          duplicateReason = "No. Induk sudah terdaftar";
+        } else if (existingNamaDobSet.has(namaDobKey)) {
+          duplicateReason = "Nama & Tgl Lahir sudah ada";
+        } else if (seenIndukInFile.has(indukKey)) {
+          duplicateReason = "No. Induk ganda di file Excel";
+        } else if (seenNamaDobInFile.has(namaDobKey)) {
+          duplicateReason = "Nama & Tgl Lahir ganda di Excel";
+        }
+
+        seenIndukInFile.add(indukKey);
+        seenNamaDobInFile.add(namaDobKey);
+        return { ...r, duplicateReason };
+      });
+
+      setImportPreviewRows(annotated);
     } catch (err) {
       setImportPreviewRows([]);
       setImportError(
@@ -236,27 +287,37 @@ export default function OperatorDataAnakPage() {
     }
   };
 
+  const validImportRows = importPreviewRows.filter((r) => !r.duplicateReason);
+  const duplicateImportCount = importPreviewRows.length - validImportRows.length;
+
   const handleProcessImport = async () => {
     if (importPreviewRows.length === 0) {
       setImportError("Pilih file Excel (.xlsx) atau CSV terlebih dahulu.");
+      return;
+    }
+    if (validImportRows.length === 0) {
+      setImportError(
+        "Semua baris di file Excel ini terdeteksi duplikat (sudah terdaftar di database)."
+      );
       return;
     }
 
     setIsImporting(true);
     setImportError(null);
     try {
-      const res = await bulkCreateAnakInSupabase(importPreviewRows);
+      const res = await bulkCreateAnakInSupabase(validImportRows);
       if (res.insertedCount === 0 && res.errorMessage) {
         setImportError(res.errorMessage);
         return;
       }
+      const totalSkipped = duplicateImportCount + res.skippedCount;
       await reloadData();
       setShowImportModal(false);
       setImportFileName(null);
       setImportPreviewRows([]);
       setBanner(
-        `Impor Excel selesai: ${res.insertedCount} data anak berhasil disimpan ke database${
-          res.skippedCount > 0 ? ` (${res.skippedCount} dilewati)` : ""
+        `Impor Excel selesai: ${res.insertedCount} data anak baru disimpan${
+          totalSkipped > 0 ? ` · ${totalSkipped} data duplikat otomatis ditolak` : ""
         }.`
       );
     } finally {
@@ -647,14 +708,23 @@ export default function OperatorDataAnakPage() {
 
             {importPreviewRows.length > 0 ? (
               <div className="border border-[#E6E8EE] rounded-[12px] overflow-hidden">
-                <div className="bg-[#F7F8FA] px-[14px] py-[8px] text-[12px] font-semibold text-[#1E2235] border-b border-[#E6E8EE]">
-                  Pratinjau siap diimpor ({importPreviewRows.length} baris anak)
+                <div className="bg-[#F7F8FA] px-[14px] py-[8px] text-[12px] font-semibold text-[#1E2235] border-b border-[#E6E8EE] flex items-center justify-between">
+                  <span>
+                    Pratinjau: {validImportRows.length} baris baru siap diimpor
+                  </span>
+                  {duplicateImportCount > 0 ? (
+                    <span className="text-[#EE443F]">
+                      {duplicateImportCount} baris duplikat ditolak
+                    </span>
+                  ) : null}
                 </div>
                 <div className="max-h-[180px] overflow-y-auto divide-y divide-[#E6E8EE] text-[13px]">
                   {importPreviewRows.map((row, idx) => (
                     <div
                       key={`${row.nomorInduk}-${idx}`}
-                      className="px-[14px] py-[8px] flex items-center justify-between gap-[8px]"
+                      className={`px-[14px] py-[8px] flex items-center justify-between gap-[8px] ${
+                        row.duplicateReason ? "bg-[#FDECEC]/40" : ""
+                      }`}
                     >
                       <div>
                         <span className="font-mono text-[12px] text-[#6B7085] mr-[8px]">
@@ -664,9 +734,15 @@ export default function OperatorDataAnakPage() {
                           {row.namaAnak}
                         </span>
                       </div>
-                      <span className="text-[12px] text-[#646464]">
-                        {row.kelas} · {row.jenisKelamin} · {row.namaOrangTua}
-                      </span>
+                      {row.duplicateReason ? (
+                        <span className="text-[11px] font-semibold px-[8px] py-[2px] rounded-[6px] bg-[#FDECEC] text-[#EE443F]">
+                          {row.duplicateReason}
+                        </span>
+                      ) : (
+                        <span className="text-[12px] text-[#2B8A44] font-medium">
+                          Valid · {row.kelas} ({row.jenisKelamin})
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -685,12 +761,12 @@ export default function OperatorDataAnakPage() {
               <Button
                 type="button"
                 fullWidth={false}
-                disabled={isImporting || importPreviewRows.length === 0}
+                disabled={isImporting || validImportRows.length === 0}
                 onClick={handleProcessImport}
               >
                 {isImporting
                   ? "Menyimpan ke Database..."
-                  : `Proses Impor (${importPreviewRows.length})`}
+                  : `Proses Impor (${validImportRows.length} Valid)`}
               </Button>
             </div>
           </div>
