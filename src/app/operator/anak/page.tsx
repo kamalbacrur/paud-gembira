@@ -33,6 +33,7 @@ import {
   parseAnakSpreadsheet,
   type AnakImportRow,
 } from "@/lib/utils/excelAndZip";
+import { getWibIsoDate } from "@/lib/utils/wibDate";
 
 export default function OperatorDataAnakPage() {
   const importFileRef = useRef<HTMLInputElement | null>(null);
@@ -55,6 +56,7 @@ export default function OperatorDataAnakPage() {
   const [kelas, setKelas] = useState("Kelas A");
   const [jenisKelamin, setJenisKelamin] = useState<"L" | "P">("L");
   const [tanggalLahir, setTanggalLahir] = useState("2021-06-15");
+  const [maxBirthDate, setMaxBirthDate] = useState("2026-12-31");
   const [namaOrangTua, setNamaOrangTua] = useState("");
   const [noTeleponOrtu, setNoTeleponOrtu] = useState("");
   const [alamat, setAlamat] = useState("");
@@ -94,6 +96,7 @@ export default function OperatorDataAnakPage() {
 
   useEffect(() => {
     const t = window.setTimeout(() => {
+      setMaxBirthDate(getWibIsoDate(new Date()));
       reloadData().catch(() => {});
     }, 0);
     return () => window.clearTimeout(t);
@@ -601,6 +604,7 @@ export default function OperatorDataAnakPage() {
               <Input
                 label="Tanggal Lahir"
                 type="date"
+                max={maxBirthDate}
                 value={tanggalLahir}
                 onChange={(e) => setTanggalLahir(e.target.value)}
               />

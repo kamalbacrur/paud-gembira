@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import {
   CAPAIAN_OPTIONS,
   INDIKATOR_LIST,
@@ -22,7 +23,12 @@ import {
   hydrateGuruDataFromSupabase,
   syncObservasiToSupabase,
 } from "@/lib/supabase/syncService";
-import { getWibDateShort, getWibTime } from "@/lib/utils/wibDate";
+import {
+  formatIsoDateToId,
+  getWibDateShort,
+  getWibHtmlTime,
+  getWibIsoDate,
+} from "@/lib/utils/wibDate";
 
 function CatatObservasiContent() {
   const router = useRouter();
@@ -41,8 +47,16 @@ function CatatObservasiContent() {
       ? anakParam
       : (list[0]?.id ?? 0);
   });
+  const [tanggalObs, setTanggalObs] = useState("2026-01-01");
+  const [waktuObs, setWaktuObs] = useState("08:00");
 
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      const now = new Date();
+      setTanggalObs(getWibIsoDate(now));
+      setWaktuObs(getWibHtmlTime(now));
+    }, 0);
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -59,6 +73,8 @@ function CatatObservasiContent() {
         }
       })
       .catch(() => {});
+
+    return () => window.clearTimeout(t);
   }, [searchParams]);
 
   const [showAnakPicker, setShowAnakPicker] = useState(false);
@@ -91,7 +107,10 @@ function CatatObservasiContent() {
       return;
     }
 
-    const timeLabel = getWibTime();
+    const cleanTanggal = tanggalObs.trim() || getWibIsoDate();
+    const cleanWaktu = waktuObs.trim() || "08:00";
+    const timeLabel = cleanWaktu.replace(":", ".");
+    const tanggalObservasiIso = `${cleanTanggal}T${cleanWaktu}:00+07:00`;
 
     const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
     const newObs: ObservasiItem = {
@@ -105,7 +124,7 @@ function CatatObservasiContent() {
       synced: isOnline,
     };
 
-    const result = await syncObservasiToSupabase(newObs);
+    const result = await syncObservasiToSupabase(newObs, tanggalObservasiIso);
     const savedObs: ObservasiItem = { ...newObs, synced: result.synced };
     const existing = loadObservasiList();
     saveObservasiList([savedObs, ...existing]);
@@ -129,7 +148,9 @@ function CatatObservasiContent() {
             Catat Observasi
           </h1>
           <p className="text-[14px] leading-[20px] text-[#646464] truncate">
-            {kegiatan ? `${kegiatan.judul} · ${getWibDateShort()}` : `Observasi Harian · ${getWibDateShort()}`}
+            {kegiatan
+              ? `${kegiatan.judul} · ${formatIsoDateToId(tanggalObs) || getWibDateShort()}`
+              : `Observasi Harian · ${formatIsoDateToId(tanggalObs) || getWibDateShort()}`}
           </p>
         </div>
       </header>
@@ -146,6 +167,22 @@ function CatatObservasiContent() {
             keterangan={`${selectedAnak.kelas} · ${selectedAnak.usia}`}
             onClick={() => setShowAnakPicker(true)}
           />
+
+          {/* Tanggal & Waktu Observasi */}
+          <div className="grid grid-cols-2 gap-[12px]">
+            <Input
+              label="Tanggal"
+              type="date"
+              value={tanggalObs}
+              onChange={(e) => setTanggalObs(e.target.value)}
+            />
+            <Input
+              label="Waktu"
+              type="time"
+              value={waktuObs}
+              onChange={(e) => setWaktuObs(e.target.value)}
+            />
+          </div>
 
           {/* Indikator */}
           <label

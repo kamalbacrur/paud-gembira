@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Plus } from "lucide-react";
+import { CheckCircle2, Pencil, Plus } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -13,7 +13,9 @@ import {
   createIndikatorInSupabase,
   fetchKurikulumCmsFromSupabase,
   updateTemplatNarasiInSupabase,
+  upsertPeriodeInSupabase,
 } from "@/lib/supabase/syncService";
+import { formatIsoDateToId } from "@/lib/utils/wibDate";
 
 export default function OperatorKurikulumPage() {
   const [tab, setTab] = useState<"periode" | "indikator" | "templat">("templat");
@@ -26,6 +28,15 @@ export default function OperatorKurikulumPage() {
   const [draftKalimat, setDraftKalimat] = useState("");
   const [templatError, setTemplatError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  // Modal Tambah / Ubah Periode Penilaian
+  const [showPeriodeModal, setShowPeriodeModal] = useState(false);
+  const [editingPeriodeId, setEditingPeriodeId] = useState<number | null>(null);
+  const [tahunAjaran, setTahunAjaran] = useState("2026/2027");
+  const [semester, setSemester] = useState<"1" | "2">("1");
+  const [tanggalMulai, setTanggalMulai] = useState("2026-07-13");
+  const [tanggalSelesai, setTanggalSelesai] = useState("2026-12-20");
+  const [periodeError, setPeriodeError] = useState("");
 
   // Modal Tambah Indikator
   const [showAddIndikator, setShowAddIndikator] = useState(false);
@@ -58,6 +69,52 @@ export default function OperatorKurikulumPage() {
       await reloadKurikulum();
       setSavedNotice("Periode penilaian aktif berhasil diperbarui di Supabase.");
     }
+  };
+
+  const openAddPeriode = () => {
+    setEditingPeriodeId(null);
+    setTahunAjaran("2026/2027");
+    setSemester("2");
+    setTanggalMulai("2027-01-05");
+    setTanggalSelesai("2027-06-20");
+    setPeriodeError("");
+    setShowPeriodeModal(true);
+  };
+
+  const openEditPeriode = (p: PeriodeCmsItem) => {
+    setEditingPeriodeId(p.id);
+    setTahunAjaran(p.tahunAjaran);
+    setSemester(p.semester);
+    setTanggalMulai(p.tanggalMulai);
+    setTanggalSelesai(p.tanggalSelesai);
+    setPeriodeError("");
+    setShowPeriodeModal(true);
+  };
+
+  const handleSavePeriode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPeriodeError("");
+
+    const res = await upsertPeriodeInSupabase({
+      idPeriode: editingPeriodeId,
+      tahunAjaran,
+      semester,
+      tanggalMulai,
+      tanggalSelesai,
+    });
+
+    if (!res.synced) {
+      setPeriodeError(res.errorMessage ?? "Gagal menyimpan periode penilaian.");
+      return;
+    }
+
+    await reloadKurikulum();
+    setShowPeriodeModal(false);
+    setSavedNotice(
+      editingPeriodeId
+        ? "Rentang tanggal periode penilaian berhasil diperbarui di Supabase."
+        : "Periode penilaian baru berhasil ditambahkan ke Supabase."
+    );
   };
 
   const handleAddIndikator = async (e: React.FormEvent) => {
@@ -119,7 +176,16 @@ export default function OperatorKurikulumPage() {
       title="Kurikulum, Periode & Templat Narasi"
       subtitle="Atur semester aktif, daftar indikator penilaian, dan templat kalimat otomatis rapor."
       actions={
-        tab === "indikator" ? (
+        tab === "periode" ? (
+          <button
+            type="button"
+            onClick={openAddPeriode}
+            className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
+          >
+            <Plus className="size-[16px]" />
+            <span>Tambah Periode</span>
+          </button>
+        ) : tab === "indikator" ? (
           <button
             type="button"
             onClick={() => {
@@ -190,7 +256,8 @@ export default function OperatorKurikulumPage() {
                       </td>
                       <td className="py-[14px] px-[16px]">Semester {p.semester}</td>
                       <td className="py-[14px] px-[16px] text-[#646464]">
-                        {p.tanggalMulai} s.d. {p.tanggalSelesai}
+                        {formatIsoDateToId(p.tanggalMulai) || p.tanggalMulai} s.d.{" "}
+                        {formatIsoDateToId(p.tanggalSelesai) || p.tanggalSelesai}
                       </td>
                       <td className="py-[14px] px-[16px]">
                         <span
@@ -204,15 +271,25 @@ export default function OperatorKurikulumPage() {
                         </span>
                       </td>
                       <td className="py-[14px] px-[20px] text-right">
-                        {p.status !== "aktif" ? (
+                        <div className="inline-flex items-center justify-end gap-[8px]">
                           <button
                             type="button"
-                            onClick={() => handleActivatePeriode(p.id)}
-                            className="h-[32px] px-[12px] rounded-[8px] border border-[#4E61F6] text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] cursor-pointer"
+                            onClick={() => openEditPeriode(p)}
+                            className="h-[32px] px-[10px] rounded-[8px] border border-[#E5E7EA] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
                           >
-                            Jadikan Aktif
+                            <Pencil className="size-[13px]" />
+                            <span>Ubah Tanggal</span>
                           </button>
-                        ) : null}
+                          {p.status !== "aktif" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleActivatePeriode(p.id)}
+                              className="h-[32px] px-[12px] rounded-[8px] border border-[#4E61F6] text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] cursor-pointer"
+                            >
+                              Jadikan Aktif
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -336,6 +413,81 @@ export default function OperatorKurikulumPage() {
           </div>
         ) : null}
       </div>
+
+      {/* Modal Tambah / Ubah Periode Penilaian */}
+      {showPeriodeModal ? (
+        <div
+          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
+          onClick={() => setShowPeriodeModal(false)}
+        >
+          <form
+            onSubmit={handleSavePeriode}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[480px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+          >
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              {editingPeriodeId
+                ? "Ubah Periode Penilaian"
+                : "Tambah Periode Penilaian"}
+            </h3>
+            {periodeError ? (
+              <Alert title="Gagal menyimpan" description={periodeError} />
+            ) : null}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Tahun Ajaran"
+                placeholder="Contoh: 2026/2027"
+                value={tahunAjaran}
+                onChange={(e) => setTahunAjaran(e.target.value)}
+              />
+              <div className="flex flex-col gap-[8px]">
+                <label className="text-[15px] font-medium leading-[22px] text-[#131927]">
+                  Semester
+                </label>
+                <select
+                  value={semester}
+                  onChange={(e) => setSemester(e.target.value as "1" | "2")}
+                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                >
+                  <option value="1">Semester 1 (Ganjil)</option>
+                  <option value="2">Semester 2 (Genap)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Tanggal Mulai"
+                type="date"
+                value={tanggalMulai}
+                onChange={(e) => setTanggalMulai(e.target.value)}
+              />
+              <Input
+                label="Tanggal Selesai"
+                type="date"
+                min={tanggalMulai}
+                value={tanggalSelesai}
+                onChange={(e) => setTanggalSelesai(e.target.value)}
+              />
+            </div>
+
+            <div className="flex justify-end gap-[10px] pt-[6px]">
+              <Button
+                type="button"
+                variant="outline"
+                fullWidth={false}
+                onClick={() => setShowPeriodeModal(false)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" fullWidth={false}>
+                Simpan Periode
+              </Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
 
       {/* Modal Tambah Indikator */}
       {showAddIndikator ? (

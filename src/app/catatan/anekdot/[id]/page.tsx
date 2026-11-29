@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import {
   findAnakById,
   loadAnekdotList,
@@ -15,6 +16,18 @@ import {
   deleteAnekdotInSupabase,
   updateAnekdotInSupabase,
 } from "@/lib/supabase/syncService";
+import { formatIsoDateToId, getWibIsoDate } from "@/lib/utils/wibDate";
+
+function normalizeIsoDateForPicker(raw?: string): string {
+  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return raw.trim();
+  return getWibIsoDate();
+}
+
+function normalizeTimeForPicker(raw?: string): string {
+  if (!raw) return "08:00";
+  const cleaned = raw.trim().replace(".", ":").slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(cleaned) ? cleaned : "08:00";
+}
 
 function DetailAnekdotContent() {
   const params = useParams<{ id: string }>();
@@ -26,6 +39,13 @@ function DetailAnekdotContent() {
   });
 
   const [isEditing, setIsEditing] = useState(false);
+  const [draftTanggal, setDraftTanggal] = useState(() =>
+    normalizeIsoDateForPicker(item?.tanggal)
+  );
+  const [draftWaktu, setDraftWaktu] = useState(() =>
+    normalizeTimeForPicker(item?.waktu)
+  );
+  const [draftTempat, setDraftTempat] = useState(item?.tempat ?? "");
   const [draftUraian, setDraftUraian] = useState(item?.uraianKejadian ?? "");
   const [draftTindakLanjut, setDraftTindakLanjut] = useState(
     item?.analisisGuru ?? ""
@@ -57,15 +77,27 @@ function DetailAnekdotContent() {
   const handleSaveEdit = async () => {
     if (!draftUraian.trim()) return;
     setPreviousSnapshot(item);
+    const tanggalIso = draftTanggal.trim() || normalizeIsoDateForPicker(item.tanggal);
+    const waktuDisplay = (draftWaktu.trim() || "08:00").replace(":", ".");
+    const tempatClean = draftTempat.trim() || item.tempat;
     const updated: AnekdotItem = {
       ...item,
+      tanggal: tanggalIso,
+      waktu: waktuDisplay,
+      waktuLabel: `${formatIsoDateToId(tanggalIso)} · ${waktuDisplay}`,
+      tempat: tempatClean,
       uraianKejadian: draftUraian.trim(),
       analisisGuru: draftTindakLanjut.trim(),
     };
     await updateAnekdotInSupabase(
       updated.id,
       updated.uraianKejadian,
-      updated.analisisGuru
+      updated.analisisGuru,
+      {
+        tanggal: updated.tanggal,
+        waktu: updated.waktu,
+        tempat: updated.tempat,
+      }
     );
     const nextList = loadAnekdotList().map((a) =>
       a.id === updated.id ? updated : a
@@ -81,13 +113,21 @@ function DetailAnekdotContent() {
     await updateAnekdotInSupabase(
       previousSnapshot.id,
       previousSnapshot.uraianKejadian,
-      previousSnapshot.analisisGuru
+      previousSnapshot.analisisGuru,
+      {
+        tanggal: previousSnapshot.tanggal,
+        waktu: previousSnapshot.waktu,
+        tempat: previousSnapshot.tempat,
+      }
     );
     const nextList = loadAnekdotList().map((a) =>
       a.id === previousSnapshot.id ? previousSnapshot : a
     );
     saveAnekdotList(nextList);
     setItem(previousSnapshot);
+    setDraftTanggal(normalizeIsoDateForPicker(previousSnapshot.tanggal));
+    setDraftWaktu(normalizeTimeForPicker(previousSnapshot.waktu));
+    setDraftTempat(previousSnapshot.tempat);
     setDraftUraian(previousSnapshot.uraianKejadian);
     setDraftTindakLanjut(previousSnapshot.analisisGuru);
     setShowSnackbar(false);
@@ -134,20 +174,47 @@ function DetailAnekdotContent() {
           </div>
 
           {/* Info Waktu & Tempat */}
-          <div className="flex flex-col gap-[10px]">
-            {[
-              { label: "Tanggal", value: item.tanggal },
-              { label: "Waktu", value: item.waktu },
-              { label: "Tempat", value: item.tempat },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-[12px]">
-                <span className="text-[14px] text-[#6B7085]">{row.label}</span>
-                <span className="text-[14px] font-semibold text-[#1E2235]">
-                  {row.value}
-                </span>
+          {isEditing ? (
+            <div className="flex flex-col gap-[12px]">
+              <div className="grid grid-cols-2 gap-[10px]">
+                <Input
+                  label="Tanggal"
+                  type="date"
+                  value={draftTanggal}
+                  onChange={(e) => setDraftTanggal(e.target.value)}
+                />
+                <Input
+                  label="Waktu"
+                  type="time"
+                  value={draftWaktu}
+                  onChange={(e) => setDraftWaktu(e.target.value)}
+                />
               </div>
-            ))}
-          </div>
+              <Input
+                label="Tempat"
+                value={draftTempat}
+                onChange={(e) => setDraftTempat(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-[10px]">
+              {[
+                {
+                  label: "Tanggal",
+                  value: formatIsoDateToId(item.tanggal) || item.tanggal,
+                },
+                { label: "Waktu", value: item.waktu },
+                { label: "Tempat", value: item.tempat },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-[12px]">
+                  <span className="text-[14px] text-[#6B7085]">{row.label}</span>
+                  <span className="text-[14px] font-semibold text-[#1E2235]">
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Kejadian */}
           <div className="rounded-[12px] bg-[#F7F8FA] p-[14px] flex flex-col gap-[6px]">
@@ -251,7 +318,14 @@ function DetailAnekdotContent() {
             </button>
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setDraftTanggal(normalizeIsoDateForPicker(item.tanggal));
+                setDraftWaktu(normalizeTimeForPicker(item.waktu));
+                setDraftTempat(item.tempat);
+                setDraftUraian(item.uraianKejadian);
+                setDraftTindakLanjut(item.analisisGuru);
+                setIsEditing(true);
+              }}
               className="flex-1 h-[40px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white hover:bg-[#3D50E0] transition-colors cursor-pointer"
             >
               Ubah Catatan

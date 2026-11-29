@@ -57,6 +57,34 @@ export function getWibTime(date?: Date): string {
   return `${hh}.${mm}`;
 }
 
+export function getWibHtmlTime(date?: Date): string {
+  if (typeof window === "undefined" && !date) return "08:00";
+  const target = date ?? new Date();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: WIB_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(target);
+  const hh = parts.find((p) => p.type === "hour")?.value ?? "08";
+  const mm = parts.find((p) => p.type === "minute")?.value ?? "00";
+  return `${hh}:${mm}`;
+}
+
+export function formatIsoDateToId(iso?: string): string {
+  if (!iso) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso;
+  const [y, m, d] = iso.trim().split("-").map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d, 5, 0, 0));
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: WIB_TZ,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(utcDate);
+}
+
 export function getWibIsoDate(date?: Date): string {
   if (typeof window === "undefined" && !date) return "2026-01-01";
   const target = date ?? new Date();

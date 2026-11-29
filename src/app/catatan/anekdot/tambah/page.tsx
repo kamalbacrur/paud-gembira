@@ -19,7 +19,12 @@ import {
   hydrateGuruDataFromSupabase,
   syncAnekdotToSupabase,
 } from "@/lib/supabase/syncService";
-import { getWibDateLong, getWibDateShort, getWibTime } from "@/lib/utils/wibDate";
+import {
+  formatIsoDateToId,
+  getWibDateShort,
+  getWibHtmlTime,
+  getWibIsoDate,
+} from "@/lib/utils/wibDate";
 import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
 
 export default function TambahAnekdotPage() {
@@ -30,8 +35,8 @@ export default function TambahAnekdotPage() {
     () => loadAnakList()[0]?.id ?? 0
   );
   const [showAnakPicker, setShowAnakPicker] = useState(false);
-  const [tanggal, setTanggal] = useState(() => getWibDateLong());
-  const [waktu, setWaktu] = useState(() => getWibTime());
+  const [tanggal, setTanggal] = useState("2026-01-01");
+  const [waktu, setWaktu] = useState("08:00");
   const [tempat, setTempat] = useState("Sentra balok");
   const [uraian, setUraian] = useState("");
   const [tindakLanjut, setTindakLanjut] = useState("");
@@ -42,6 +47,12 @@ export default function TambahAnekdotPage() {
   const [showExitDialog, setShowExitDialog] = useState(false);
 
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      const now = new Date();
+      setTanggal(getWibIsoDate(now));
+      setWaktu(getWibHtmlTime(now));
+    }, 0);
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -53,6 +64,8 @@ export default function TambahAnekdotPage() {
         }
       })
       .catch(() => {});
+
+    return () => window.clearTimeout(t);
   }, []);
 
   const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
@@ -101,19 +114,21 @@ export default function TambahAnekdotPage() {
 
     const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
     const activeUser = loadActiveUserProfile("guru");
+    const waktuDisplay = (waktu.trim() || "08:00").replace(":", ".");
+    const tanggalIso = tanggal.trim() || getWibIsoDate();
     const newItem: AnekdotItem = {
       id: `ank-${Date.now()}`,
       anakId: selectedAnak.id,
-      tanggal: tanggal.trim() || getWibDateLong(),
-      waktu: waktu.trim() || getWibTime(),
-      waktuLabel: `Hari ini · ${waktu.trim() || getWibTime()}`,
+      tanggal: tanggalIso,
+      waktu: waktuDisplay,
+      waktuLabel: `${formatIsoDateToId(tanggalIso)} · ${waktuDisplay}`,
       tempat: tempat.trim() || activeUser.kelas,
       uraianKejadian: uraian.trim(),
       analisisGuru:
         tindakLanjut.trim() || "Amati perkembangan perilaku ini pada kegiatan berikutnya.",
       aspekTags: selectedAspek,
       updatedBy: activeUser.nama,
-      updatedAtLabel: `${getWibDateShort()}, ${waktu.trim() || getWibTime()}`,
+      updatedAtLabel: `${getWibDateShort()}, ${waktuDisplay}`,
       synced: isOnline,
     };
 
@@ -157,11 +172,13 @@ export default function TambahAnekdotPage() {
           <div className="grid grid-cols-2 gap-[12px]">
             <Input
               label="Tanggal"
+              type="date"
               value={tanggal}
               onChange={(e) => setTanggal(e.target.value)}
             />
             <Input
               label="Waktu"
+              type="time"
               value={waktu}
               onChange={(e) => setWaktu(e.target.value)}
             />

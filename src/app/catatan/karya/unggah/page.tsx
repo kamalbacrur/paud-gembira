@@ -20,7 +20,12 @@ import {
   hydrateGuruDataFromSupabase,
   syncHasilKaryaToSupabase,
 } from "@/lib/supabase/syncService";
-import { getWibDateShort } from "@/lib/utils/wibDate";
+import {
+  formatIsoDateToId,
+  getWibDateShort,
+  getWibHtmlTime,
+  getWibIsoDate,
+} from "@/lib/utils/wibDate";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -34,10 +39,18 @@ export default function UnggahHasilKaryaPage() {
     () => loadAnakList()[0]?.id ?? 0
   );
   const [showAnakPicker, setShowAnakPicker] = useState(false);
+  const [tanggalKarya, setTanggalKarya] = useState("2026-01-01");
+  const [waktuKarya, setWaktuKarya] = useState("09:00");
   const [judulKarya, setJudulKarya] = useState("");
   const [keterangan, setKeterangan] = useState("");
 
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      const now = new Date();
+      setTanggalKarya(getWibIsoDate(now));
+      setWaktuKarya(getWibHtmlTime(now));
+    }, 0);
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -49,6 +62,8 @@ export default function UnggahHasilKaryaPage() {
         }
       })
       .catch(() => {});
+
+    return () => window.clearTimeout(t);
   }, []);
 
   const [selectedFile, setSelectedFile] = useState<{
@@ -146,6 +161,12 @@ export default function UnggahHasilKaryaPage() {
 
     setIsUploading(true);
     try {
+      const cleanTanggal = tanggalKarya.trim() || getWibIsoDate();
+      const cleanWaktu = waktuKarya.trim() || "09:00";
+      const tanggalUnggahIso = `${cleanTanggal}T${cleanWaktu}:00+07:00`;
+      const formattedLabel =
+        formatIsoDateToId(cleanTanggal) || getWibDateShort();
+
       const newKarya: HasilKaryaItem = {
         id: `kry-${Date.now()}`,
         anakId: selectedAnak.id,
@@ -157,14 +178,15 @@ export default function UnggahHasilKaryaPage() {
         keterangan:
           keterangan.trim() ||
           `${selectedAnak.nama} menyelesaikan karya ${judulKarya.trim()} dengan antusias.`,
-        tanggalLabel: getWibDateShort(),
+        tanggalLabel: `${formattedLabel} · ${cleanWaktu.replace(":", ".")}`,
         aspek: "Seni & Motorik Halus",
         synced: typeof navigator === "undefined" ? true : navigator.onLine,
       };
 
       const result = await syncHasilKaryaToSupabase(
         newKarya,
-        selectedFile.rawFile
+        selectedFile.rawFile,
+        tanggalUnggahIso
       );
       const savedKarya: HasilKaryaItem = {
         ...newKarya,
@@ -212,6 +234,21 @@ export default function UnggahHasilKaryaPage() {
             keterangan={`${selectedAnak.kelas} · ${selectedAnak.usia}`}
             onClick={() => setShowAnakPicker(true)}
           />
+
+          <div className="grid grid-cols-2 gap-[12px]">
+            <Input
+              label="Tanggal karya"
+              type="date"
+              value={tanggalKarya}
+              onChange={(e) => setTanggalKarya(e.target.value)}
+            />
+            <Input
+              label="Waktu"
+              type="time"
+              value={waktuKarya}
+              onChange={(e) => setWaktuKarya(e.target.value)}
+            />
+          </div>
 
           <label className="text-[14px] font-semibold leading-[20px] text-[#0E0E0E]">
             Foto atau file karya

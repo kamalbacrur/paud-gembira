@@ -1,7 +1,7 @@
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
 import { computeInitials } from "@/lib/auth/sessionProfile";
-import { getWibIsoDate } from "@/lib/utils/wibDate";
+import { formatIsoDateToId, getWibIsoDate } from "@/lib/utils/wibDate";
 import type { AnakImportRow } from "@/lib/utils/excelAndZip";
 import {
   ASPEK_LIST,
@@ -381,19 +381,31 @@ export async function syncAnekdotToSupabase(
 export async function updateAnekdotInSupabase(
   idRaw: string,
   uraianKejadian: string,
-  analisisGuru: string
+  analisisGuru: string,
+  extra?: { tanggal?: string; waktu?: string; tempat?: string }
 ): Promise<boolean> {
   const ctx = await getActiveContext();
   if (!ctx) return false;
   const numericId = Number(idRaw.replace("sb-ank-", ""));
   if (!numericId || Number.isNaN(numericId)) return false;
 
+  const updatePayload: Record<string, unknown> = {
+    uraian_kejadian: uraianKejadian,
+    analisis_guru: analisisGuru,
+  };
+  if (extra?.tanggal) {
+    updatePayload.tanggal = toIsoDate(extra.tanggal);
+  }
+  if (extra?.waktu) {
+    updatePayload.waktu = toSqlTime(extra.waktu);
+  }
+  if (extra?.tempat) {
+    updatePayload.tempat = extra.tempat.trim();
+  }
+
   const { error } = await ctx.supabase
     .from("catatan_anekdot")
-    .update({
-      uraian_kejadian: uraianKejadian,
-      analisis_guru: analisisGuru,
-    })
+    .update(updatePayload)
     .eq("id_anekdot", numericId);
   return !error;
 }
@@ -487,7 +499,8 @@ export async function deleteKegiatanInSupabase(idRaw: string): Promise<boolean> 
 }
 
 export async function syncObservasiToSupabase(
-  item: ObservasiItem
+  item: ObservasiItem,
+  tanggalObservasiIso?: string
 ): Promise<{ synced: boolean }> {
   const ctx = await getActiveContext();
   if (!ctx) {
@@ -517,15 +530,19 @@ export async function syncObservasiToSupabase(
     return { synced: false };
   }
 
-  const { error } = await ctx.supabase.from("observasi").upsert(
-    {
-      id_peserta: idPeserta,
-      id_indikator: item.indikatorId,
-      capaian: item.capaian,
-      catatan_observasi: item.catatan,
-    },
-    { onConflict: "id_peserta,id_indikator" }
-  );
+  const upsertPayload: Record<string, unknown> = {
+    id_peserta: idPeserta,
+    id_indikator: item.indikatorId,
+    capaian: item.capaian,
+    catatan_observasi: item.catatan,
+  };
+  if (tanggalObservasiIso) {
+    upsertPayload.tanggal_observasi = tanggalObservasiIso;
+  }
+
+  const { error } = await ctx.supabase
+    .from("observasi")
+    .upsert(upsertPayload, { onConflict: "id_peserta,id_indikator" });
 
   if (error) {
     await enqueueOffline("observasi", "insert", {
@@ -544,7 +561,8 @@ export async function syncObservasiToSupabase(
 
 export async function syncHasilKaryaToSupabase(
   item: HasilKaryaItem,
-  rawFile?: File | null
+  rawFile?: File | null,
+  tanggalUnggahIso?: string
 ): Promise<{ id?: string; synced: boolean; signedUrl?: string }> {
   const ctx = await getActiveContext();
   if (!ctx) {
@@ -597,14 +615,19 @@ export async function syncHasilKaryaToSupabase(
     return { synced: false, signedUrl };
   }
 
+  const insertPayload: Record<string, unknown> = {
+    id_peserta: idPeserta,
+    judul_karya: item.judulKarya,
+    file_dokumentasi: filePath,
+    keterangan: item.keterangan,
+  };
+  if (tanggalUnggahIso) {
+    insertPayload.tanggal_unggah = tanggalUnggahIso;
+  }
+
   const { data: inserted, error } = await ctx.supabase
     .from("hasil_karya")
-    .insert({
-      id_peserta: idPeserta,
-      judul_karya: item.judulKarya,
-      file_dokumentasi: filePath,
-      keterangan: item.keterangan,
-    })
+    .insert(insertPayload)
     .select("id_karya")
     .maybeSingle();
 
@@ -981,12 +1004,15 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
     const kegiatanItems: KegiatanItem[] = (kegRes.data ?? []).map((row) => {
       const pesertaArr =
         (row.peserta_kegiatan as unknown as { id_anak: number }[] | null) ?? [];
+      const extractedTime = row.deskripsi?.match(
+        /(\d{2}\.\d{2}[–-]\d{2}\.\d{2})/
+      )?.[1];
       return {
         id: String(row.id_kegiatan),
         judul: row.judul_kegiatan,
         tema: row.tema ?? "Kegiatan PAUD",
         tanggal: row.tanggal_kegiatan,
-        waktu: "08.00–09.00",
+        waktu: extractedTime ?? "08.00–09.00",
         aspek: "Perkembangan Anak",
         tujuan: row.deskripsi ?? "",
         status: "Berlangsung",
@@ -1024,18 +1050,19 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
     const anekdotItems: AnekdotItem[] = (ankRes.data ?? []).map((row) => {
       const waktuShort = String(row.waktu ?? "09:00").slice(0, 5).replace(":", ".");
       const gObj = row.guru as unknown as { nama_guru?: string } | null;
+      const tanggalFormatted = formatIsoDateToId(row.tanggal) || row.tanggal;
       return {
         id: `sb-ank-${row.id_anekdot}`,
         anakId: row.id_anak,
         tanggal: row.tanggal,
         waktu: waktuShort,
-        waktuLabel: `${row.tanggal} · ${waktuShort}`,
+        waktuLabel: `${tanggalFormatted} · ${waktuShort}`,
         tempat: row.tempat ?? "Kelas",
         uraianKejadian: row.uraian_kejadian,
         analisisGuru: row.analisis_guru ?? "",
         aspekTags: ["Sosial Emosional"],
         updatedBy: gObj?.nama_guru ?? "Guru",
-        updatedAtLabel: `${row.tanggal}, ${waktuShort}`,
+        updatedAtLabel: `${tanggalFormatted}, ${waktuShort}`,
         synced: true,
       };
     });
@@ -1803,6 +1830,69 @@ export async function activatePeriodeInSupabase(idPeriode: number): Promise<bool
     .update({ status: "aktif" })
     .eq("id_periode", idPeriode);
   return !error;
+}
+
+export async function upsertPeriodeInSupabase(payload: {
+  idPeriode?: number | null;
+  tahunAjaran: string;
+  semester: "1" | "2";
+  tanggalMulai: string;
+  tanggalSelesai: string;
+}): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanTahun = payload.tahunAjaran.trim();
+  if (!cleanTahun) {
+    return { synced: false, errorMessage: "Tahun ajaran wajib diisi (contoh: 2026/2027)." };
+  }
+  if (!payload.tanggalMulai || !payload.tanggalSelesai) {
+    return { synced: false, errorMessage: "Tanggal mulai dan tanggal selesai wajib dipilih." };
+  }
+  if (payload.tanggalSelesai < payload.tanggalMulai) {
+    return {
+      synced: false,
+      errorMessage: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
+  }
+
+  if (payload.idPeriode) {
+    const { error } = await ctx.supabase
+      .from("periode_penilaian")
+      .update({
+        tahun_ajaran: cleanTahun,
+        semester: payload.semester,
+        tanggal_mulai: payload.tanggalMulai,
+        tanggal_selesai: payload.tanggalSelesai,
+      })
+      .eq("id_periode", payload.idPeriode);
+    if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+    return { synced: true };
+  }
+
+  const { data: existing } = await ctx.supabase
+    .from("periode_penilaian")
+    .select("id_periode")
+    .eq("tahun_ajaran", cleanTahun)
+    .eq("semester", payload.semester)
+    .maybeSingle();
+
+  if (existing) {
+    return {
+      synced: false,
+      errorMessage: `Periode Semester ${payload.semester} Tahun Ajaran ${cleanTahun} sudah terdaftar.`,
+    };
+  }
+
+  const { error } = await ctx.supabase.from("periode_penilaian").insert({
+    tahun_ajaran: cleanTahun,
+    semester: payload.semester,
+    tanggal_mulai: payload.tanggalMulai,
+    tanggal_selesai: payload.tanggalSelesai,
+    status: "selesai",
+  });
+  if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+  return { synced: true };
 }
 
 export async function createIndikatorInSupabase(payload: {

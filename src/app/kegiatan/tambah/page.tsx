@@ -18,7 +18,7 @@ import {
   hydrateGuruDataFromSupabase,
   syncKegiatanToSupabase,
 } from "@/lib/supabase/syncService";
-import { getWibDateLong } from "@/lib/utils/wibDate";
+import { getWibIsoDate } from "@/lib/utils/wibDate";
 
 export default function TambahKegiatanPage() {
   const router = useRouter();
@@ -26,13 +26,19 @@ export default function TambahKegiatanPage() {
   const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [judul, setJudul] = useState("");
   const [tema, setTema] = useState("");
-  const [tanggal, setTanggal] = useState(() => getWibDateLong());
+  const [tanggal, setTanggal] = useState("2026-01-01");
+  const [waktuMulai, setWaktuMulai] = useState("08:00");
+  const [waktuSelesai, setWaktuSelesai] = useState("09:00");
   const [selectedIds, setSelectedIds] = useState<number[]>(() =>
     loadAnakList().map((a) => a.id)
   );
   const [showAllAnak, setShowAllAnak] = useState(false);
 
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      setTanggal(getWibIsoDate(new Date()));
+    }, 0);
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -44,6 +50,8 @@ export default function TambahKegiatanPage() {
         }
       })
       .catch(() => {});
+
+    return () => window.clearTimeout(t);
   }, []);
 
   const [judulError, setJudulError] = useState("");
@@ -90,16 +98,20 @@ export default function TambahKegiatanPage() {
     }
     if (hasError) return;
 
+    const waktuLabel = `${waktuMulai.replace(":", ".")}–${waktuSelesai.replace(
+      ":",
+      "."
+    )}`;
     const newItem: KegiatanItem = {
       id: `keg-${Date.now()}`,
       judul: judul.trim(),
       tema: tema.trim(),
-      tanggal: tanggal.trim() || "Senin, 13 Okt 2026",
-      waktu: "08.00–09.00",
+      tanggal: tanggal.trim() || getWibIsoDate(),
+      waktu: waktuLabel,
       aspek: "Seni & Motorik Halus",
-      tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()}.`,
+      tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()} (${waktuLabel}).`,
       status: "Berlangsung",
-      isToday: true,
+      isToday: tanggal === getWibIsoDate(),
       pesertaIds: selectedIds,
     };
 
@@ -154,13 +166,26 @@ export default function TambahKegiatanPage() {
           />
 
           <Input
-            label="Tanggal"
+            label="Tanggal kegiatan"
+            type="date"
             value={tanggal}
             onChange={(e) => setTanggal(e.target.value)}
-            rightElement={
-              <img src="/icons/calendar-input.svg" alt="" width={24} height={24} />
-            }
           />
+
+          <div className="grid grid-cols-2 gap-[12px]">
+            <Input
+              label="Jam mulai"
+              type="time"
+              value={waktuMulai}
+              onChange={(e) => setWaktuMulai(e.target.value)}
+            />
+            <Input
+              label="Jam selesai"
+              type="time"
+              value={waktuSelesai}
+              onChange={(e) => setWaktuSelesai(e.target.value)}
+            />
+          </div>
 
           {/* Peserta Kegiatan */}
           <div className="flex items-center justify-between pt-[4px]">
