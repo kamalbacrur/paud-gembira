@@ -6,6 +6,12 @@ export interface AnakItem {
   nama: string;
   kelas: string;
   usia: string;
+  nomorInduk?: string;
+  tanggalLahir?: string;
+  jenisKelamin?: "L" | "P";
+  namaOrangTua?: string;
+  noTeleponOrtu?: string;
+  alamat?: string;
 }
 
 export interface IndikatorItem {
@@ -152,6 +158,7 @@ export const CAPAIAN_OPTIONS: { code: CapaianCode; label: string }[] = [
 
 // Gunakan versi v2 agar cache dummy Figma v1 di browser otomatis bersih
 const ANAK_STORAGE_KEY = "pg_anak_list_v2";
+const INDIKATOR_STORAGE_KEY = "pg_indikator_list_v2";
 const KEGIATAN_STORAGE_KEY = "pg_kegiatan_list_v2";
 const OBSERVASI_STORAGE_KEY = "pg_observasi_list_v2";
 const ANEKDOT_STORAGE_KEY = "pg_anekdot_list_v2";
@@ -177,6 +184,22 @@ export function loadAnakList(): AnakItem[] {
 export function saveAnakList(items: AnakItem[]): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(ANAK_STORAGE_KEY, JSON.stringify(items));
+}
+
+export function loadIndikatorList(): IndikatorItem[] {
+  if (typeof window === "undefined") return INDIKATOR_LIST;
+  try {
+    const raw = window.localStorage.getItem(INDIKATOR_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as IndikatorItem[]) : [];
+    return parsed.length > 0 ? parsed : INDIKATOR_LIST;
+  } catch {
+    return INDIKATOR_LIST;
+  }
+}
+
+export function saveIndikatorList(items: IndikatorItem[]): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(INDIKATOR_STORAGE_KEY, JSON.stringify(items));
 }
 
 export function findAnakById(id?: number): AnakItem {

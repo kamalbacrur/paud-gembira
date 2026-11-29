@@ -4,10 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, GraduationCap, ShieldCheck, Users } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { Alert } from "@/components/ui/Alert";
 import { fetchOperatorDashboardStats } from "@/lib/supabase/syncService";
 
 export default function DasborOperatorPage() {
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<{
+    totalAnak: number;
+    totalGuru: number;
+    totalKelas: number;
+    periodeLabel: string;
+    dbError?: string;
+  }>({
     totalAnak: 0,
     totalGuru: 0,
     totalKelas: 0,
@@ -27,6 +34,10 @@ export default function DasborOperatorPage() {
       subtitle="Kelola data master anak, guru, kelas, kurikulum, templat narasi, dan akun pengguna."
     >
       <div className="flex flex-col gap-[24px]">
+        {stats.dbError ? (
+          <Alert title="Izin Tabel Supabase Perlu Diaktifkan" description={stats.dbError} />
+        ) : null}
+
         {/* 4 Kartu Statistik Live Supabase */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[16px]">
           {[

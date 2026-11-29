@@ -1,32 +1,54 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, PenTool, Upload } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
-import { loadAnakList } from "@/lib/data/guruStore";
+import { loadAnakList, type AnakItem } from "@/lib/data/guruStore";
+import {
+  hydrateGuruDataFromSupabase,
+  uploadSignatureAndBulkSignRapor,
+} from "@/lib/supabase/syncService";
 
 export default function KepalaTandaTanganPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [selectedAnakIds, setSelectedAnakIds] = useState<number[]>([1, 4]);
+  const [selectedAnakIds, setSelectedAnakIds] = useState<number[]>([]);
   const [isSigning, setIsSigning] = useState(false);
   const [signSuccess, setSignSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const fresh = loadAnakList();
+          setAnakList(fresh);
+          setSelectedAnakIds(fresh.map((a) => a.id));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileError(null);
 
-    if (!["image/png", "image/jpeg"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+    if (
+      !["image/png", "image/jpeg"].includes(file.type) ||
+      file.size > 2 * 1024 * 1024
+    ) {
       setFileError(
         "File tanda tangan harus berformat PNG atau JPG dengan ukuran maksimal 2 MB."
       );
       return;
     }
 
+    setSignatureFile(file);
     setSignatureUrl(URL.createObjectURL(file));
   };
 
@@ -38,26 +60,46 @@ export default function KepalaTandaTanganPage() {
 
   const handleBulkSign = async () => {
     if (!signatureUrl) {
-      setFileError("Unggah gambar tanda tangan terlebih dahulu sebelum membubuhkan ke rapor.");
+      setFileError(
+        "Unggah gambar tanda tangan terlebih dahulu sebelum membubuhkan ke rapor."
+      );
       return;
     }
     setIsSigning(true);
     setSignSuccess(null);
-    await new Promise((r) => setTimeout(r, 900));
-    setIsSigning(false);
-    setSignSuccess(
-      `Tanda tangan digital berhasil dibubuhkan ke ${selectedAnakIds.length} rapor PDF.`
-    );
+    setFileError(null);
+
+    try {
+      const res = await uploadSignatureAndBulkSignRapor(
+        signatureFile,
+        selectedAnakIds
+      );
+      if (!res.synced) {
+        setFileError(
+          res.errorMessage ?? "Gagal menyimpan persetujuan rapor ke Supabase."
+        );
+        return;
+      }
+      if (res.signedUrl) {
+        setSignatureUrl(res.signedUrl);
+      }
+      await hydrateGuruDataFromSupabase();
+      setSignSuccess(
+        `Tanda tangan digital berhasil disimpan & ${selectedAnakIds.length} rapor telah disetujui di database.`
+      );
+    } finally {
+      setIsSigning(false);
+    }
   };
 
   return (
     <DesktopShell
       role="kepala"
       title="Tanda Tangan Digital"
-      subtitle="Atur tanda tangan resmi Kepala PAUD dan bubuhkan ke rapor yang telah disetujui."
+      subtitle="Atur tanda tangan resmi Kepala PAUD dan setujui rapor siswa secara massal."
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-[24px]">
-        {/* Panel 1: Pengaturan Tanda Tangan (7.23 - 7.28) */}
+        {/* Panel 1: Pengaturan Tanda Tangan */}
         <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] flex flex-col gap-[16px]">
           <div className="flex items-center gap-[10px]">
             <PenTool className="size-[20px] text-[#4E61F6]" />
@@ -67,7 +109,7 @@ export default function KepalaTandaTanganPage() {
           </div>
 
           {fileError ? (
-            <Alert title="File tanda tangan tidak valid" description={fileError} />
+            <Alert title="Perhatian" description={fileError} />
           ) : null}
 
           <div className="h-[180px] rounded-[14px] border-[1.5px] border-dashed border-[#4E61F6]/40 bg-[#F7F8FA] flex flex-col items-center justify-center p-[16px] overflow-hidden">
@@ -98,15 +140,19 @@ export default function KepalaTandaTanganPage() {
             className="hidden"
           />
 
-          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileRef.current?.click()}
+          >
             {signatureUrl ? "Ganti Gambar Tanda Tangan" : "Unggah Tanda Tangan"}
           </Button>
         </section>
 
-        {/* Panel 2: Pilih Rapor & Bubuhkan Massal (7.29 - 7.32) */}
+        {/* Panel 2: Pilih Rapor & Bubuhkan Massal */}
         <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] flex flex-col gap-[16px]">
           <h2 className="text-[16px] font-semibold text-[#1E2235]">
-            Pilih Rapor untuk Ditandatangani
+            Pilih Rapor untuk Ditandatangani &amp; Disetujui
           </h2>
 
           {signSuccess ? (
@@ -116,37 +162,45 @@ export default function KepalaTandaTanganPage() {
             </div>
           ) : null}
 
-          <div className="flex flex-col gap-[10px]">
-            {loadAnakList().map((anak) => {
-              const checked = selectedAnakIds.includes(anak.id);
-              return (
-                <button
-                  key={anak.id}
-                  type="button"
-                  onClick={() => toggleAnak(anak.id)}
-                  className="rounded-[12px] border border-[#E6E8EE] px-[14px] py-[12px] flex items-center gap-[12px] text-left hover:bg-[#F7F8FA] cursor-pointer"
-                >
-                  <span
-                    className={`size-[22px] rounded-[6px] flex items-center justify-center shrink-0 ${
-                      checked
-                        ? "bg-[#4E61F6] text-white"
-                        : "border-[1.5px] border-[#E5E7EA]"
-                    }`}
+          {anakList.length === 0 ? (
+            <div className="py-[36px] text-center text-[14px] text-[#6B7085]">
+              Belum ada data anak terdaftar di database.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-[10px] max-h-[280px] overflow-y-auto">
+              {anakList.map((anak) => {
+                const checked = selectedAnakIds.includes(anak.id);
+                return (
+                  <button
+                    key={anak.id}
+                    type="button"
+                    onClick={() => toggleAnak(anak.id)}
+                    className="rounded-[12px] border border-[#E6E8EE] px-[14px] py-[12px] flex items-center gap-[12px] text-left hover:bg-[#F7F8FA] cursor-pointer"
                   >
-                    {checked ? <Check className="size-[14px] stroke-[2.5]" /> : null}
-                  </span>
-                  <div className="flex-1">
-                    <p className="text-[14px] font-semibold text-[#1E2235]">
-                      {anak.nama}
-                    </p>
-                    <p className="text-[12px] text-[#6B7085]">
-                      {anak.kelas} · Semester 1
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                    <span
+                      className={`size-[22px] rounded-[6px] flex items-center justify-center shrink-0 ${
+                        checked
+                          ? "bg-[#4E61F6] text-white"
+                          : "border-[1.5px] border-[#E5E7EA]"
+                      }`}
+                    >
+                      {checked ? (
+                        <Check className="size-[14px] stroke-[2.5]" />
+                      ) : null}
+                    </span>
+                    <div className="flex-1">
+                      <p className="text-[14px] font-semibold text-[#1E2235]">
+                        {anak.nama}
+                      </p>
+                      <p className="text-[12px] text-[#6B7085]">
+                        {anak.kelas} · Semester 1
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <Button
             type="button"
@@ -154,7 +208,7 @@ export default function KepalaTandaTanganPage() {
             onClick={handleBulkSign}
           >
             {isSigning
-              ? "Sedang membubuhkan tanda tangan..."
+              ? "Menyimpan ke Database..."
               : `Bubuhkan Tanda Tangan (${selectedAnakIds.length} Rapor)`}
           </Button>
         </section>

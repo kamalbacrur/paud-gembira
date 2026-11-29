@@ -1,25 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BarChart3, Check, SlidersHorizontal } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import {
+  ASPEK_LIST,
   findAnakById,
+  loadAnakList,
   loadAnekdotList,
+  loadIndikatorList,
   loadKaryaList,
   loadObservasiList,
+  type AnakItem,
+  type CapaianCode,
 } from "@/lib/data/guruStore";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
-const ASPEK_REKAP = [
-  { nama: "Nilai Agama & Budi Pekerti", capaian: "BSH", persen: 80 },
-  { nama: "Fisik-Motorik", capaian: "BSH", persen: 75 },
-  { nama: "Kognitif", capaian: "BSB", persen: 92 },
-  { nama: "Bahasa", capaian: "BSH", persen: 78 },
-  { nama: "Sosial-Emosional", capaian: "BSB", persen: 88 },
-  { nama: "Seni", capaian: "MB", persen: 60 },
-];
+const CAPAIAN_SCORE: Record<CapaianCode, number> = {
+  BB: 25,
+  MB: 55,
+  BSH: 80,
+  BSB: 96,
+};
 
 export default function RekapitulasiPage() {
   const [semester, setSemester] = useState<"1" | "2">("1");
@@ -27,24 +31,71 @@ export default function RekapitulasiPage() {
   const [selectedPeriode, setSelectedPeriode] = useState<
     "minggu" | "bulan" | "semester"
   >("semester");
-  const [selectedAspek, setSelectedAspek] = useState<string[]>(
-    ASPEK_REKAP.map((a) => a.nama)
+  const [selectedAspek, setSelectedAspek] = useState<string[]>(() => [
+    ...ASPEK_LIST,
+  ]);
+
+  const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [selectedAnakId, setSelectedAnakId] = useState<number>(
+    () => loadAnakList()[0]?.id ?? 0
   );
+  const [obsList, setObsList] = useState(() => loadObservasiList());
+  const [ankList, setAnkList] = useState(() => loadAnekdotList());
+  const [kryList, setKryList] = useState(() => loadKaryaList());
+  const [indList, setIndList] = useState(() => loadIndikatorList());
 
-  const [counts] = useState(() => ({
-    observasi: Math.max(loadObservasiList().length, 12),
-    anekdot: Math.max(loadAnekdotList().length, 5),
-    karya: Math.max(loadKaryaList().length, 3),
-  }));
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const freshAnak = loadAnakList();
+          setAnakList(freshAnak);
+          setSelectedAnakId((prev) =>
+            prev && freshAnak.some((a) => a.id === prev)
+              ? prev
+              : (freshAnak[0]?.id ?? 0)
+          );
+          setObsList(loadObservasiList());
+          setAnkList(loadAnekdotList());
+          setKryList(loadKaryaList());
+          setIndList(loadIndikatorList());
+        }
+      })
+      .catch(() => {});
+  }, []);
 
-  const anak = findAnakById();
-  const visibleAspek = ASPEK_REKAP.filter((a) => selectedAspek.includes(a.nama));
+  const anak = findAnakById(selectedAnakId || undefined);
+
+  const studentObs = selectedAnakId
+    ? obsList.filter((o) => o.anakId === selectedAnakId)
+    : obsList;
+  const studentAnk = selectedAnakId
+    ? ankList.filter((a) => a.anakId === selectedAnakId)
+    : ankList;
+  const studentKry = selectedAnakId
+    ? kryList.filter((k) => k.anakId === selectedAnakId)
+    : kryList;
+
+  const aspekRekap = ASPEK_LIST.filter((nama) =>
+    selectedAspek.includes(nama)
+  ).map((nama) => {
+    const matchingObs = studentObs.find((o) => {
+      const ind = indList.find((i) => i.id === o.indikatorId);
+      return ind?.aspek.toLowerCase() === nama.toLowerCase();
+    });
+    const capaian: CapaianCode | "-" = matchingObs?.capaian ?? "-";
+    const persen = matchingObs ? CAPAIAN_SCORE[matchingObs.capaian] : 0;
+    return { nama, capaian, persen };
+  });
 
   const toggleAspek = (nama: string) => {
     setSelectedAspek((prev) =>
       prev.includes(nama) ? prev.filter((item) => item !== nama) : [...prev, nama]
     );
   };
+
+  const hasAnyData =
+    studentObs.length + studentAnk.length + studentKry.length > 0;
 
   return (
     <MobileShell>
@@ -61,7 +112,7 @@ export default function RekapitulasiPage() {
           <h1 className="text-[18px] font-semibold leading-[26px] text-[#0E0E0E]">
             Rekapitulasi
           </h1>
-          <p className="text-[14px] leading-[20px] text-[#646464]">
+          <p className="text-[14px] leading-[20px] text-[#646464] truncate">
             {anak.nama} · {anak.kelas}
           </p>
         </div>
@@ -76,6 +127,20 @@ export default function RekapitulasiPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[6px] pb-[28px] flex flex-col gap-[16px]">
+        {anakList.length > 1 ? (
+          <select
+            value={selectedAnakId}
+            onChange={(e) => setSelectedAnakId(Number(e.target.value))}
+            className="h-[42px] px-[12px] rounded-[12px] border border-[#E6E8EE] bg-white text-[14px] font-medium text-[#1E2235]"
+          >
+            {anakList.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.nama} ({a.kelas})
+              </option>
+            ))}
+          </select>
+        ) : null}
+
         {/* Tab Semester 1 | Semester 2 */}
         <div className="inline-flex gap-[8px]">
           {(
@@ -102,18 +167,18 @@ export default function RekapitulasiPage() {
           })}
         </div>
 
-        {/* Layar 3.6 Belum ada data di periode ini (Semester 2) */}
-        {semester === "2" ? (
+        {/* Layar 3.6 Belum ada data di periode ini */}
+        {semester === "2" || !hasAnyData ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-[14px] py-[40px]">
             <div className="size-[96px] rounded-full bg-[#EEF0FE] flex items-center justify-center">
               <BarChart3 className="size-[42px] text-[#4E61F6]" />
             </div>
             <h2 className="text-[20px] font-bold leading-[28px] text-[#1E2235]">
-              Belum ada data di Semester 2
+              Belum ada data di Semester {semester}
             </h2>
             <p className="text-[14px] leading-[22px] text-[#646464] max-w-[300px]">
-              Rekapitulasi akan muncul setelah ada observasi, catatan anekdot, atau
-              hasil karya di periode ini.
+              Rekapitulasi akan muncul otomatis setelah ada observasi, catatan
+              anekdot, atau hasil karya yang tercatat di database.
             </p>
             <div className="w-full pt-[6px]">
               <Link href="/observasi/catat" className="block w-full">
@@ -123,12 +188,12 @@ export default function RekapitulasiPage() {
           </div>
         ) : (
           <>
-            {/* 3 Kartu Statistik 3.5 & 3.17 */}
+            {/* 3 Kartu Statistik Live */}
             <div className="grid grid-cols-3 gap-[10px]">
               {[
-                { angka: counts.observasi, label: "Observasi" },
-                { angka: counts.anekdot, label: "Anekdot" },
-                { angka: counts.karya, label: "Karya" },
+                { angka: studentObs.length, label: "Observasi" },
+                { angka: studentAnk.length, label: "Anekdot" },
+                { angka: studentKry.length, label: "Karya" },
               ].map((stat) => (
                 <div
                   key={stat.label}
@@ -150,7 +215,7 @@ export default function RekapitulasiPage() {
 
             {/* Kartu Capaian per Aspek */}
             <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[16px]">
-              {visibleAspek.map((aspek) => (
+              {aspekRekap.map((aspek) => (
                 <div key={aspek.nama} className="flex flex-col gap-[8px]">
                   <div className="flex items-center justify-between gap-[8px]">
                     <span className="text-[14px] font-medium leading-[20px] text-[#1E2235]">
@@ -170,14 +235,18 @@ export default function RekapitulasiPage() {
               ))}
             </section>
 
-            <Link href="/rapor" className="block w-full pt-[4px]">
-              <Button type="button">Susun Draf Rapor {anak.nama.split(" ")[0]}</Button>
-            </Link>
+            {anak.id > 0 ? (
+              <Link href={`/rapor/${anak.id}`} className="block w-full pt-[4px]">
+                <Button type="button">
+                  Susun Draf Rapor {anak.nama.split(" ")[0]}
+                </Button>
+              </Link>
+            ) : null}
           </>
         )}
       </div>
 
-      {/* Layar 3.18 Bottom Sheet Filter Rekapitulasi */}
+      {/* Bottom Sheet Filter Rekapitulasi */}
       {filterOpen ? (
         <div
           className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
@@ -224,13 +293,13 @@ export default function RekapitulasiPage() {
               <p className="text-[14px] font-semibold text-[#1E2235]">
                 Aspek perkembangan
               </p>
-              {ASPEK_REKAP.slice(0, 4).map((aspek) => {
-                const checked = selectedAspek.includes(aspek.nama);
+              {ASPEK_LIST.map((nama) => {
+                const checked = selectedAspek.includes(nama);
                 return (
                   <button
-                    key={aspek.nama}
+                    key={nama}
                     type="button"
-                    onClick={() => toggleAspek(aspek.nama)}
+                    onClick={() => toggleAspek(nama)}
                     className="flex items-center gap-[10px] text-left cursor-pointer"
                   >
                     <span
@@ -240,9 +309,11 @@ export default function RekapitulasiPage() {
                           : "border-[1.5px] border-[#E5E7EA]"
                       }`}
                     >
-                      {checked ? <Check className="size-[14px] stroke-[2.5]" /> : null}
+                      {checked ? (
+                        <Check className="size-[14px] stroke-[2.5]" />
+                      ) : null}
                     </span>
-                    <span className="text-[14px] text-[#1E2235]">{aspek.nama}</span>
+                    <span className="text-[14px] text-[#1E2235]">{nama}</span>
                   </button>
                 );
               })}
@@ -253,7 +324,7 @@ export default function RekapitulasiPage() {
                 type="button"
                 onClick={() => {
                   setSelectedPeriode("semester");
-                  setSelectedAspek(ASPEK_REKAP.map((a) => a.nama));
+                  setSelectedAspek([...ASPEK_LIST]);
                 }}
                 className="flex-1 h-[40px] rounded-[12px] border-[1.5px] border-[#E5E7EA] text-[14px] font-semibold text-[#131927] cursor-pointer"
               >

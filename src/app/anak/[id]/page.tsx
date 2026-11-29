@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
@@ -9,40 +9,12 @@ import {
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
+  type AnakItem,
+  type AnekdotItem,
+  type HasilKaryaItem,
+  type ObservasiItem,
 } from "@/lib/data/guruStore";
-
-const PROFIL_DETAIL: Record<
-  number,
-  {
-    tanggalLahir: string | null;
-    jenisKelamin: string;
-    orangTua: string;
-    noHp: string;
-    catatanKhusus: string;
-  }
-> = {
-  1: {
-    tanggalLahir: "14 Maret 2021",
-    jenisKelamin: "Perempuan",
-    orangTua: "Ibu Nur Aini",
-    noHp: "0812 •••• 4521",
-    catatanKhusus: "Alergi kacang. Lebih nyaman duduk dekat jendela.",
-  },
-  2: {
-    tanggalLahir: "22 Juni 2021",
-    jenisKelamin: "Laki-laki",
-    orangTua: "Bapak Hendra Saputra",
-    noHp: "0813 •••• 8810",
-    catatanKhusus: "Suka membantu teman. Sangat antusias dengan permainan balok.",
-  },
-  3: {
-    tanggalLahir: null, // Memicu tampilan 5.6 Data anak belum lengkap
-    jenisKelamin: "Perempuan",
-    orangTua: "Ibu Ratna Lestari",
-    noHp: "0857 •••• 2309",
-    catatanKhusus: "Sedang beradaptasi berbicara di kelompok besar.",
-  },
-};
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
 function ProfilAnakContent() {
   const params = useParams<{ id: string }>();
@@ -50,26 +22,37 @@ function ProfilAnakContent() {
   const anakId = Number(params.id);
 
   const [tab, setTab] = useState<"ringkasan" | "catatan" | "karya">("ringkasan");
-  const [observasi] = useState(() =>
+  const [anak, setAnak] = useState<AnakItem>(() => findAnakById(anakId));
+  const [observasi, setObservasi] = useState<ObservasiItem[]>(() =>
     loadObservasiList().filter((o) => o.anakId === anakId)
   );
-  const [anekdot] = useState(() =>
+  const [anekdot, setAnekdot] = useState<AnekdotItem[]>(() =>
     loadAnekdotList().filter((a) => a.anakId === anakId)
   );
-  const [karya] = useState(() =>
+  const [karya, setKarya] = useState<HasilKaryaItem[]>(() =>
     loadKaryaList().filter((k) => k.anakId === anakId)
   );
 
-  const anak = findAnakById(anakId);
-  const detail = PROFIL_DETAIL[anak.id] ?? {
-    tanggalLahir: "10 Januari 2021",
-    jenisKelamin: "Perempuan",
-    orangTua: "Orang Tua Siswa",
-    noHp: "0812 •••• 1122",
-    catatanKhusus: "Tidak ada catatan khusus.",
-  };
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          setAnak(findAnakById(anakId));
+          setObservasi(loadObservasiList().filter((o) => o.anakId === anakId));
+          setAnekdot(loadAnekdotList().filter((a) => a.anakId === anakId));
+          setKarya(loadKaryaList().filter((k) => k.anakId === anakId));
+        }
+      })
+      .catch(() => {});
+  }, [anakId]);
 
-  const isIncomplete = !detail.tanggalLahir;
+  const isIncomplete = !anak.tanggalLahir;
+  const jenisKelaminLabel =
+    anak.jenisKelamin === "L"
+      ? "Laki-laki"
+      : anak.jenisKelamin === "P"
+        ? "Perempuan"
+        : "-";
 
   return (
     <MobileShell>
@@ -97,8 +80,7 @@ function ProfilAnakContent() {
             {anak.nama}
           </h2>
           <p className="text-[14px] text-[#6B7085]">
-            {anak.kelas} ·{" "}
-            {isIncomplete ? "usia belum diketahui" : `${anak.usia} 2 bulan`}
+            {anak.kelas} · {isIncomplete ? "usia belum diketahui" : anak.usia}
           </p>
         </div>
 
@@ -148,21 +130,37 @@ function ProfilAnakContent() {
           ))}
         </div>
 
-        {/* TAB RINGKASAN (5.2) */}
+        {/* TAB RINGKASAN */}
         {tab === "ringkasan" ? (
           <>
             <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[12px]">
               {[
                 {
-                  label: "Tanggal lahir",
-                  value: detail.tanggalLahir ?? "Belum diisi",
-                  muted: !detail.tanggalLahir,
+                  label: "Nomor Induk",
+                  value: anak.nomorInduk ?? "-",
+                  muted: false,
                 },
-                { label: "Jenis kelamin", value: detail.jenisKelamin, muted: false },
-                { label: "Orang tua/wali", value: detail.orangTua, muted: false },
-                { label: "No. HP orang tua", value: detail.noHp, muted: false },
+                {
+                  label: "Tanggal lahir",
+                  value: anak.tanggalLahir ?? "Belum diisi",
+                  muted: !anak.tanggalLahir,
+                },
+                { label: "Jenis kelamin", value: jenisKelaminLabel, muted: false },
+                {
+                  label: "Orang tua/wali",
+                  value: anak.namaOrangTua ?? "-",
+                  muted: false,
+                },
+                {
+                  label: "No. HP orang tua",
+                  value: anak.noTeleponOrtu ?? "-",
+                  muted: false,
+                },
               ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between text-[14px]">
+                <div
+                  key={row.label}
+                  className="flex items-center justify-between text-[14px]"
+                >
                   <span className="text-[#6B7085]">{row.label}</span>
                   <span
                     className={`font-semibold ${
@@ -177,16 +175,16 @@ function ProfilAnakContent() {
 
             <section className="rounded-[12px] bg-white border border-[#E6E8EE] p-[14px] flex flex-col gap-[4px]">
               <p className="text-[12px] font-semibold text-[#6B7085]">
-                Catatan khusus
+                Alamat / Catatan khusus
               </p>
               <p className="text-[14px] leading-[20px] text-[#1E2235]">
-                {detail.catatanKhusus}
+                {anak.alamat?.trim() || "Tidak ada catatan khusus."}
               </p>
             </section>
 
             <div className="grid grid-cols-3 gap-[10px]">
               {[
-                { count: Math.max(observasi.length, 1), label: "Observasi" },
+                { count: observasi.length, label: "Observasi" },
                 { count: anekdot.length, label: "Anekdot" },
                 { count: karya.length, label: "Karya" },
               ].map((stat) => (
@@ -194,7 +192,9 @@ function ProfilAnakContent() {
                   key={stat.label}
                   className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] text-center flex flex-col gap-[2px]"
                 >
-                  <p className="text-[20px] font-bold text-[#1E2235]">{stat.count}</p>
+                  <p className="text-[20px] font-bold text-[#1E2235]">
+                    {stat.count}
+                  </p>
                   <p className="text-[12px] text-[#6B7085]">{stat.label}</p>
                 </div>
               ))}
@@ -202,35 +202,46 @@ function ProfilAnakContent() {
           </>
         ) : null}
 
-        {/* TAB CATATAN (5.3 Riwayat catatan anak) */}
+        {/* TAB CATATAN */}
         {tab === "catatan" ? (
           <div className="flex flex-col gap-[10px]">
-            <p className="text-[12px] font-semibold text-[#6B7085]">Hari ini</p>
-            {observasi.map((obs) => (
-              <div
-                key={obs.id}
-                className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px]"
-              >
-                <div className="size-[40px] rounded-[10px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
-                  <img src="/icons/clipboard-check.svg" alt="" width={20} height={20} />
+            <p className="text-[12px] font-semibold text-[#6B7085]">Observasi</p>
+            {observasi.length === 0 ? (
+              <p className="text-[13px] text-[#6B7085]">
+                Belum ada catatan observasi untuk {anak.nama}.
+              </p>
+            ) : (
+              observasi.map((obs) => (
+                <div
+                  key={obs.id}
+                  className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px]"
+                >
+                  <div className="size-[40px] rounded-[10px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
+                    <img
+                      src="/icons/clipboard-check.svg"
+                      alt=""
+                      width={20}
+                      height={20}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[14px] font-semibold text-[#1E2235] truncate">
+                      Capaian {obs.capaian}
+                    </p>
+                    <p className="text-[12px] text-[#6B7085] truncate">
+                      {obs.catatan || `Tercatat pukul ${obs.createdAt}`}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[14px] font-semibold text-[#1E2235] truncate">
-                    Observasi · Lukis jari warna
-                  </p>
-                  <p className="text-[12px] text-[#6B7085]">
-                    {obs.capaian} · {obs.createdAt}
-                  </p>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
 
             <p className="text-[12px] font-semibold text-[#6B7085] pt-[4px]">
-              Minggu ini
+              Catatan Anekdot
             </p>
             {anekdot.length === 0 ? (
               <p className="text-[13px] text-[#6B7085]">
-                Belum ada catatan anekdot minggu ini.
+                Belum ada catatan anekdot untuk {anak.nama}.
               </p>
             ) : (
               anekdot.map((ank) => (
@@ -240,17 +251,27 @@ function ProfilAnakContent() {
                   className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50"
                 >
                   <div className="size-[40px] rounded-[10px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
-                    <img src="/icons/chat-bubble.svg" alt="" width={20} height={20} />
+                    <img
+                      src="/icons/chat-bubble.svg"
+                      alt=""
+                      width={20}
+                      height={20}
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[14px] font-semibold text-[#1E2235] truncate">
                       Anekdot · {ank.tempat}
                     </p>
                     <p className="text-[12px] text-[#6B7085] truncate">
-                      {ank.aspekTags[0]} · {ank.waktuLabel}
+                      {ank.waktuLabel}
                     </p>
                   </div>
-                  <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
+                  <img
+                    src="/icons/nav-arrow-right.svg"
+                    alt=""
+                    width={18}
+                    height={18}
+                  />
                 </Link>
               ))
             )}
@@ -279,7 +300,12 @@ function ProfilAnakContent() {
                         className="size-full object-cover"
                       />
                     ) : (
-                      <img src="/icons/media-image.svg" alt="" width={28} height={28} />
+                      <img
+                        src="/icons/media-image.svg"
+                        alt=""
+                        width={28}
+                        height={28}
+                      />
                     )}
                   </div>
                   <p className="text-[13px] font-semibold text-[#1E2235] truncate">

@@ -11,6 +11,10 @@ import {
   saveAnekdotList,
   type AnekdotItem,
 } from "@/lib/data/guruStore";
+import {
+  deleteAnekdotInSupabase,
+  updateAnekdotInSupabase,
+} from "@/lib/supabase/syncService";
 
 function DetailAnekdotContent() {
   const params = useParams<{ id: string }>();
@@ -50,7 +54,7 @@ function DetailAnekdotContent() {
   const anak =
     findAnakById(item.anakId);
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!draftUraian.trim()) return;
     setPreviousSnapshot(item);
     const updated: AnekdotItem = {
@@ -58,6 +62,11 @@ function DetailAnekdotContent() {
       uraianKejadian: draftUraian.trim(),
       analisisGuru: draftTindakLanjut.trim(),
     };
+    await updateAnekdotInSupabase(
+      updated.id,
+      updated.uraianKejadian,
+      updated.analisisGuru
+    );
     const nextList = loadAnekdotList().map((a) =>
       a.id === updated.id ? updated : a
     );
@@ -67,8 +76,13 @@ function DetailAnekdotContent() {
     setShowSnackbar(true);
   };
 
-  const handleUndo = () => {
+  const handleUndo = async () => {
     if (!previousSnapshot) return;
+    await updateAnekdotInSupabase(
+      previousSnapshot.id,
+      previousSnapshot.uraianKejadian,
+      previousSnapshot.analisisGuru
+    );
     const nextList = loadAnekdotList().map((a) =>
       a.id === previousSnapshot.id ? previousSnapshot : a
     );
@@ -79,7 +93,8 @@ function DetailAnekdotContent() {
     setShowSnackbar(false);
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    await deleteAnekdotInSupabase(item.id);
     const remaining = loadAnekdotList().filter((a) => a.id !== item.id);
     saveAnekdotList(remaining);
     router.push("/catatan?tab=anekdot");

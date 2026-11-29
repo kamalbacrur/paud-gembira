@@ -2,12 +2,15 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
 import { computeInitials } from "@/lib/auth/sessionProfile";
 import { getWibIsoDate } from "@/lib/utils/wibDate";
+import type { AnakImportRow } from "@/lib/utils/excelAndZip";
 import {
+  ASPEK_LIST,
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
   saveAnakList,
   saveAnekdotList,
+  saveIndikatorList,
   saveKaryaList,
   saveKegiatanList,
   saveObservasiList,
@@ -19,6 +22,7 @@ import {
   type IndikatorItem,
   type KegiatanItem,
   type ObservasiItem,
+  type RaporAspekNarasi,
   type RaporItem,
   type RaporStatus,
 } from "@/lib/data/guruStore";
@@ -78,6 +82,75 @@ function isOnline(): boolean {
   return typeof navigator === "undefined" ? true : navigator.onLine;
 }
 
+function friendlyDbError(rawMessage?: string): string {
+  if (!rawMessage) return "Terjadi kendala saat menyimpan ke database.";
+  if (rawMessage.includes("permission denied")) {
+    return "Izin tabel Supabase belum aktif (42501). Jalankan file supabase/fix_all_permissions_and_seed.sql di Supabase SQL Editor.";
+  }
+  if (rawMessage.includes("duplicate key")) {
+    return "Data sudah terdaftar (nomor induk / kode / email sudah digunakan).";
+  }
+  return rawMessage;
+}
+
+async function ensureDefaultMasterRows(
+  supabase: NonNullable<ReturnType<typeof createClient>>
+): Promise<{ idGuru: number; idKelas: number; idPeriode: number }> {
+  let { data: periodeRow } = await supabase
+    .from("periode_penilaian")
+    .select("id_periode")
+    .eq("status", "aktif")
+    .limit(1)
+    .maybeSingle();
+
+  if (!periodeRow) {
+    const { data: createdPeriode } = await supabase
+      .from("periode_penilaian")
+      .insert({
+        tahun_ajaran: "2026/2027",
+        semester: "1",
+        tanggal_mulai: "2026-07-13",
+        tanggal_selesai: "2026-12-20",
+        status: "aktif",
+      })
+      .select("id_periode")
+      .maybeSingle();
+    periodeRow = createdPeriode ?? null;
+  }
+
+  let { data: kelasRow } = await supabase
+    .from("kelas")
+    .select("id_kelas")
+    .order("id_kelas", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!kelasRow) {
+    const { data: createdKelas } = await supabase
+      .from("kelas")
+      .insert({
+        nama_kelas: "Kelas A",
+        tahun_ajaran: "2026/2027",
+      })
+      .select("id_kelas")
+      .maybeSingle();
+    kelasRow = createdKelas ?? null;
+  }
+
+  const { data: guruRow } = await supabase
+    .from("guru")
+    .select("id_guru")
+    .order("id_guru", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  return {
+    idGuru: guruRow?.id_guru ?? 1,
+    idKelas: kelasRow?.id_kelas ?? 1,
+    idPeriode: periodeRow?.id_periode ?? 1,
+  };
+}
+
 async function getActiveContext(): Promise<ActiveContext | null> {
   if (!isSupabaseConfigured() || !isOnline()) return null;
   const supabase = createClient();
@@ -90,13 +163,17 @@ async function getActiveContext(): Promise<ActiveContext | null> {
 
     if (!session?.user) return null;
 
+    const defaults = await ensureDefaultMasterRows(supabase);
+
+    let ownGuruId: number | null = null;
+    let ownKelasId: number | null = null;
+
     const { data: penggunaRow } = await supabase
       .from("pengguna")
       .select("id_pengguna")
       .eq("auth_user_id", session.user.id)
       .maybeSingle();
 
-    let idGuru = 1;
     if (penggunaRow?.id_pengguna) {
       const { data: ownGuru } = await supabase
         .from("guru")
@@ -104,33 +181,56 @@ async function getActiveContext(): Promise<ActiveContext | null> {
         .eq("id_pengguna", penggunaRow.id_pengguna)
         .maybeSingle();
       if (ownGuru?.id_guru) {
-        idGuru = ownGuru.id_guru;
+        ownGuruId = ownGuru.id_guru;
+        const { data: ownKelas } = await supabase
+          .from("kelas")
+          .select("id_kelas")
+          .eq("id_guru", ownGuru.id_guru)
+          .limit(1)
+          .maybeSingle();
+        if (ownKelas?.id_kelas) {
+          ownKelasId = ownKelas.id_kelas;
+        }
       }
     }
-
-    const [{ data: anyGuru }, { data: kelasRow }, { data: periodeRow }] =
-      await Promise.all([
-        supabase.from("guru").select("id_guru").limit(1).maybeSingle(),
-        supabase.from("kelas").select("id_kelas").limit(1).maybeSingle(),
-        supabase
-          .from("periode_penilaian")
-          .select("id_periode")
-          .eq("status", "aktif")
-          .limit(1)
-          .maybeSingle(),
-      ]);
 
     return {
       supabase,
       userId: session.user.id,
       userEmail: session.user.email ?? "",
-      idGuru: idGuru || anyGuru?.id_guru || 1,
-      idKelas: kelasRow?.id_kelas ?? 1,
-      idPeriode: periodeRow?.id_periode ?? 1,
+      idGuru: ownGuruId ?? defaults.idGuru,
+      idKelas: ownKelasId ?? defaults.idKelas,
+      idPeriode: defaults.idPeriode,
     };
   } catch {
     return null;
   }
+}
+
+async function ensureKelasIdByName(
+  ctx: ActiveContext,
+  namaKelasRaw: string
+): Promise<number> {
+  const namaKelas = namaKelasRaw.trim() || "Kelas A";
+  const { data: existing } = await ctx.supabase
+    .from("kelas")
+    .select("id_kelas")
+    .eq("nama_kelas", namaKelas)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing?.id_kelas) return existing.id_kelas;
+
+  const { data: created } = await ctx.supabase
+    .from("kelas")
+    .insert({
+      nama_kelas: namaKelas,
+      tahun_ajaran: "2026/2027",
+    })
+    .select("id_kelas")
+    .maybeSingle();
+
+  return created?.id_kelas ?? ctx.idKelas;
 }
 
 export async function getSyncConnectionStatus(): Promise<{
@@ -217,9 +317,13 @@ async function ensurePesertaId(
   return insertedPeserta?.id_peserta ?? null;
 }
 
+// ============================================================================
+// GURU PWA CRUD + OFFLINE SYNC
+// ============================================================================
+
 export async function syncAnekdotToSupabase(
   item: AnekdotItem
-): Promise<{ synced: boolean }> {
+): Promise<{ id?: string; synced: boolean }> {
   const ctx = await getActiveContext();
   if (!ctx) {
     if (!isOnline()) {
@@ -232,25 +336,28 @@ export async function syncAnekdotToSupabase(
         uraian_kejadian: item.uraianKejadian,
         analisis_guru: item.analisisGuru,
       });
-      return { synced: false };
     }
     return { synced: false };
   }
 
   const clientId = crypto.randomUUID();
-  const { error } = await ctx.supabase.from("catatan_anekdot").upsert(
-    {
-      client_id: clientId,
-      id_anak: item.anakId,
-      id_guru: ctx.idGuru,
-      tanggal: toIsoDate(item.tanggal),
-      waktu: toSqlTime(item.waktu),
-      tempat: item.tempat,
-      uraian_kejadian: item.uraianKejadian,
-      analisis_guru: item.analisisGuru,
-    },
-    { onConflict: "client_id" }
-  );
+  const { data, error } = await ctx.supabase
+    .from("catatan_anekdot")
+    .upsert(
+      {
+        client_id: clientId,
+        id_anak: item.anakId,
+        id_guru: ctx.idGuru,
+        tanggal: toIsoDate(item.tanggal),
+        waktu: toSqlTime(item.waktu),
+        tempat: item.tempat,
+        uraian_kejadian: item.uraianKejadian,
+        analisis_guru: item.analisisGuru,
+      },
+      { onConflict: "client_id" }
+    )
+    .select("id_anekdot")
+    .maybeSingle();
 
   if (error) {
     await enqueueOffline("catatan_anekdot", "insert", {
@@ -265,12 +372,48 @@ export async function syncAnekdotToSupabase(
     return { synced: false };
   }
 
-  return { synced: true };
+  return {
+    id: data?.id_anekdot ? `sb-ank-${data.id_anekdot}` : item.id,
+    synced: true,
+  };
+}
+
+export async function updateAnekdotInSupabase(
+  idRaw: string,
+  uraianKejadian: string,
+  analisisGuru: string
+): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw.replace("sb-ank-", ""));
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("catatan_anekdot")
+    .update({
+      uraian_kejadian: uraianKejadian,
+      analisis_guru: analisisGuru,
+    })
+    .eq("id_anekdot", numericId);
+  return !error;
+}
+
+export async function deleteAnekdotInSupabase(idRaw: string): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw.replace("sb-ank-", ""));
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("catatan_anekdot")
+    .delete()
+    .eq("id_anekdot", numericId);
+  return !error;
 }
 
 export async function syncKegiatanToSupabase(
   item: KegiatanItem
-): Promise<{ synced: boolean }> {
+): Promise<{ id?: string; synced: boolean }> {
   const ctx = await getActiveContext();
   if (!ctx) {
     if (!isOnline()) {
@@ -327,7 +470,20 @@ export async function syncKegiatanToSupabase(
       .upsert(pesertaRows, { onConflict: "id_kegiatan,id_anak" });
   }
 
-  return { synced: true };
+  return { id: String(keg.id_kegiatan), synced: true };
+}
+
+export async function deleteKegiatanInSupabase(idRaw: string): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw);
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("kegiatan_pembelajaran")
+    .delete()
+    .eq("id_kegiatan", numericId);
+  return !error;
 }
 
 export async function syncObservasiToSupabase(
@@ -389,7 +545,7 @@ export async function syncObservasiToSupabase(
 export async function syncHasilKaryaToSupabase(
   item: HasilKaryaItem,
   rawFile?: File | null
-): Promise<{ synced: boolean; signedUrl?: string }> {
+): Promise<{ id?: string; synced: boolean; signedUrl?: string }> {
   const ctx = await getActiveContext();
   if (!ctx) {
     if (!isOnline()) {
@@ -441,12 +597,16 @@ export async function syncHasilKaryaToSupabase(
     return { synced: false, signedUrl };
   }
 
-  const { error } = await ctx.supabase.from("hasil_karya").insert({
-    id_peserta: idPeserta,
-    judul_karya: item.judulKarya,
-    file_dokumentasi: filePath,
-    keterangan: item.keterangan,
-  });
+  const { data: inserted, error } = await ctx.supabase
+    .from("hasil_karya")
+    .insert({
+      id_peserta: idPeserta,
+      judul_karya: item.judulKarya,
+      file_dokumentasi: filePath,
+      keterangan: item.keterangan,
+    })
+    .select("id_karya")
+    .maybeSingle();
 
   if (error) {
     await enqueueOffline("hasil_karya", "insert", {
@@ -460,7 +620,77 @@ export async function syncHasilKaryaToSupabase(
     return { synced: false, signedUrl };
   }
 
-  return { synced: true, signedUrl };
+  return {
+    id: inserted?.id_karya ? `sb-kry-${inserted.id_karya}` : item.id,
+    synced: true,
+    signedUrl,
+  };
+}
+
+export async function updateKaryaInSupabase(
+  idRaw: string,
+  keterangan: string
+): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw.replace("sb-kry-", ""));
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("hasil_karya")
+    .update({ keterangan })
+    .eq("id_karya", numericId);
+  return !error;
+}
+
+export async function generateDraftNarasiFromSupabase(
+  anakId: number,
+  namaAnak: string
+): Promise<RaporAspekNarasi[]> {
+  const ctx = await getActiveContext();
+  const obsList = loadObservasiList().filter((o) => o.anakId === anakId);
+  const ankList = loadAnekdotList().filter((a) => a.anakId === anakId);
+
+  const templatMap = new Map<string, string>();
+  if (ctx) {
+    const { data: templatRows } = await ctx.supabase
+      .from("templat_narasi")
+      .select("capaian, kalimat_templat, aspek_perkembangan(nama_aspek)");
+    for (const row of templatRows ?? []) {
+      const aObj = row.aspek_perkembangan as unknown as { nama_aspek?: string } | null;
+      if (aObj?.nama_aspek) {
+        templatMap.set(`${aObj.nama_aspek}::${row.capaian}`, row.kalimat_templat);
+      }
+    }
+  }
+
+  const latestCapaian: CapaianCode = obsList[0]?.capaian ?? "BSH";
+
+  return ASPEK_LIST.map((aspek) => {
+    const templateText =
+      templatMap.get(`${aspek}::${latestCapaian}`) ??
+      templatMap.get(`${aspek}::BSH`) ??
+      `{nama_anak} menunjukkan perkembangan yang baik pada aspek ${aspek} selama kegiatan belajar di kelas.`;
+
+    const baseSentence = templateText.replace(/\{nama_anak\}/g, namaAnak);
+    const matchingAnk = ankList.find((a) =>
+      a.aspekTags.some(
+        (t) =>
+          t.toLowerCase().replace(/[^a-z]/g, "") ===
+          aspek.toLowerCase().replace(/[^a-z]/g, "")
+      )
+    );
+
+    const narasi = matchingAnk
+      ? `${baseSentence} Catatan guru: ${matchingAnk.uraianKejadian}`
+      : baseSentence;
+
+    return {
+      aspek,
+      capaian: latestCapaian,
+      narasi,
+    };
+  });
 }
 
 export async function syncRaporToSupabase(
@@ -662,46 +892,73 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
 
   try {
     const todayIso = getWibIsoDate();
-    const [anakRes, kegRes, obsRes, ankRes, kryRes, rapRes] = await Promise.all([
-      ctx.supabase
-        .from("anak")
-        .select("id_anak, nama_anak, tanggal_lahir, kelas(nama_kelas)")
-        .order("nama_anak", { ascending: true }),
-      ctx.supabase
-        .from("kegiatan_pembelajaran")
-        .select(
-          "id_kegiatan, judul_kegiatan, tema, tanggal_kegiatan, deskripsi, peserta_kegiatan(id_anak)"
-        )
-        .order("id_kegiatan", { ascending: false })
-        .limit(30),
-      ctx.supabase
-        .from("observasi")
-        .select(
-          "id_observasi, id_indikator, capaian, catatan_observasi, tanggal_observasi, peserta_kegiatan(id_kegiatan, id_anak)"
-        )
-        .order("id_observasi", { ascending: false })
-        .limit(100),
-      ctx.supabase
-        .from("catatan_anekdot")
-        .select(
-          "id_anekdot, id_anak, tanggal, waktu, tempat, uraian_kejadian, analisis_guru"
-        )
-        .order("id_anekdot", { ascending: false })
-        .limit(50),
-      ctx.supabase
-        .from("hasil_karya")
-        .select(
-          "id_karya, judul_karya, file_dokumentasi, keterangan, tanggal_unggah, peserta_kegiatan(id_kegiatan, id_anak)"
-        )
-        .order("id_karya", { ascending: false })
-        .limit(50),
-      ctx.supabase
-        .from("rapor_naratif")
-        .select(
-          "id_rapor, id_anak, status, catatan_kepala, tanggal_disetujui, detail_rapor(narasi_akhir, aspek_perkembangan(nama_aspek))"
-        )
-        .order("id_rapor", { ascending: false }),
-    ]);
+    const [anakRes, indRes, kegRes, obsRes, ankRes, kryRes, rapRes] =
+      await Promise.all([
+        ctx.supabase
+          .from("anak")
+          .select(
+            "id_anak, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat, kelas(nama_kelas)"
+          )
+          .order("nama_anak", { ascending: true }),
+        ctx.supabase
+          .from("indikator")
+          .select(
+            "id_indikator, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
+          )
+          .order("id_indikator", { ascending: true }),
+        ctx.supabase
+          .from("kegiatan_pembelajaran")
+          .select(
+            "id_kegiatan, judul_kegiatan, tema, tanggal_kegiatan, deskripsi, peserta_kegiatan(id_anak)"
+          )
+          .order("id_kegiatan", { ascending: false })
+          .limit(30),
+        ctx.supabase
+          .from("observasi")
+          .select(
+            "id_observasi, id_indikator, capaian, catatan_observasi, tanggal_observasi, peserta_kegiatan(id_kegiatan, id_anak)"
+          )
+          .order("id_observasi", { ascending: false })
+          .limit(200),
+        ctx.supabase
+          .from("catatan_anekdot")
+          .select(
+            "id_anekdot, id_anak, tanggal, waktu, tempat, uraian_kejadian, analisis_guru, guru(nama_guru)"
+          )
+          .order("id_anekdot", { ascending: false })
+          .limit(100),
+        ctx.supabase
+          .from("hasil_karya")
+          .select(
+            "id_karya, judul_karya, file_dokumentasi, keterangan, tanggal_unggah, peserta_kegiatan(id_kegiatan, id_anak)"
+          )
+          .order("id_karya", { ascending: false })
+          .limit(100),
+        ctx.supabase
+          .from("rapor_naratif")
+          .select(
+            "id_rapor, id_anak, status, catatan_kepala, tanggal_disetujui, detail_rapor(narasi_akhir, aspek_perkembangan(nama_aspek))"
+          )
+          .order("id_rapor", { ascending: false }),
+      ]);
+
+    if (anakRes.error) {
+      return false;
+    }
+
+    if (indRes.data && indRes.data.length > 0) {
+      const inds: IndikatorItem[] = indRes.data.map((i) => {
+        const aObj = i.aspek_perkembangan as unknown as { nama_aspek?: string } | null;
+        const aspek = aObj?.nama_aspek ?? "Aspek";
+        return {
+          id: i.id_indikator,
+          kode: i.kode_indikator,
+          aspek,
+          label: `${aspek} · ${i.deskripsi_indikator}`,
+        };
+      });
+      saveIndikatorList(inds);
+    }
 
     const anakItems: AnakItem[] = (anakRes.data ?? []).map((row) => {
       const kelasObj = row.kelas as unknown as { nama_kelas?: string } | null;
@@ -711,12 +968,19 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         nama: row.nama_anak,
         kelas: kelasObj?.nama_kelas ?? "Kelas A",
         usia: computeAgeLabel(row.tanggal_lahir),
+        nomorInduk: row.nomor_induk,
+        tanggalLahir: row.tanggal_lahir,
+        jenisKelamin: row.jenis_kelamin === "L" ? "L" : "P",
+        namaOrangTua: row.nama_orang_tua,
+        noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
+        alamat: row.alamat ?? "",
       };
     });
     saveAnakList(anakItems);
 
     const kegiatanItems: KegiatanItem[] = (kegRes.data ?? []).map((row) => {
-      const pesertaArr = (row.peserta_kegiatan as unknown as { id_anak: number }[] | null) ?? [];
+      const pesertaArr =
+        (row.peserta_kegiatan as unknown as { id_anak: number }[] | null) ?? [];
       return {
         id: String(row.id_kegiatan),
         judul: row.judul_kegiatan,
@@ -759,6 +1023,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
 
     const anekdotItems: AnekdotItem[] = (ankRes.data ?? []).map((row) => {
       const waktuShort = String(row.waktu ?? "09:00").slice(0, 5).replace(":", ".");
+      const gObj = row.guru as unknown as { nama_guru?: string } | null;
       return {
         id: `sb-ank-${row.id_anekdot}`,
         anakId: row.id_anak,
@@ -769,38 +1034,50 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         uraianKejadian: row.uraian_kejadian,
         analisisGuru: row.analisis_guru ?? "",
         aspekTags: ["Sosial Emosional"],
-        updatedBy: "Guru",
+        updatedBy: gObj?.nama_guru ?? "Guru",
         updatedAtLabel: `${row.tanggal}, ${waktuShort}`,
         synced: true,
       };
     });
     saveAnekdotList(anekdotItems);
 
-    const karyaItems: HasilKaryaItem[] = (kryRes.data ?? []).map((row) => {
-      const pObj = row.peserta_kegiatan as unknown as {
-        id_kegiatan?: number;
-        id_anak?: number;
-      } | null;
-      return {
-        id: `sb-kry-${row.id_karya}`,
-        anakId: pObj?.id_anak ?? 0,
-        kegiatanId: String(pObj?.id_kegiatan ?? ""),
-        judulKarya: row.judul_karya,
-        namaFile: row.file_dokumentasi.split("/").pop() ?? row.file_dokumentasi,
-        ukuranLabel: "Tersimpan",
-        keterangan: row.keterangan ?? "",
-        tanggalLabel: row.tanggal_unggah
-          ? new Date(row.tanggal_unggah).toLocaleDateString("id-ID", {
-              timeZone: "Asia/Jakarta",
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })
-          : todayIso,
-        aspek: "Hasil Karya",
-        synced: true,
-      };
-    });
+    // Buat signed URL untuk file hasil karya di Supabase Storage
+    const rawKaryaRows = kryRes.data ?? [];
+    const karyaItems: HasilKaryaItem[] = await Promise.all(
+      rawKaryaRows.map(async (row) => {
+        const pObj = row.peserta_kegiatan as unknown as {
+          id_kegiatan?: number;
+          id_anak?: number;
+        } | null;
+        let previewUrl: string | undefined;
+        if (row.file_dokumentasi && row.file_dokumentasi.includes("/")) {
+          const { data: signed } = await ctx.supabase.storage
+            .from("hasil-karya")
+            .createSignedUrl(row.file_dokumentasi, 60 * 60 * 24);
+          previewUrl = signed?.signedUrl;
+        }
+        return {
+          id: `sb-kry-${row.id_karya}`,
+          anakId: pObj?.id_anak ?? 0,
+          kegiatanId: String(pObj?.id_kegiatan ?? ""),
+          judulKarya: row.judul_karya,
+          namaFile: row.file_dokumentasi.split("/").pop() ?? row.file_dokumentasi,
+          ukuranLabel: "Tersimpan",
+          previewUrl,
+          keterangan: row.keterangan ?? "",
+          tanggalLabel: row.tanggal_unggah
+            ? new Date(row.tanggal_unggah).toLocaleDateString("id-ID", {
+                timeZone: "Asia/Jakarta",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })
+            : todayIso,
+          aspek: "Hasil Karya",
+          synced: true,
+        };
+      })
+    );
     saveKaryaList(karyaItems);
 
     const raporItems: RaporItem[] = anakItems.map((anak) => {
@@ -826,7 +1103,10 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
       const details =
         (
           remote?.detail_rapor as unknown as
-            | { narasi_akhir?: string; aspek_perkembangan?: { nama_aspek?: string } }[]
+            | {
+                narasi_akhir?: string;
+                aspek_perkembangan?: { nama_aspek?: string };
+              }[]
             | null
         )?.map((d) => ({
           aspek: d.aspek_perkembangan?.nama_aspek ?? "Aspek",
@@ -841,14 +1121,17 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         observasiCount: obsCount,
         anekdotCount: ankCount,
         karyaCount: kryCount,
-        missingAspek: obsCount + ankCount + kryCount === 0 ? ["Observasi", "Anekdot"] : [],
+        missingAspek:
+          obsCount + ankCount + kryCount === 0 ? ["Observasi", "Anekdot"] : [],
         catatanKepala: remote?.catatan_kepala ?? undefined,
+        disetujuiOleh:
+          remote?.status === "disetujui" ? "Kepala PAUD RW 06" : undefined,
         tanggalDisetujui: remote?.tanggal_disetujui
           ? new Date(remote.tanggal_disetujui).toLocaleDateString("id-ID", {
               timeZone: "Asia/Jakarta",
             })
           : undefined,
-        savedAtLabel: "-",
+        savedAtLabel: "Tersinkron",
         detailAspek: details,
       };
     });
@@ -861,7 +1144,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
 }
 
 // ============================================================================
-// OPERATOR & KEPALA PAUD CMS LIVE SUPABASE QUERIES
+// OPERATOR & KEPALA PAUD CMS LIVE SUPABASE QUERIES & CRUD
 // ============================================================================
 
 export async function fetchOperatorDashboardStats(): Promise<{
@@ -869,6 +1152,7 @@ export async function fetchOperatorDashboardStats(): Promise<{
   totalGuru: number;
   totalKelas: number;
   periodeLabel: string;
+  dbError?: string;
 }> {
   const ctx = await getActiveContext();
   if (!ctx) {
@@ -887,6 +1171,16 @@ export async function fetchOperatorDashboardStats(): Promise<{
       .maybeSingle(),
   ]);
 
+  if (anakCount.error) {
+    return {
+      totalAnak: 0,
+      totalGuru: 0,
+      totalKelas: 0,
+      periodeLabel: "Sem 1",
+      dbError: friendlyDbError(anakCount.error.message),
+    };
+  }
+
   return {
     totalAnak: anakCount.count ?? 0,
     totalGuru: guruCount.count ?? 0,
@@ -895,21 +1189,28 @@ export async function fetchOperatorDashboardStats(): Promise<{
   };
 }
 
-export async function fetchAnakCmsFromSupabase(): Promise<AnakCmsItem[]> {
+export async function fetchAnakCmsFromSupabase(): Promise<{
+  rows: AnakCmsItem[];
+  errorMessage?: string;
+}> {
   const ctx = await getActiveContext();
-  if (!ctx) return [];
+  if (!ctx) return { rows: [] };
 
-  const [{ data: anakRows }, { data: raporRows }] = await Promise.all([
+  const [{ data: anakRows, error }, { data: raporRows }] = await Promise.all([
     ctx.supabase
       .from("anak")
       .select(
-        "id_anak, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, kelas(nama_kelas)"
+        "id_anak, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat, kelas(nama_kelas)"
       )
       .order("id_anak", { ascending: false }),
     ctx.supabase.from("rapor_naratif").select("id_anak, status"),
   ]);
 
-  return (anakRows ?? []).map((row) => {
+  if (error) {
+    return { rows: [], errorMessage: friendlyDbError(error.message) };
+  }
+
+  const rows: AnakCmsItem[] = (anakRows ?? []).map((row) => {
     const kelasObj = row.kelas as unknown as { nama_kelas?: string } | null;
     const rap = (raporRows ?? []).find((r) => r.id_anak === row.id_anak);
     const statusRapor: AnakCmsItem["statusRapor"] =
@@ -933,6 +1234,8 @@ export async function fetchAnakCmsFromSupabase(): Promise<AnakCmsItem[]> {
       statusRapor,
     };
   });
+
+  return { rows };
 }
 
 export async function createAnakInSupabase(payload: {
@@ -943,40 +1246,115 @@ export async function createAnakInSupabase(payload: {
   tanggalLahir: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
+  alamat?: string;
 }): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
-
-  let idKelas = ctx.idKelas;
-  const { data: kelasRow } = await ctx.supabase
-    .from("kelas")
-    .select("id_kelas")
-    .eq("nama_kelas", payload.kelas)
-    .limit(1)
-    .maybeSingle();
-
-  if (kelasRow?.id_kelas) {
-    idKelas = kelasRow.id_kelas;
+  if (!ctx) {
+    return {
+      synced: false,
+      errorMessage: "Sesi login Supabase tidak aktif. Silakan masuk kembali.",
+    };
   }
+
+  const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
 
   const { data, error } = await ctx.supabase
     .from("anak")
     .insert({
       id_kelas: idKelas,
-      nomor_induk: payload.nomorInduk,
-      nama_anak: payload.namaAnak,
+      nomor_induk: payload.nomorInduk.trim(),
+      nama_anak: payload.namaAnak.trim(),
       tanggal_lahir: payload.tanggalLahir,
       jenis_kelamin: payload.jenisKelamin,
-      nama_orang_tua: payload.namaOrangTua,
-      no_telepon_orang_tua: payload.noTeleponOrtu,
+      nama_orang_tua: payload.namaOrangTua.trim(),
+      no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
+      alamat: payload.alamat?.trim() || null,
     })
     .select("id_anak")
     .single();
 
   if (error || !data) {
-    return { synced: false, errorMessage: error?.message };
+    return { synced: false, errorMessage: friendlyDbError(error?.message) };
   }
   return { id: data.id_anak, synced: true };
+}
+
+export async function updateAnakInSupabase(
+  idAnak: number,
+  payload: {
+    nomorInduk: string;
+    namaAnak: string;
+    kelas: string;
+    jenisKelamin: "L" | "P";
+    tanggalLahir: string;
+    namaOrangTua: string;
+    noTeleponOrtu: string;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase tidak aktif." };
+
+  const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
+  const { error } = await ctx.supabase
+    .from("anak")
+    .update({
+      id_kelas: idKelas,
+      nomor_induk: payload.nomorInduk.trim(),
+      nama_anak: payload.namaAnak.trim(),
+      tanggal_lahir: payload.tanggalLahir,
+      jenis_kelamin: payload.jenisKelamin,
+      nama_orang_tua: payload.namaOrangTua.trim(),
+      no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
+    })
+    .eq("id_anak", idAnak);
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function bulkCreateAnakInSupabase(
+  rows: AnakImportRow[]
+): Promise<{ insertedCount: number; skippedCount: number; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) {
+    return {
+      insertedCount: 0,
+      skippedCount: rows.length,
+      errorMessage: "Sesi login Supabase tidak aktif.",
+    };
+  }
+
+  let insertedCount = 0;
+  let skippedCount = 0;
+  let lastError: string | undefined;
+
+  for (const r of rows) {
+    const idKelas = await ensureKelasIdByName(ctx, r.kelas);
+    const { error } = await ctx.supabase.from("anak").upsert(
+      {
+        id_kelas: idKelas,
+        nomor_induk: r.nomorInduk,
+        nama_anak: r.namaAnak,
+        tanggal_lahir: r.tanggalLahir,
+        jenis_kelamin: r.jenisKelamin,
+        nama_orang_tua: r.namaOrangTua,
+        no_telepon_orang_tua: r.noTeleponOrtu,
+        alamat: r.alamat || null,
+      },
+      { onConflict: "nomor_induk" }
+    );
+
+    if (error) {
+      skippedCount += 1;
+      lastError = friendlyDbError(error.message);
+    } else {
+      insertedCount += 1;
+    }
+  }
+
+  return { insertedCount, skippedCount, errorMessage: lastError };
 }
 
 export async function deleteAnakInSupabase(idAnak: number): Promise<boolean> {
@@ -990,26 +1368,49 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
   const ctx = await getActiveContext();
   if (!ctx) return [];
 
-  const [{ data: guruRows }, { data: kelasRows }, { data: anakRows }, { data: raporRows }] =
-    await Promise.all([
-      ctx.supabase
-        .from("guru")
-        .select("id_guru, nip, nama_guru, no_telepon, pengguna(email, status_aktif)")
-        .order("id_guru", { ascending: true }),
-      ctx.supabase.from("kelas").select("id_kelas, id_guru, nama_kelas"),
-      ctx.supabase.from("anak").select("id_anak, id_kelas"),
-      ctx.supabase.from("rapor_naratif").select("id_anak, status"),
-    ]);
+  const [
+    { data: guruRows },
+    { data: kelasRows },
+    { data: anakRows },
+    { data: obsRows },
+    { data: raporRows },
+  ] = await Promise.all([
+    ctx.supabase
+      .from("guru")
+      .select("id_guru, nip, nama_guru, no_telepon, pengguna(email, status_aktif)")
+      .order("id_guru", { ascending: true }),
+    ctx.supabase.from("kelas").select("id_kelas, id_guru, nama_kelas"),
+    ctx.supabase.from("anak").select("id_anak, id_kelas"),
+    ctx.supabase.from("observasi").select("id_observasi, peserta_kegiatan(id_anak)"),
+    ctx.supabase.from("rapor_naratif").select("id_anak, status"),
+  ]);
+
+  const observedAnakIds = new Set(
+    (obsRows ?? [])
+      .map(
+        (o) =>
+          (o.peserta_kegiatan as unknown as { id_anak?: number } | null)?.id_anak
+      )
+      .filter((id): id is number => Boolean(id))
+  );
 
   return (guruRows ?? []).map((g) => {
-    const pObj = g.pengguna as unknown as { email?: string; status_aktif?: boolean } | null;
+    const pObj = g.pengguna as unknown as {
+      email?: string;
+      status_aktif?: boolean;
+    } | null;
     const kelasMilik = (kelasRows ?? []).find((k) => k.id_guru === g.id_guru);
     const anakDiKelas = kelasMilik
       ? (anakRows ?? []).filter((a) => a.id_kelas === kelasMilik.id_kelas)
       : [];
+    const observedCount = anakDiKelas.filter((a) =>
+      observedAnakIds.has(a.id_anak)
+    ).length;
     const raporDiajukan = anakDiKelas.filter((a) =>
       (raporRows ?? []).some(
-        (r) => r.id_anak === a.id_anak && (r.status === "diajukan" || r.status === "disetujui")
+        (r) =>
+          r.id_anak === a.id_anak &&
+          (r.status === "diajukan" || r.status === "disetujui")
       )
     ).length;
 
@@ -1021,7 +1422,7 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
       noTelepon: g.no_telepon ?? "-",
       kelas: kelasMilik?.nama_kelas ?? "Belum ditentukan",
       statusAktif: pObj?.status_aktif ?? true,
-      progresObservasi: `0/${anakDiKelas.length} anak`,
+      progresObservasi: `${observedCount}/${anakDiKelas.length} anak`,
       raporDiajukan,
       totalAnak: anakDiKelas.length,
     };
@@ -1032,6 +1433,8 @@ export async function createGuruInSupabase(payload: {
   nama: string;
   email: string;
   nip?: string;
+  noTelepon?: string;
+  kelas?: string;
 }): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
@@ -1053,25 +1456,43 @@ export async function createGuruInSupabase(payload: {
     .single();
 
   if (userErr || !userRow) {
-    return { synced: false, errorMessage: userErr?.message };
+    return { synced: false, errorMessage: friendlyDbError(userErr?.message) };
   }
 
   const { data: guruRow, error: guruErr } = await ctx.supabase
     .from("guru")
-    .insert({
-      id_pengguna: userRow.id_pengguna,
-      nip: payload.nip || `NIP-${Date.now().toString().slice(-6)}`,
-      nama_guru: payload.nama,
-      no_telepon: "-",
-    })
+    .upsert(
+      {
+        id_pengguna: userRow.id_pengguna,
+        nip: payload.nip?.trim() || `NIP-${Date.now().toString().slice(-6)}`,
+        nama_guru: payload.nama.trim(),
+        no_telepon: payload.noTelepon?.trim() || "-",
+      },
+      { onConflict: "id_pengguna" }
+    )
     .select("id_guru")
     .single();
 
   if (guruErr || !guruRow) {
-    return { synced: false, errorMessage: guruErr?.message };
+    return { synced: false, errorMessage: friendlyDbError(guruErr?.message) };
+  }
+
+  if (payload.kelas?.trim()) {
+    const idKelas = await ensureKelasIdByName(ctx, payload.kelas.trim());
+    await ctx.supabase
+      .from("kelas")
+      .update({ id_guru: guruRow.id_guru })
+      .eq("id_kelas", idKelas);
   }
 
   return { id: guruRow.id_guru, synced: true };
+}
+
+export async function deleteGuruInSupabase(idGuru: number): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const { error } = await ctx.supabase.from("guru").delete().eq("id_guru", idGuru);
+  return !error;
 }
 
 export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
@@ -1088,7 +1509,9 @@ export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
 
   return (kelasRows ?? []).map((k) => {
     const gObj = k.guru as unknown as { nama_guru?: string } | null;
-    const jumlahAnak = (anakRows ?? []).filter((a) => a.id_kelas === k.id_kelas).length;
+    const jumlahAnak = (anakRows ?? []).filter(
+      (a) => a.id_kelas === k.id_kelas
+    ).length;
     return {
       id: k.id_kelas,
       namaKelas: k.nama_kelas,
@@ -1102,27 +1525,34 @@ export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
 export async function createKelasInSupabase(payload: {
   namaKelas: string;
   tahunAjaran: string;
-}): Promise<{ id?: number; synced: boolean }> {
+  idGuru?: number | null;
+}): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false };
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
   const { data, error } = await ctx.supabase
     .from("kelas")
     .insert({
-      nama_kelas: payload.namaKelas,
-      tahun_ajaran: payload.tahunAjaran,
+      nama_kelas: payload.namaKelas.trim(),
+      tahun_ajaran: payload.tahunAjaran.trim() || "2026/2027",
+      id_guru: payload.idGuru ?? null,
     })
     .select("id_kelas")
     .single();
 
-  if (error || !data) return { synced: false };
+  if (error || !data) {
+    return { synced: false, errorMessage: friendlyDbError(error?.message) };
+  }
   return { id: data.id_kelas, synced: true };
 }
 
 export async function deleteKelasInSupabase(idKelas: number): Promise<boolean> {
   const ctx = await getActiveContext();
   if (!ctx) return false;
-  const { error } = await ctx.supabase.from("kelas").delete().eq("id_kelas", idKelas);
+  const { error } = await ctx.supabase
+    .from("kelas")
+    .delete()
+    .eq("id_kelas", idKelas);
   return !error;
 }
 
@@ -1130,24 +1560,35 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
   periodeList: PeriodeCmsItem[];
   indikatorList: IndikatorItem[];
   templatList: TemplatNarasiItem[];
+  aspekList: { id: number; nama: string }[];
 }> {
   const ctx = await getActiveContext();
   if (!ctx) {
-    return { periodeList: [], indikatorList: [], templatList: [] };
+    return { periodeList: [], indikatorList: [], templatList: [], aspekList: [] };
   }
 
-  const [perRes, indRes, tmpRes] = await Promise.all([
+  const [perRes, aspRes, indRes, tmpRes] = await Promise.all([
     ctx.supabase
       .from("periode_penilaian")
-      .select("id_periode, tahun_ajaran, semester, tanggal_mulai, tanggal_selesai, status")
+      .select(
+        "id_periode, tahun_ajaran, semester, tanggal_mulai, tanggal_selesai, status"
+      )
       .order("id_periode", { ascending: true }),
     ctx.supabase
+      .from("aspek_perkembangan")
+      .select("id_aspek, nama_aspek")
+      .order("id_aspek", { ascending: true }),
+    ctx.supabase
       .from("indikator")
-      .select("id_indikator, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)")
+      .select(
+        "id_indikator, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
+      )
       .order("id_indikator", { ascending: true }),
     ctx.supabase
       .from("templat_narasi")
-      .select("id_templat, capaian, kalimat_templat, aspek_perkembangan(nama_aspek)")
+      .select(
+        "id_templat, capaian, kalimat_templat, aspek_perkembangan(nama_aspek)"
+      )
       .order("id_templat", { ascending: true }),
   ]);
 
@@ -1158,6 +1599,11 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
     tanggalMulai: p.tanggal_mulai,
     tanggalSelesai: p.tanggal_selesai,
     status: p.status === "selesai" ? "selesai" : "aktif",
+  }));
+
+  const aspekList = (aspRes.data ?? []).map((a) => ({
+    id: a.id_aspek,
+    nama: a.nama_aspek,
   }));
 
   const indikatorList: IndikatorItem[] = (indRes.data ?? []).map((i) => {
@@ -1181,7 +1627,37 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
     };
   });
 
-  return { periodeList, indikatorList, templatList };
+  return { periodeList, indikatorList, templatList, aspekList };
+}
+
+export async function activatePeriodeInSupabase(idPeriode: number): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  await ctx.supabase
+    .from("periode_penilaian")
+    .update({ status: "selesai" })
+    .neq("id_periode", idPeriode);
+  const { error } = await ctx.supabase
+    .from("periode_penilaian")
+    .update({ status: "aktif" })
+    .eq("id_periode", idPeriode);
+  return !error;
+}
+
+export async function createIndikatorInSupabase(payload: {
+  idAspek: number;
+  kode: string;
+  deskripsi: string;
+}): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  const { error } = await ctx.supabase.from("indikator").insert({
+    id_aspek: payload.idAspek,
+    kode_indikator: payload.kode.trim().toUpperCase(),
+    deskripsi_indikator: payload.deskripsi.trim(),
+  });
+  if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+  return { synced: true };
 }
 
 export async function updateTemplatNarasiInSupabase(
@@ -1207,7 +1683,10 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
     .order("peran", { ascending: true });
 
   return (data ?? []).map((u) => {
-    const gObj = u.guru as unknown as { nama_guru?: string } | { nama_guru?: string }[] | null;
+    const gObj = u.guru as unknown as
+      | { nama_guru?: string }
+      | { nama_guru?: string }[]
+      | null;
     const guruName = Array.isArray(gObj) ? gObj[0]?.nama_guru : gObj?.nama_guru;
     const fallbackName =
       u.peran === "operator"
@@ -1245,4 +1724,120 @@ export async function sendResetPasswordEmail(email: string): Promise<boolean> {
   if (!ctx) return false;
   const { error } = await ctx.supabase.auth.resetPasswordForEmail(email);
   return !error;
+}
+
+// ============================================================================
+// KEPALA PAUD REKAPITULASI & TANDA TANGAN DIGITAL LIVE SUPABASE
+// ============================================================================
+
+export async function fetchKepalaRekapitulasiFromSupabase(): Promise<{
+  kelasList: { namaKelas: string; jumlahAnak: number }[];
+  aspekSummaryByKelas: Record<
+    string,
+    { aspek: string; bshCount: number; total: number }[]
+  >;
+}> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { kelasList: [], aspekSummaryByKelas: {} };
+
+  const [{ data: kelasRows }, { data: anakRows }, { data: aspekRows }, { data: obsRows }] =
+    await Promise.all([
+      ctx.supabase
+        .from("kelas")
+        .select("id_kelas, nama_kelas")
+        .order("id_kelas", { ascending: true }),
+      ctx.supabase.from("anak").select("id_anak, id_kelas"),
+      ctx.supabase
+        .from("aspek_perkembangan")
+        .select("id_aspek, nama_aspek")
+        .order("id_aspek", { ascending: true }),
+      ctx.supabase
+        .from("observasi")
+        .select(
+          "capaian, indikator(id_aspek), peserta_kegiatan(id_anak)"
+        ),
+    ]);
+
+  const kelasList = (kelasRows ?? []).map((k) => ({
+    namaKelas: k.nama_kelas,
+    jumlahAnak: (anakRows ?? []).filter((a) => a.id_kelas === k.id_kelas).length,
+  }));
+
+  const aspekSummaryByKelas: Record<
+    string,
+    { aspek: string; bshCount: number; total: number }[]
+  > = {};
+
+  for (const k of kelasRows ?? []) {
+    const anakIdsInKelas = new Set(
+      (anakRows ?? [])
+        .filter((a) => a.id_kelas === k.id_kelas)
+        .map((a) => a.id_anak)
+    );
+    const total = anakIdsInKelas.size;
+
+    aspekSummaryByKelas[k.nama_kelas] = (aspekRows ?? []).map((asp) => {
+      const bshAnakIds = new Set<number>();
+      for (const o of obsRows ?? []) {
+        const indObj = o.indikator as unknown as { id_aspek?: number } | null;
+        const pObj = o.peserta_kegiatan as unknown as { id_anak?: number } | null;
+        if (
+          indObj?.id_aspek === asp.id_aspek &&
+          pObj?.id_anak &&
+          anakIdsInKelas.has(pObj.id_anak) &&
+          (o.capaian === "BSH" || o.capaian === "BSB")
+        ) {
+          bshAnakIds.add(pObj.id_anak);
+        }
+      }
+      return {
+        aspek: asp.nama_aspek,
+        bshCount: bshAnakIds.size,
+        total,
+      };
+    });
+  }
+
+  return { kelasList, aspekSummaryByKelas };
+}
+
+export async function uploadSignatureAndBulkSignRapor(
+  file: File | null,
+  anakIds: number[]
+): Promise<{ synced: boolean; signedUrl?: string; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  let signedUrl: string | undefined;
+  if (file) {
+    const ext = file.name.split(".").pop() ?? "png";
+    const path = `ttd-kepala/ttd-kepala-paud.${ext}`;
+    const { error: upErr } = await ctx.supabase.storage
+      .from("hasil-karya")
+      .upload(path, file, { upsert: true });
+
+    if (!upErr) {
+      const { data: signed } = await ctx.supabase.storage
+        .from("hasil-karya")
+        .createSignedUrl(path, 60 * 60 * 24 * 30);
+      signedUrl = signed?.signedUrl;
+    }
+  }
+
+  for (const idAnak of anakIds) {
+    const { error } = await ctx.supabase.from("rapor_naratif").upsert(
+      {
+        id_anak: idAnak,
+        id_periode: ctx.idPeriode,
+        status: "disetujui",
+        tanggal_disetujui: new Date().toISOString(),
+      },
+      { onConflict: "id_anak,id_periode" }
+    );
+    if (error) {
+      return { synced: false, errorMessage: friendlyDbError(error.message) };
+    }
+  }
+
+  return { synced: true, signedUrl };
 }

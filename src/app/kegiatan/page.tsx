@@ -12,10 +12,16 @@ import {
   type KegiatanItem,
 } from "@/lib/data/guruStore";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
+import {
+  flushOfflineSyncQueue,
+  hydrateGuruDataFromSupabase,
+} from "@/lib/supabase/syncService";
 
 function KegiatanContent() {
   const searchParams = useSearchParams();
-  const [kegiatanList] = useState<KegiatanItem[]>(() => loadKegiatanList());
+  const [kegiatanList, setKegiatanList] = useState<KegiatanItem[]>(() =>
+    loadKegiatanList()
+  );
   const [pendingQueue, setPendingQueue] = useState<OfflineSyncItem[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -26,15 +32,21 @@ function KegiatanContent() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(() => {
     const saved = searchParams.get("tersimpan");
-    if (saved === "1") return "Kegiatan berhasil disimpan.";
-    if (saved === "observasi") return "Observasi berhasil disimpan.";
+    if (saved === "1") return "Kegiatan berhasil disimpan ke database.";
+    if (saved === "observasi") return "Observasi berhasil disimpan ke database.";
     return null;
   });
 
   useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) setKegiatanList(loadKegiatanList());
+      })
+      .catch(() => {});
+
     offlineDb.syncQueue
       .where("status")
-      .equals("pending")
+      .anyOf("pending", "failed")
       .toArray()
       .then((items) => setPendingQueue(items))
       .catch(() => {});
@@ -55,16 +67,18 @@ function KegiatanContent() {
       return;
     }
 
-    if (pendingQueue.length > 0) {
-      await Promise.all(
-        pendingQueue
-          .filter((item) => item.id !== undefined)
-          .map((item) => offlineDb.syncQueue.update(item.id!, { status: "synced" }))
-      );
-      setPendingQueue([]);
-    }
+    const res = await flushOfflineSyncQueue();
+    const remaining = await offlineDb.syncQueue
+      .where("status")
+      .anyOf("pending", "failed")
+      .toArray();
+    setPendingQueue(remaining);
     setIsOffline(false);
-    setSyncMessage("Semua catatan berhasil disinkronkan ke server.");
+    setSyncMessage(
+      res.syncedCount > 0
+        ? `${res.syncedCount} catatan offline berhasil disinkronkan ke Supabase.`
+        : "Semua catatan sudah tersinkron dengan server."
+    );
   };
 
   const filteredKegiatan = kegiatanList.filter((item) => {
@@ -77,38 +91,16 @@ function KegiatanContent() {
     );
   });
 
-  // Contoh antrean offline saat mode simulasi (?offline=1) jika IndexedDB masih kosong
-  const displayPending =
-    pendingQueue.length > 0
-      ? pendingQueue.map((q) => ({
-          id: String(q.id ?? q.clientId),
-          title:
-            q.table === "observasi"
-              ? `Observasi · ${String(q.payload.anakNama ?? "Anak")}`
-              : q.table === "kegiatan_pembelajaran"
-                ? `Kegiatan · ${String(q.payload.judul ?? "Baru")}`
-                : "Catatan tersimpan lokal",
-          subtitle: `${String(q.payload.kegiatanJudul ?? "Kelas A")} · ${q.createdAt.slice(11, 16)}`,
-        }))
-      : isOffline
-        ? [
-            {
-              id: "demo-1",
-              title: "Observasi · Alya Putri",
-              subtitle: "Lukis Jari Warna Primer · 09.12",
-            },
-            {
-              id: "demo-2",
-              title: "Observasi · Bima Saputra",
-              subtitle: "Lukis Jari Warna Primer · 09.20",
-            },
-            {
-              id: "demo-3",
-              title: "Anekdot · Citra Lestari",
-              subtitle: "Bermain peran · 09.41",
-            },
-          ]
-        : [];
+  const displayPending = pendingQueue.map((q) => ({
+    id: String(q.id ?? q.clientId),
+    title:
+      q.table === "observasi"
+        ? "Observasi tersimpan offline"
+        : q.table === "kegiatan_pembelajaran"
+          ? `Kegiatan · ${String(q.payload.judul_kegiatan ?? q.payload.judul ?? "Baru")}`
+          : "Catatan tersimpan lokal",
+    subtitle: `Menunggu koneksi · ${q.createdAt.slice(11, 16)}`,
+  }));
 
   return (
     <MobileShell>

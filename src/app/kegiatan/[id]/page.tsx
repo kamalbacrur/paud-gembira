@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
@@ -14,16 +14,34 @@ import {
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
+import {
+  deleteKegiatanInSupabase,
+  hydrateGuruDataFromSupabase,
+} from "@/lib/supabase/syncService";
 
 function DetailKegiatanContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
 
-  const [kegiatan] = useState<KegiatanItem | null>(() => {
+  const [kegiatan, setKegiatan] = useState<KegiatanItem | null>(() => {
     const list = loadKegiatanList();
     return list.find((k) => k.id === params.id) ?? list[0] ?? null;
   });
-  const [observasiList] = useState<ObservasiItem[]>(() => loadObservasiList());
+  const [observasiList, setObservasiList] = useState<ObservasiItem[]>(() =>
+    loadObservasiList()
+  );
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const list = loadKegiatanList();
+          setKegiatan(list.find((k) => k.id === params.id) ?? list[0] ?? null);
+          setObservasiList(loadObservasiList());
+        }
+      })
+      .catch(() => {});
+  }, [params.id]);
   const [showAllPeserta, setShowAllPeserta] = useState(false);
   const [showActionMenu, setShowActionMenu] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -59,7 +77,8 @@ function DetailKegiatanContent() {
 
   const visiblePeserta = showAllPeserta ? pesertaAnak : pesertaAnak.slice(0, 3);
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    await deleteKegiatanInSupabase(kegiatan.id);
     const remaining = loadKegiatanList().filter((k) => k.id !== kegiatan.id);
     saveKegiatanList(remaining);
     router.push("/kegiatan");

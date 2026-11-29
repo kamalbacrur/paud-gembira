@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Info, Loader2, Lock, Pencil, Send } from "lucide-react";
@@ -14,7 +14,12 @@ import {
   saveRaporList,
   type RaporItem,
 } from "@/lib/data/guruStore";
-import { syncRaporToSupabase } from "@/lib/supabase/syncService";
+import {
+  generateDraftNarasiFromSupabase,
+  hydrateGuruDataFromSupabase,
+  syncRaporToSupabase,
+} from "@/lib/supabase/syncService";
+import { getWibTime } from "@/lib/utils/wibDate";
 
 function DetailRaporContent() {
   const params = useParams<{ anakId: string }>();
@@ -23,8 +28,19 @@ function DetailRaporContent() {
 
   const [rapor, setRapor] = useState<RaporItem | null>(() => {
     const list = loadRaporList();
-    return list.find((r) => r.anakId === anakId) ?? list[0] ?? null;
+    return list.find((r) => r.anakId === anakId) ?? null;
   });
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          const list = loadRaporList();
+          setRapor(list.find((r) => r.anakId === anakId) ?? null);
+        }
+      })
+      .catch(() => {});
+  }, [anakId]);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -64,16 +80,17 @@ function DetailRaporContent() {
   // 4.2 -> 4.3 -> 4.4
   const handleGenerateDraft = async () => {
     setIsGenerating(true);
-    await new Promise((r) => setTimeout(r, 1200));
-    const now = new Date();
-    const timeLabel = `${now.getHours().toString().padStart(2, "0")}.${now
-      .getMinutes()
-      .toString()
-      .padStart(2, "0")}`;
+    const generatedDetails = await generateDraftNarasiFromSupabase(
+      anak.id,
+      anak.nama
+    );
+    const timeLabel = getWibTime() || "Baru saja";
     persistRapor({
       ...rapor,
       status: "draf",
       savedAtLabel: timeLabel,
+      detailAspek:
+        rapor.detailAspek.length > 0 ? rapor.detailAspek : generatedDetails,
     });
     setIsGenerating(false);
   };

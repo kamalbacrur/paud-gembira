@@ -172,7 +172,13 @@ export default function DasborKepalaPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-                {raporList.map((item) => {
+                {raporList.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-[48px] px-[24px] text-center text-[#6B7085]">
+                      Belum ada data rapor anak. Data akan tampil otomatis setelah Operator menambahkan siswa dan Guru menyusun draf rapor.
+                    </td>
+                  </tr>
+                ) : raporList.map((item) => {
                   const anak = getAnak(item.anakId);
                   return (
                     <tr key={item.anakId} className="hover:bg-[#F7F8FA]/60">

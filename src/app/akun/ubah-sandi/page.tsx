@@ -7,21 +7,23 @@ import { Check } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function UbahSandiPage() {
   const router = useRouter();
   const [oldPass, setOldPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [confirmPass, setConfirmPass] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const [oldError, setOldError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
-  const hasMin8 = newPass.length >= 8;
+  const hasMin8 = newPass.length >= 6;
   const hasLetterAndNumber = /[A-Za-z]/.test(newPass) && /\d/.test(newPass);
   const isDifferent = newPass.length > 0 && newPass !== oldPass;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setOldError("");
     setConfirmError("");
@@ -40,7 +42,23 @@ export default function UbahSandiPage() {
     }
 
     if (hasErr) return;
-    router.push("/akun?sandi=berhasil");
+
+    setIsSaving(true);
+    try {
+      if (isSupabaseConfigured()) {
+        const supabase = createClient();
+        if (supabase) {
+          const { error } = await supabase.auth.updateUser({ password: newPass });
+          if (error) {
+            setConfirmError(error.message);
+            return;
+          }
+        }
+      }
+      router.push("/akun?sandi=berhasil");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -126,7 +144,9 @@ export default function UbahSandiPage() {
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">Simpan Kata Sandi</Button>
+          <Button type="submit" disabled={isSaving}>
+            {isSaving ? "Menyimpan..." : "Simpan Kata Sandi"}
+          </Button>
         </footer>
       </form>
     </MobileShell>

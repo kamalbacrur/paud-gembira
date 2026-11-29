@@ -1,132 +1,306 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Pencil,
   Plus,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { INITIAL_ANAK_CMS, type AnakCmsItem } from "@/lib/data/cmsStore";
+import { Alert } from "@/components/ui/Alert";
+import type { AnakCmsItem, KelasCmsItem } from "@/lib/data/cmsStore";
+import { loadRaporList } from "@/lib/data/guruStore";
 import {
+  bulkCreateAnakInSupabase,
   createAnakInSupabase,
   deleteAnakInSupabase,
   fetchAnakCmsFromSupabase,
+  fetchKelasCmsFromSupabase,
+  hydrateGuruDataFromSupabase,
+  updateAnakInSupabase,
 } from "@/lib/supabase/syncService";
+import {
+  downloadAnakExcelTemplate,
+  downloadRaporKelasZip,
+  parseAnakSpreadsheet,
+  type AnakImportRow,
+} from "@/lib/utils/excelAndZip";
 
 export default function OperatorDataAnakPage() {
-  const [anakList, setAnakList] = useState<AnakCmsItem[]>(INITIAL_ANAK_CMS);
+  const importFileRef = useRef<HTMLInputElement | null>(null);
+
+  const [anakList, setAnakList] = useState<AnakCmsItem[]>([]);
+  const [kelasOptions, setKelasOptions] = useState<string[]>([
+    "Kelas A",
+    "Kelas B",
+    "Kelas C",
+  ]);
+  const [selectedKelasFilter, setSelectedKelasFilter] = useState<string>("Semua");
   const [search, setSearch] = useState("");
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [dbError, setDbError] = useState<string | null>(null);
+
+  // Modal Tambah / Edit Anak
+  const [showFormModal, setShowFormModal] = useState(false);
+  const [editingAnak, setEditingAnak] = useState<AnakCmsItem | null>(null);
+  const [nomorInduk, setNomorInduk] = useState("");
+  const [namaAnak, setNamaAnak] = useState("");
+  const [kelas, setKelas] = useState("Kelas A");
+  const [jenisKelamin, setJenisKelamin] = useState<"L" | "P">("L");
+  const [tanggalLahir, setTanggalLahir] = useState("2021-06-15");
+  const [namaOrangTua, setNamaOrangTua] = useState("");
+  const [noTeleponOrtu, setNoTeleponOrtu] = useState("");
+  const [alamat, setAlamat] = useState("");
+  const [formError, setFormError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Modal Impor Excel
   const [showImportModal, setShowImportModal] = useState(false);
+  const [importFileName, setImportFileName] = useState<string | null>(null);
+  const [importPreviewRows, setImportPreviewRows] = useState<AnakImportRow[]>([]);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+
+  // Modal Hapus & ZIP
   const [deleteTarget, setDeleteTarget] = useState<AnakCmsItem | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [isZipping, setIsZipping] = useState(false);
 
+  const reloadData = async () => {
+    const [anakRes, kelasRes] = await Promise.all([
+      fetchAnakCmsFromSupabase(),
+      fetchKelasCmsFromSupabase(),
+      hydrateGuruDataFromSupabase(),
+    ]);
+    if (anakRes.errorMessage) {
+      setDbError(anakRes.errorMessage);
+    } else {
+      setDbError(null);
+      setAnakList(anakRes.rows);
+    }
+    if (kelasRes.length > 0) {
+      setKelasOptions(kelasRes.map((k: KelasCmsItem) => k.namaKelas));
+    }
+  };
+
   useEffect(() => {
-    fetchAnakCmsFromSupabase()
-      .then((rows) => {
-        setAnakList(rows);
-      })
-      .catch(() => {});
+    const t = window.setTimeout(() => {
+      reloadData().catch(() => {});
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
 
-  // Form Tambah Anak (8.3 & 8.5)
-  const [nomorInduk, setNomorInduk] = useState("");
-  const [namaAnak, setNamaAnak] = useState("");
-  const [kelas, setKelas] = useState("Kelas A");
-  const [namaOrangTua, setNamaOrangTua] = useState("");
-  const [formError, setFormError] = useState("");
-
-  const q = search.trim().toLowerCase();
-  const filtered = anakList.filter((a) =>
-    q
-      ? a.namaAnak.toLowerCase().includes(q) || a.nomorInduk.includes(q)
-      : true
-  );
-
-  const handleAddAnak = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError("");
-    if (!nomorInduk.trim() || !namaAnak.trim() || !namaOrangTua.trim()) {
-      setFormError("Nomor induk, nama anak, dan nama orang tua wajib diisi.");
-      return;
-    }
-    if (anakList.some((a) => a.nomorInduk === nomorInduk.trim())) {
-      setFormError("NIK / Nomor induk sudah terdaftar.");
-      return;
-    }
-
-    const dbRes = await createAnakInSupabase({
-      nomorInduk: nomorInduk.trim(),
-      namaAnak: namaAnak.trim(),
-      kelas,
-      jenisKelamin: "P",
-      tanggalLahir: "2021-08-15",
-      namaOrangTua: namaOrangTua.trim(),
-      noTeleponOrtu: "0812-0000-1234",
-    });
-
-    const created: AnakCmsItem = {
-      id: dbRes.id ?? Date.now(),
-      nomorInduk: nomorInduk.trim(),
-      namaAnak: namaAnak.trim(),
-      kelas,
-      jenisKelamin: "P",
-      tanggalLahir: "2021-08-15",
-      namaOrangTua: namaOrangTua.trim(),
-      noTeleponOrtu: "0812-0000-1234",
-      statusRapor: "Belum",
-    };
-
-    setAnakList((prev) => [created, ...prev]);
-    setShowAddModal(false);
+  const openAddModal = () => {
+    setEditingAnak(null);
     setNomorInduk("");
     setNamaAnak("");
+    setKelas(kelasOptions[0] ?? "Kelas A");
+    setJenisKelamin("L");
+    setTanggalLahir("2021-06-15");
     setNamaOrangTua("");
-    setBanner(
-      dbRes.synced
-        ? `Data anak "${created.namaAnak}" berhasil disimpan ke Supabase.`
-        : `Data anak "${created.namaAnak}" berhasil disimpan (Mode Demo Lokal).`
+    setNoTeleponOrtu("");
+    setAlamat("");
+    setFormError("");
+    setShowFormModal(true);
+  };
+
+  const openEditModal = (anak: AnakCmsItem) => {
+    setEditingAnak(anak);
+    setNomorInduk(anak.nomorInduk);
+    setNamaAnak(anak.namaAnak);
+    setKelas(anak.kelas);
+    setJenisKelamin(anak.jenisKelamin);
+    setTanggalLahir(anak.tanggalLahir);
+    setNamaOrangTua(anak.namaOrangTua);
+    setNoTeleponOrtu(anak.noTeleponOrtu === "-" ? "" : anak.noTeleponOrtu);
+    setAlamat("");
+    setFormError("");
+    setShowFormModal(true);
+  };
+
+  const q = search.trim().toLowerCase();
+  const filtered = anakList.filter((a) => {
+    if (selectedKelasFilter !== "Semua" && a.kelas !== selectedKelasFilter) {
+      return false;
+    }
+    return q
+      ? a.namaAnak.toLowerCase().includes(q) || a.nomorInduk.toLowerCase().includes(q)
+      : true;
+  });
+
+  const handleSubmitAnak = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+
+    if (!nomorInduk.trim() || !namaAnak.trim() || !namaOrangTua.trim() || !tanggalLahir) {
+      setFormError("Nomor induk, nama anak, tanggal lahir, dan nama orang tua wajib diisi.");
+      return;
+    }
+
+    const duplicate = anakList.some(
+      (a) =>
+        a.nomorInduk === nomorInduk.trim() &&
+        (!editingAnak || a.id !== editingAnak.id)
     );
+    if (duplicate) {
+      setFormError("Nomor induk tersebut sudah terdaftar pada siswa lain.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      if (editingAnak) {
+        const res = await updateAnakInSupabase(editingAnak.id, {
+          nomorInduk: nomorInduk.trim(),
+          namaAnak: namaAnak.trim(),
+          kelas,
+          jenisKelamin,
+          tanggalLahir,
+          namaOrangTua: namaOrangTua.trim(),
+          noTeleponOrtu: noTeleponOrtu.trim() || "-",
+        });
+        if (!res.synced) {
+          setFormError(res.errorMessage ?? "Gagal memperbarui data anak di Supabase.");
+          return;
+        }
+        await reloadData();
+        setShowFormModal(false);
+        setBanner(`Data anak "${namaAnak.trim()}" berhasil diperbarui di database.`);
+      } else {
+        const res = await createAnakInSupabase({
+          nomorInduk: nomorInduk.trim(),
+          namaAnak: namaAnak.trim(),
+          kelas,
+          jenisKelamin,
+          tanggalLahir,
+          namaOrangTua: namaOrangTua.trim(),
+          noTeleponOrtu: noTeleponOrtu.trim() || "-",
+          alamat: alamat.trim(),
+        });
+        if (!res.synced) {
+          setFormError(res.errorMessage ?? "Gagal menyimpan data anak ke Supabase.");
+          return;
+        }
+        await reloadData();
+        setShowFormModal(false);
+        setBanner(`Data anak "${namaAnak.trim()}" berhasil disimpan ke database Supabase.`);
+      }
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const targetName = deleteTarget.namaAnak;
     const synced = await deleteAnakInSupabase(deleteTarget.id);
-    setAnakList((prev) => prev.filter((a) => a.id !== deleteTarget.id));
-    setBanner(
-      synced
-        ? `Data anak "${deleteTarget.namaAnak}" berhasil dihapus dari Supabase.`
-        : `Data anak "${deleteTarget.namaAnak}" berhasil dihapus.`
-    );
+    if (synced) {
+      await reloadData();
+      setBanner(`Data anak "${targetName}" berhasil dihapus dari database.`);
+    } else {
+      setDbError("Gagal menghapus data anak di Supabase. Periksa izin tabel.");
+    }
     setDeleteTarget(null);
   };
 
-  // Layar 8.30 - 8.31 Unduh Rapor Satu Kelas (ZIP)
+  const handlePickImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportError(null);
+    setImportFileName(file.name);
+
+    try {
+      const rows = await parseAnakSpreadsheet(file);
+      if (rows.length === 0) {
+        setImportPreviewRows([]);
+        setImportError(
+          "Tidak ada baris data yang terbaca. Pastikan mengisi mulai baris ke-2 sesuai template."
+        );
+        return;
+      }
+      setImportPreviewRows(rows);
+    } catch (err) {
+      setImportPreviewRows([]);
+      setImportError(
+        err instanceof Error ? err.message : "Gagal membaca file Excel/CSV."
+      );
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleProcessImport = async () => {
+    if (importPreviewRows.length === 0) {
+      setImportError("Pilih file Excel (.xlsx) atau CSV terlebih dahulu.");
+      return;
+    }
+
+    setIsImporting(true);
+    setImportError(null);
+    try {
+      const res = await bulkCreateAnakInSupabase(importPreviewRows);
+      if (res.insertedCount === 0 && res.errorMessage) {
+        setImportError(res.errorMessage);
+        return;
+      }
+      await reloadData();
+      setShowImportModal(false);
+      setImportFileName(null);
+      setImportPreviewRows([]);
+      setBanner(
+        `Impor Excel selesai: ${res.insertedCount} data anak berhasil disimpan ke database${
+          res.skippedCount > 0 ? ` (${res.skippedCount} dilewati)` : ""
+        }.`
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   const handleDownloadZip = async () => {
+    if (filtered.length === 0) {
+      setDbError("Belum ada data anak untuk diunduh ke dalam arsip ZIP.");
+      return;
+    }
     setIsZipping(true);
-    await new Promise((r) => setTimeout(r, 900));
-    setIsZipping(false);
-    setBanner("Arsip ZIP Rapor Kelas A (Semester 1) siap diunduh.");
+    try {
+      await hydrateGuruDataFromSupabase();
+      const raporList = loadRaporList();
+      await downloadRaporKelasZip(
+        filtered,
+        raporList,
+        selectedKelasFilter === "Semua" ? "Semua_Kelas" : selectedKelasFilter
+      );
+      setBanner(
+        `Arsip ZIP (${filtered.length} anak) berhasil dibuat dan diunduh ke perangkat Anda.`
+      );
+    } finally {
+      setIsZipping(false);
+    }
   };
 
   return (
     <DesktopShell
       role="operator"
       title="Data Anak & Rapor"
-      subtitle="Kelola biodata siswa, impor data dari Excel, dan unduh arsip rapor PDF."
+      subtitle="Kelola biodata siswa, impor data dari template Excel, dan unduh arsip rapor ZIP."
       actions={
         <div className="flex items-center gap-[8px]">
           <button
             type="button"
-            onClick={() => setShowImportModal(true)}
+            onClick={() => {
+              setImportError(null);
+              setImportFileName(null);
+              setImportPreviewRows([]);
+              setShowImportModal(true);
+            }}
             className="h-[38px] px-[12px] rounded-[10px] border border-[#E6E8EE] bg-white text-[13px] font-semibold text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[6px] cursor-pointer"
           >
             <FileSpreadsheet className="size-[15px] text-[#2B8A44]" />
@@ -136,14 +310,18 @@ export default function OperatorDataAnakPage() {
             type="button"
             onClick={handleDownloadZip}
             disabled={isZipping}
-            className="h-[38px] px-[12px] rounded-[10px] border border-[#4E61F6] bg-white text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[6px] cursor-pointer"
+            className="h-[38px] px-[12px] rounded-[10px] border border-[#4E61F6] bg-white text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[6px] cursor-pointer disabled:opacity-50"
           >
             <Download className="size-[15px]" />
-            <span>{isZipping ? "Menyiapkan ZIP..." : "Unduh ZIP Kelas A"}</span>
+            <span>
+              {isZipping
+                ? "Menyiapkan ZIP..."
+                : `Unduh ZIP ${selectedKelasFilter === "Semua" ? "Rapor" : selectedKelasFilter}`}
+            </span>
           </button>
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={openAddModal}
             className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
           >
             <Plus className="size-[16px]" />
@@ -153,42 +331,66 @@ export default function OperatorDataAnakPage() {
       }
     >
       <div className="flex flex-col gap-[16px]">
+        {dbError ? (
+          <Alert title="Perlu perhatian database" description={dbError} />
+        ) : null}
+
         {banner ? (
           <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] px-[16px] py-[12px] flex items-center justify-between">
             <div className="flex items-center gap-[8px]">
               <CheckCircle2 className="size-[18px] text-[#2B8A44]" />
               <p className="text-[14px] font-semibold text-[#131927]">{banner}</p>
             </div>
-            <button type="button" onClick={() => setBanner(null)} className="cursor-pointer">
+            <button
+              type="button"
+              onClick={() => setBanner(null)}
+              className="cursor-pointer"
+            >
               <X className="size-[16px] text-[#646464]" />
             </button>
           </div>
         ) : null}
 
-        {/* Pencarian */}
-        <div className="flex items-center gap-[10px] max-w-[380px] rounded-[12px] border border-[#E5E7EA] bg-white px-[14px] py-[10px]">
-          <img src="/icons/search.svg" alt="" width={18} height={18} />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama anak atau nomor induk..."
-            className="flex-1 text-[14px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-          />
+        {/* Baris Pencarian & Filter Kelas */}
+        <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <div className="flex items-center gap-[10px] w-full max-w-[380px] rounded-[12px] border border-[#E5E7EA] bg-white px-[14px] py-[10px]">
+            <img src="/icons/search.svg" alt="" width={18} height={18} />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama anak atau nomor induk..."
+              className="flex-1 text-[14px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
+            />
+          </div>
+
+          <select
+            value={selectedKelasFilter}
+            onChange={(e) => setSelectedKelasFilter(e.target.value)}
+            className="h-[42px] px-[14px] rounded-[12px] border border-[#E5E7EA] bg-white text-[14px] font-medium text-[#1E2235]"
+          >
+            <option value="Semua">Semua Kelas ({anakList.length})</option>
+            {kelasOptions.map((k) => (
+              <option key={k} value={k}>
+                {k} ({anakList.filter((a) => a.kelas === k).length})
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* Tabel Data Anak (8.2) */}
+        {/* Tabel Data Anak */}
         <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
           {filtered.length === 0 ? (
-            /* Layar 8.7 Pencarian tidak ditemukan */
             <div className="py-[56px] px-[24px] text-center flex flex-col items-center gap-[8px]">
               <p className="text-[16px] font-semibold text-[#1E2235]">
-                {search.trim() ? "Data anak tidak ditemukan" : "Belum ada data anak terdaftar"}
+                {search.trim()
+                  ? "Data anak tidak ditemukan"
+                  : "Belum ada data anak terdaftar"}
               </p>
               <p className="text-[14px] text-[#6B7085]">
                 {search.trim()
                   ? "Coba periksa ejaan atau cari dengan nomor induk."
-                  : "Klik tombol \"Tambah Anak\" di kanan atas untuk mulai mendaftarkan siswa ke Supabase."}
+                  : 'Klik tombol "Tambah Anak" atau "Impor Excel" di kanan atas untuk mendaftarkan siswa ke Supabase.'}
               </p>
             </div>
           ) : (
@@ -197,6 +399,7 @@ export default function OperatorDataAnakPage() {
                 <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
                   <th className="py-[12px] px-[20px]">No. Induk</th>
                   <th className="py-[12px] px-[16px]">Nama Anak</th>
+                  <th className="py-[12px] px-[16px]">L/P · Tgl Lahir</th>
                   <th className="py-[12px] px-[16px]">Kelas</th>
                   <th className="py-[12px] px-[16px]">Orang Tua</th>
                   <th className="py-[12px] px-[16px]">Rapor</th>
@@ -213,10 +416,18 @@ export default function OperatorDataAnakPage() {
                       {anak.namaAnak}
                     </td>
                     <td className="py-[14px] px-[16px] text-[#646464]">
+                      {anak.jenisKelamin} · {anak.tanggalLahir}
+                    </td>
+                    <td className="py-[14px] px-[16px] text-[#646464]">
                       {anak.kelas}
                     </td>
                     <td className="py-[14px] px-[16px] text-[#646464]">
-                      {anak.namaOrangTua}
+                      <div>{anak.namaOrangTua}</div>
+                      {anak.noTeleponOrtu && anak.noTeleponOrtu !== "-" ? (
+                        <div className="text-[12px] text-[#6B7085]">
+                          {anak.noTeleponOrtu}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-[14px] px-[16px]">
                       {anak.statusRapor === "Disetujui" ? (
@@ -233,14 +444,24 @@ export default function OperatorDataAnakPage() {
                       )}
                     </td>
                     <td className="py-[14px] px-[20px] text-right">
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(anak)}
-                        aria-label={`Hapus ${anak.namaAnak}`}
-                        className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
-                      >
-                        <Trash2 className="size-[16px]" />
-                      </button>
+                      <div className="inline-flex items-center gap-[6px]">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(anak)}
+                          aria-label={`Ubah ${anak.namaAnak}`}
+                          className="p-[6px] text-[#6B7085] hover:text-[#4E61F6] cursor-pointer"
+                        >
+                          <Pencil className="size-[15px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(anak)}
+                          aria-label={`Hapus ${anak.namaAnak}`}
+                          className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
+                        >
+                          <Trash2 className="size-[16px]" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -250,71 +471,122 @@ export default function OperatorDataAnakPage() {
         </section>
       </div>
 
-      {/* Modal 8.3 Tambah Data Anak */}
-      {showAddModal ? (
+      {/* Modal Tambah / Ubah Data Anak */}
+      {showFormModal ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowAddModal(false)}
+          onClick={() => setShowFormModal(false)}
         >
           <form
-            onSubmit={handleAddAnak}
+            onSubmit={handleSubmitAnak}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+            className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">Tambah Data Anak</h3>
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              {editingAnak ? "Ubah Data Anak" : "Tambah Data Anak"}
+            </h3>
             {formError ? (
               <p className="rounded-[10px] bg-[#FDECEC] px-[12px] py-[8px] text-[13px] font-medium text-[#EE443F]">
                 {formError}
               </p>
             ) : null}
-            <Input
-              label="Nomor Induk / NIK"
-              placeholder="Contoh: 2026009"
-              value={nomorInduk}
-              onChange={(e) => setNomorInduk(e.target.value)}
-            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Nomor Induk / NIK"
+                placeholder="Contoh: 2026001"
+                value={nomorInduk}
+                onChange={(e) => setNomorInduk(e.target.value)}
+              />
+              <div className="flex flex-col gap-[6px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Kelas
+                </label>
+                <select
+                  value={kelas}
+                  onChange={(e) => setKelas(e.target.value)}
+                  className="h-[48px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                >
+                  {kelasOptions.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <Input
               label="Nama Lengkap Anak"
-              placeholder="Contoh: Zahra Aulia"
+              placeholder="Contoh: Fawaz Pratama"
               value={namaAnak}
               onChange={(e) => setNamaAnak(e.target.value)}
             />
-            <div className="flex flex-col gap-[6px]">
-              <label className="text-[15px] font-medium text-[#131927]">Kelas</label>
-              <select
-                value={kelas}
-                onChange={(e) => setKelas(e.target.value)}
-                className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927]"
-              >
-                <option value="Kelas A">Kelas A</option>
-                <option value="Kelas B">Kelas B</option>
-                <option value="Kelas C">Kelas C</option>
-              </select>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <div className="flex flex-col gap-[6px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Jenis Kelamin
+                </label>
+                <select
+                  value={jenisKelamin}
+                  onChange={(e) => setJenisKelamin(e.target.value as "L" | "P")}
+                  className="h-[48px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                >
+                  <option value="L">Laki-laki (L)</option>
+                  <option value="P">Perempuan (P)</option>
+                </select>
+              </div>
+              <Input
+                label="Tanggal Lahir"
+                type="date"
+                value={tanggalLahir}
+                onChange={(e) => setTanggalLahir(e.target.value)}
+              />
             </div>
-            <Input
-              label="Nama Orang Tua / Wali"
-              placeholder="Contoh: Ibu Dewi"
-              value={namaOrangTua}
-              onChange={(e) => setNamaOrangTua(e.target.value)}
-            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Nama Orang Tua / Wali"
+                placeholder="Contoh: Ibu Mariyana"
+                value={namaOrangTua}
+                onChange={(e) => setNamaOrangTua(e.target.value)}
+              />
+              <Input
+                label="No. Telepon Orang Tua"
+                placeholder="Contoh: 0812-3456-7890"
+                value={noTeleponOrtu}
+                onChange={(e) => setNoTeleponOrtu(e.target.value)}
+              />
+            </div>
+
+            {!editingAnak ? (
+              <Input
+                label="Alamat / Catatan Khusus (Opsional)"
+                placeholder="Contoh: RW 06 RT 02"
+                value={alamat}
+                onChange={(e) => setAlamat(e.target.value)}
+              />
+            ) : null}
+
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button
                 type="button"
                 variant="outline"
                 fullWidth={false}
-                onClick={() => setShowAddModal(false)}
+                onClick={() => setShowFormModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false}>
-                Simpan Data
+              <Button type="submit" fullWidth={false} disabled={isSaving}>
+                {isSaving ? "Menyimpan..." : "Simpan Data"}
               </Button>
             </div>
           </form>
         </div>
       ) : null}
 
-      {/* Modal 8.25 Impor Excel */}
+      {/* Modal Impor Excel (.xlsx / .csv) + Unduh Template */}
       {showImportModal ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
@@ -322,22 +594,86 @@ export default function OperatorDataAnakPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+            className="w-full max-w-[540px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Impor Data Anak dari Excel
-            </h3>
-            <p className="text-[14px] text-[#6B7085]">
-              Unggah file `.xlsx` atau `.csv` sesuai templat PAUD Gembira. Sistem
-              otomatis memvalidasi nomor induk ganda sebelum menyimpan.
-            </p>
-            <div className="rounded-[14px] border-[1.5px] border-dashed border-[#4E61F6]/40 bg-[#EEF0FE]/40 py-[28px] px-[16px] text-center">
-              <FileSpreadsheet className="size-[32px] text-[#4E61F6] mx-auto mb-[8px]" />
-              <p className="text-[14px] font-semibold text-[#1E2235]">
-                Pilih file Excel (.xlsx / .csv)
-              </p>
+            <div className="flex items-start justify-between gap-[12px]">
+              <div>
+                <h3 className="text-[18px] font-bold text-[#1E2235]">
+                  Impor Data Anak dari Excel
+                </h3>
+                <p className="text-[13px] text-[#6B7085]">
+                  Unduh template resmi, isi di Microsoft Excel / Google Sheets, lalu
+                  unggah kembali ke sini.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => downloadAnakExcelTemplate()}
+                className="shrink-0 h-[36px] px-[12px] rounded-[10px] border border-[#2B8A44] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center gap-[6px] hover:bg-[#D5F0E0] cursor-pointer"
+              >
+                <Download className="size-[14px]" />
+                <span>Unduh Template .xlsx</span>
+              </button>
             </div>
-            <div className="flex justify-end gap-[10px]">
+
+            {importError ? (
+              <Alert title="Gagal memproses file" description={importError} />
+            ) : null}
+
+            <input
+              ref={importFileRef}
+              type="file"
+              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+              onChange={handlePickImportFile}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => importFileRef.current?.click()}
+              className="w-full rounded-[14px] border-[1.5px] border-dashed border-[#4E61F6]/50 bg-[#EEF0FE]/40 hover:bg-[#EEF0FE]/80 py-[28px] px-[16px] text-center flex flex-col items-center gap-[8px] transition-colors cursor-pointer"
+            >
+              <Upload className="size-[30px] text-[#4E61F6]" />
+              <p className="text-[14px] font-semibold text-[#1E2235]">
+                {importFileName
+                  ? `File dipilih: ${importFileName}`
+                  : "Klik di sini untuk memilih file Excel (.xlsx / .csv)"}
+              </p>
+              <p className="text-[12px] text-[#6B7085]">
+                Kolom: Nomor_Induk, Nama_Lengkap_Anak, Kelas, Jenis_Kelamin (L/P),
+                Tanggal_Lahir, Nama_Orang_Tua, No_Telepon_Orang_Tua, Alamat
+              </p>
+            </button>
+
+            {importPreviewRows.length > 0 ? (
+              <div className="border border-[#E6E8EE] rounded-[12px] overflow-hidden">
+                <div className="bg-[#F7F8FA] px-[14px] py-[8px] text-[12px] font-semibold text-[#1E2235] border-b border-[#E6E8EE]">
+                  Pratinjau siap diimpor ({importPreviewRows.length} baris anak)
+                </div>
+                <div className="max-h-[180px] overflow-y-auto divide-y divide-[#E6E8EE] text-[13px]">
+                  {importPreviewRows.map((row, idx) => (
+                    <div
+                      key={`${row.nomorInduk}-${idx}`}
+                      className="px-[14px] py-[8px] flex items-center justify-between gap-[8px]"
+                    >
+                      <div>
+                        <span className="font-mono text-[12px] text-[#6B7085] mr-[8px]">
+                          {row.nomorInduk}
+                        </span>
+                        <span className="font-semibold text-[#1E2235]">
+                          {row.namaAnak}
+                        </span>
+                      </div>
+                      <span className="text-[12px] text-[#646464]">
+                        {row.kelas} · {row.jenisKelamin} · {row.namaOrangTua}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-[10px] pt-[4px]">
               <Button
                 type="button"
                 variant="outline"
@@ -349,19 +685,19 @@ export default function OperatorDataAnakPage() {
               <Button
                 type="button"
                 fullWidth={false}
-                onClick={() => {
-                  setShowImportModal(false);
-                  setBanner("Simulasi impor Excel selesai: 4 baris valid siap diproses.");
-                }}
+                disabled={isImporting || importPreviewRows.length === 0}
+                onClick={handleProcessImport}
               >
-                Proses Impor
+                {isImporting
+                  ? "Menyimpan ke Database..."
+                  : `Proses Impor (${importPreviewRows.length})`}
               </Button>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* Modal 8.6 Konfirmasi Hapus */}
+      {/* Modal Konfirmasi Hapus */}
       {deleteTarget ? (
         <div className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]">
           <div className="w-full max-w-[400px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[12px]">
@@ -369,8 +705,7 @@ export default function OperatorDataAnakPage() {
               Hapus data {deleteTarget.namaAnak}?
             </h3>
             <p className="text-[14px] text-[#6B7085]">
-              Data yang sudah dihapus tidak dapat dikembalikan. Pastikan anak sudah
-              tidak aktif di kelas.
+              Data yang sudah dihapus dari database tidak dapat dikembalikan.
             </p>
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button

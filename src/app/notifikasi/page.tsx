@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MobileShell } from "@/components/ui/MobileShell";
+import {
+  findAnakById,
+  loadAnakList,
+  loadObservasiList,
+  loadRaporList,
+} from "@/lib/data/guruStore";
+import { offlineDb } from "@/lib/offline/db";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
 interface NotifItem {
   id: string;
@@ -14,47 +22,78 @@ interface NotifItem {
   unread: boolean;
 }
 
-const INITIAL_NOTIFS: NotifItem[] = [
-  {
-    id: "n-1",
-    group: "Hari ini",
-    title: "Catatan revisi rapor Bima",
-    subtitle: "Bu Sari · 15.10",
-    icon: "/icons/chat-bubble.svg",
-    href: "/rapor/2",
-    unread: true,
-  },
-  {
-    id: "n-2",
-    group: "Hari ini",
-    title: "Rapor Dimas disetujui",
-    subtitle: "Bu Sari · 13.05",
-    icon: "/icons/check-circle.svg",
-    href: "/rapor/4",
-    unread: true,
-  },
-  {
-    id: "n-3",
-    group: "Minggu ini",
-    title: "7 anak belum diobservasi minggu ini",
-    subtitle: "Pengingat · Senin",
-    icon: "/icons/clock.svg",
-    href: "/anak",
-    unread: false,
-  },
-  {
-    id: "n-4",
-    group: "Minggu ini",
-    title: "3 catatan berhasil dikirim",
-    subtitle: "Sinkronisasi · Minggu",
-    icon: "/icons/cloud-upload.svg",
-    href: "/akun/offline",
-    unread: false,
-  },
-];
-
 export default function NotifikasiPage() {
-  const [items, setItems] = useState<NotifItem[]>(INITIAL_NOTIFS);
+  const [items, setItems] = useState<NotifItem[]>([]);
+
+  useEffect(() => {
+    const buildDynamicNotifs = async () => {
+      await hydrateGuruDataFromSupabase();
+      const raporList = loadRaporList();
+      const anakList = loadAnakList();
+      const observedIds = new Set(loadObservasiList().map((o) => o.anakId));
+      const pendingSync = await offlineDb.syncQueue
+        .where("status")
+        .anyOf("pending", "failed")
+        .count()
+        .catch(() => 0);
+
+      const generated: NotifItem[] = [];
+
+      for (const r of raporList) {
+        const anak = findAnakById(r.anakId);
+        if (r.status === "revisi") {
+          generated.push({
+            id: `rev-${r.anakId}`,
+            group: "Hari ini",
+            title: `Catatan revisi rapor ${anak.nama}`,
+            subtitle: "Kepala PAUD · Perlu diperbaiki",
+            icon: "/icons/chat-bubble.svg",
+            href: `/rapor/${r.anakId}`,
+            unread: true,
+          });
+        } else if (r.status === "disetujui") {
+          generated.push({
+            id: `app-${r.anakId}`,
+            group: "Hari ini",
+            title: `Rapor ${anak.nama} telah disetujui`,
+            subtitle: `Kepala PAUD · ${r.tanggalDisetujui ?? "Siap diunduh"}`,
+            icon: "/icons/check-circle.svg",
+            href: `/rapor/${r.anakId}`,
+            unread: true,
+          });
+        }
+      }
+
+      const belumCount = anakList.filter((a) => !observedIds.has(a.id)).length;
+      if (belumCount > 0) {
+        generated.push({
+          id: "obs-reminder",
+          group: "Minggu ini",
+          title: `${belumCount} anak belum diobservasi`,
+          subtitle: "Pengingat observasi kelas",
+          icon: "/icons/clock.svg",
+          href: "/anak",
+          unread: false,
+        });
+      }
+
+      if (pendingSync > 0) {
+        generated.push({
+          id: "sync-pending",
+          group: "Hari ini",
+          title: `${pendingSync} catatan menunggu sinkronisasi`,
+          subtitle: "Ketuk untuk kirim ke server",
+          icon: "/icons/cloud-upload.svg",
+          href: "/akun/offline",
+          unread: true,
+        });
+      }
+
+      setItems(generated);
+    };
+
+    buildDynamicNotifs().catch(() => {});
+  }, []);
 
   const hasUnread = items.some((n) => n.unread);
 
@@ -92,7 +131,6 @@ export default function NotifikasiPage() {
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[28px] flex flex-col gap-[16px]">
         {items.length === 0 ? (
-          /* Layar 6.2 Belum ada notifikasi */
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-[12px] py-[48px]">
             <div className="size-[80px] rounded-full bg-[#EEF0FE] flex items-center justify-center">
               <img src="/icons/bell.svg" alt="" width={32} height={32} />
@@ -101,8 +139,8 @@ export default function NotifikasiPage() {
               Belum ada notifikasi
             </h2>
             <p className="text-[14px] leading-[20px] text-[#6B7085] max-w-[290px]">
-              Kabar soal rapor, pengingat observasi, dan status sinkronisasi akan
-              muncul di sini.
+              Kabar persetujuan rapor, catatan revisi Kepala PAUD, dan pengingat
+              observasi akan muncul otomatis di sini.
             </p>
           </div>
         ) : (

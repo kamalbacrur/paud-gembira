@@ -10,6 +10,7 @@ import {
   saveKaryaList,
   type HasilKaryaItem,
 } from "@/lib/data/guruStore";
+import { updateKaryaInSupabase } from "@/lib/supabase/syncService";
 
 function DetailKaryaContent() {
   const params = useParams<{ id: string }>();
@@ -39,8 +40,9 @@ function DetailKaryaContent() {
   const anak =
     findAnakById(karya.anakId);
 
-  const handleSaveNote = () => {
+  const handleSaveNote = async () => {
     const updated = { ...karya, keterangan: draftKet.trim() };
+    await updateKaryaInSupabase(updated.id, updated.keterangan);
     const nextList = loadKaryaList().map((k) =>
       k.id === updated.id ? updated : k
     );

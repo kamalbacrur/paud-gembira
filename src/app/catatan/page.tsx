@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BarChart3, SlidersHorizontal, X } from "lucide-react";
@@ -10,14 +10,16 @@ import { Button } from "@/components/ui/Button";
 import {
   findAnakById,
   loadAnakList,
-  INDIKATOR_LIST,
   loadAnekdotList,
+  loadIndikatorList,
   loadKaryaList,
   loadObservasiList,
   type AnekdotItem,
   type HasilKaryaItem,
+  type IndikatorItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
+import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
 
 type CatatanTab = "observasi" | "anekdot" | "karya";
 
@@ -31,9 +33,31 @@ function CatatanContent() {
   };
 
   const [activeTab, setActiveTab] = useState<CatatanTab>(initialTab);
-  const [anekdotList] = useState<AnekdotItem[]>(() => loadAnekdotList());
-  const [karyaList] = useState<HasilKaryaItem[]>(() => loadKaryaList());
-  const [observasiList] = useState<ObservasiItem[]>(() => loadObservasiList());
+  const [anekdotList, setAnekdotList] = useState<AnekdotItem[]>(() =>
+    loadAnekdotList()
+  );
+  const [karyaList, setKaryaList] = useState<HasilKaryaItem[]>(() =>
+    loadKaryaList()
+  );
+  const [observasiList, setObservasiList] = useState<ObservasiItem[]>(() =>
+    loadObservasiList()
+  );
+  const [indikatorList, setIndikatorList] = useState<IndikatorItem[]>(() =>
+    loadIndikatorList()
+  );
+
+  useEffect(() => {
+    hydrateGuruDataFromSupabase()
+      .then((ok) => {
+        if (ok) {
+          setAnekdotList(loadAnekdotList());
+          setKaryaList(loadKaryaList());
+          setObservasiList(loadObservasiList());
+          setIndikatorList(loadIndikatorList());
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -83,7 +107,7 @@ function CatatanContent() {
     }
     if (!q) return true;
     const anak = getAnak(item.anakId);
-    const ind = INDIKATOR_LIST.find((i) => i.id === item.indikatorId);
+    const ind = indikatorList.find((i) => i.id === item.indikatorId);
     return (
       anak.nama.toLowerCase().includes(q) ||
       (ind?.label.toLowerCase().includes(q) ?? false) ||
@@ -315,9 +339,19 @@ function CatatanContent() {
         {/* TAB 3: OBSERVASI */}
         {activeTab === "observasi" ? (
           <div className="flex flex-col gap-[12px]">
-            {filteredObservasi.map((obs) => {
-              const anak = getAnak(obs.anakId);
-              const ind = INDIKATOR_LIST.find((i) => i.id === obs.indikatorId);
+            {filteredObservasi.length === 0 ? (
+              <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[32px] text-center flex flex-col items-center gap-[8px]">
+                <p className="text-[15px] font-semibold text-[#1E2235]">
+                  Belum ada catatan observasi
+                </p>
+                <p className="text-[14px] text-[#6B7085]">
+                  Catat capaian perkembangan anak pada kegiatan hari ini.
+                </p>
+              </div>
+            ) : (
+              filteredObservasi.map((obs) => {
+                const anak = getAnak(obs.anakId);
+                const ind = indikatorList.find((i) => i.id === obs.indikatorId);
               return (
                 <div
                   key={obs.id}
@@ -351,7 +385,8 @@ function CatatanContent() {
                   ) : null}
                 </div>
               );
-            })}
+            })
+            )}
 
             <Link href="/observasi/catat" className="block w-full pt-[4px]">
               <Button type="button">Catat Observasi Baru</Button>
