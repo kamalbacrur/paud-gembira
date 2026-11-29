@@ -9,6 +9,7 @@ import {
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
+  normalizeJenisKelamin,
   type AnakItem,
   type AnekdotItem,
   type HasilKaryaItem,
@@ -47,12 +48,9 @@ function ProfilAnakContent() {
   }, [anakId]);
 
   const isIncomplete = !anak.tanggalLahir;
-  const jenisKelaminLabel =
-    anak.jenisKelamin === "L"
-      ? "Laki-laki"
-      : anak.jenisKelamin === "P"
-        ? "Perempuan"
-        : "-";
+  const jenisKelaminLabel = anak.jenisKelamin
+    ? normalizeJenisKelamin(anak.jenisKelamin)
+    : "-";
 
   return (
     <MobileShell>

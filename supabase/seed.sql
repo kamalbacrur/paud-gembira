@@ -89,10 +89,10 @@ SELECT k.id_kelas, v.nomor_induk, v.nama_anak, v.tanggal_lahir::DATE, v.jk::jeni
 FROM kelas k
 CROSS JOIN (
   VALUES
-    ('2026001', 'Alya Putri', '2021-03-14', 'P', 'Ibu Nur Aini', '081234564521', 'RW 06 Blok A No. 12'),
-    ('2026002', 'Bima Saputra', '2021-06-22', 'L', 'Bapak Hendra Saputra', '081344228810', 'RW 06 Blok B No. 04'),
-    ('2026003', 'Citra Lestari', '2022-01-08', 'P', 'Ibu Ratna Lestari', '085711092309', 'RW 06 Blok C No. 07'),
-    ('2026004', 'Dimas Pratama', '2021-05-19', 'L', 'Bapak Budi Pratama', '081288773321', 'RW 06 Blok A No. 19')
+    ('2026001', 'Alya Putri', '2021-03-14', 'Perempuan', 'Ibu Nur Aini', '081234564521', 'RW 06 Blok A No. 12'),
+    ('2026002', 'Bima Saputra', '2021-06-22', 'Laki-Laki', 'Bapak Hendra Saputra', '081344228810', 'RW 06 Blok B No. 04'),
+    ('2026003', 'Citra Lestari', '2022-01-08', 'Perempuan', 'Ibu Ratna Lestari', '085711092309', 'RW 06 Blok C No. 07'),
+    ('2026004', 'Dimas Pratama', '2021-05-19', 'Laki-Laki', 'Bapak Budi Pratama', '081288773321', 'RW 06 Blok A No. 19')
 ) AS v(nomor_induk, nama_anak, tanggal_lahir, jk, ortu, hp, alamat)
 WHERE k.nama_kelas = 'Kelas A' AND k.tahun_ajaran = '2026/2027'
 ON CONFLICT (nomor_induk) DO NOTHING;

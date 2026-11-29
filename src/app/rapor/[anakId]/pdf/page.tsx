@@ -10,6 +10,7 @@ import { Alert } from "@/components/ui/Alert";
 import {
   findAnakById,
   loadRaporList,
+  normalizeJenisKelamin,
   type AnakItem,
   type RaporItem,
 } from "@/lib/data/guruStore";
@@ -159,6 +160,12 @@ function PdfPreviewContent() {
         {[
           { label: "Nama Lengkap", value: anak.nama },
           { label: "Nomor Induk", value: anak.nomorInduk ?? "-" },
+          {
+            label: "Jenis Kelamin",
+            value: anak.jenisKelamin
+              ? normalizeJenisKelamin(anak.jenisKelamin)
+              : "-",
+          },
           { label: "Kelompok / Kelas", value: `${anak.kelas} (${anak.usia})` },
           { label: "Orang Tua / Wali", value: anak.namaOrangTua ?? "-" },
           { label: "Wali Kelas", value: waliKelasName },

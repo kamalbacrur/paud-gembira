@@ -1,5 +1,20 @@
 export type CapaianCode = "BB" | "MB" | "BSH" | "BSB";
 
+export type JenisKelaminLabel = "Laki-Laki" | "Perempuan";
+
+export function normalizeJenisKelamin(raw?: string | null): JenisKelaminLabel {
+  const clean = (raw ?? "").trim().toLowerCase();
+  if (
+    clean === "l" ||
+    clean === "laki-laki" ||
+    clean === "laki laki" ||
+    clean.startsWith("laki")
+  ) {
+    return "Laki-Laki";
+  }
+  return "Perempuan";
+}
+
 export interface AnakItem {
   id: number;
   inisial: string;
@@ -8,7 +23,7 @@ export interface AnakItem {
   usia: string;
   nomorInduk?: string;
   tanggalLahir?: string;
-  jenisKelamin?: "L" | "P";
+  jenisKelamin?: JenisKelaminLabel;
   namaOrangTua?: string;
   noTeleponOrtu?: string;
   alamat?: string;

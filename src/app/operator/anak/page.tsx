@@ -26,7 +26,11 @@ import type {
   PeriodeCmsItem,
   SemesterHistoryRow,
 } from "@/lib/data/cmsStore";
-import { loadRaporList } from "@/lib/data/guruStore";
+import {
+  loadRaporList,
+  normalizeJenisKelamin,
+  type JenisKelaminLabel,
+} from "@/lib/data/guruStore";
 import {
   bulkCreateAnakInSupabase,
   createAnakInSupabase,
@@ -109,7 +113,8 @@ export default function OperatorDataAnakPage() {
   const [nomorInduk, setNomorInduk] = useState("");
   const [namaAnak, setNamaAnak] = useState("");
   const [kelas, setKelas] = useState("Kelas A");
-  const [jenisKelamin, setJenisKelamin] = useState<"L" | "P">("L");
+  const [jenisKelamin, setJenisKelamin] =
+    useState<JenisKelaminLabel>("Laki-Laki");
   const [tanggalLahir, setTanggalLahir] = useState("2021-06-15");
   const [maxBirthDate, setMaxBirthDate] = useState("2026-12-31");
   const [namaOrangTua, setNamaOrangTua] = useState("");
@@ -181,7 +186,7 @@ export default function OperatorDataAnakPage() {
     setNomorInduk("");
     setNamaAnak("");
     setKelas(kelasOptions[0] ?? "Kelas A");
-    setJenisKelamin("L");
+    setJenisKelamin("Laki-Laki");
     setTanggalLahir("2021-06-15");
     setNamaOrangTua("");
     setNoTeleponOrtu("");
@@ -195,7 +200,7 @@ export default function OperatorDataAnakPage() {
     setNomorInduk(anak.nomorInduk);
     setNamaAnak(anak.namaAnak);
     setKelas(anak.kelas);
-    setJenisKelamin(anak.jenisKelamin);
+    setJenisKelamin(normalizeJenisKelamin(anak.jenisKelamin));
     setTanggalLahir(anak.tanggalLahir);
     setNamaOrangTua(anak.namaOrangTua);
     setNoTeleponOrtu(anak.noTeleponOrtu === "-" ? "" : anak.noTeleponOrtu);
@@ -810,7 +815,8 @@ export default function OperatorDataAnakPage() {
                     <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
                       <th className="py-[12px] px-[20px]">No. Induk</th>
                       <th className="py-[12px] px-[16px]">Nama Anak</th>
-                      <th className="py-[12px] px-[16px]">L/P · Tgl Lahir</th>
+                      <th className="py-[12px] px-[16px]">Jenis Kelamin</th>
+                      <th className="py-[12px] px-[16px]">Tanggal Lahir</th>
                       <th className="py-[12px] px-[16px]">Kelas</th>
                       <th className="py-[12px] px-[16px]">Orang Tua</th>
                       <th className="py-[12px] px-[16px]">Rapor</th>
@@ -818,64 +824,70 @@ export default function OperatorDataAnakPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-                    {filtered.map((anak) => (
-                      <tr key={anak.id} className="hover:bg-[#F7F8FA]/60">
-                        <td className="py-[14px] px-[20px] font-mono text-[13px] text-[#646464]">
-                          {anak.nomorInduk}
-                        </td>
-                        <td className="py-[14px] px-[16px] font-semibold text-[#1E2235]">
-                          {anak.namaAnak}
-                        </td>
-                        <td className="py-[14px] px-[16px] text-[#646464]">
-                          {anak.jenisKelamin} · {anak.tanggalLahir}
-                        </td>
-                        <td className="py-[14px] px-[16px] text-[#646464]">
-                          {anak.kelas}
-                        </td>
-                        <td className="py-[14px] px-[16px] text-[#646464]">
-                          <div>{anak.namaOrangTua}</div>
-                          {anak.noTeleponOrtu && anak.noTeleponOrtu !== "-" ? (
-                            <div className="text-[12px] text-[#6B7085]">
-                              {anak.noTeleponOrtu}
+                    {filtered.map((anak) => {
+                      const genderLabel = normalizeJenisKelamin(anak.jenisKelamin);
+                      return (
+                        <tr key={anak.id} className="hover:bg-[#F7F8FA]/60">
+                          <td className="py-[14px] px-[20px] font-mono text-[13px] text-[#646464]">
+                            {anak.nomorInduk}
+                          </td>
+                          <td className="py-[14px] px-[16px] font-semibold text-[#1E2235]">
+                            {anak.namaAnak}
+                          </td>
+                          <td className="py-[14px] px-[16px] text-[#1E2235] font-medium">
+                            {genderLabel}
+                          </td>
+                          <td className="py-[14px] px-[16px] text-[#646464]">
+                            {anak.tanggalLahir}
+                          </td>
+                          <td className="py-[14px] px-[16px] text-[#646464]">
+                            {anak.kelas}
+                          </td>
+                          <td className="py-[14px] px-[16px] text-[#646464]">
+                            <div>{anak.namaOrangTua}</div>
+                            {anak.noTeleponOrtu && anak.noTeleponOrtu !== "-" ? (
+                              <div className="text-[12px] text-[#6B7085]">
+                                {anak.noTeleponOrtu}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td className="py-[14px] px-[16px]">
+                            {anak.statusRapor === "Disetujui" ? (
+                              <Link
+                                href={`/rapor/${anak.id}/pdf?from=operator`}
+                                className="h-[26px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center hover:underline"
+                              >
+                                Unduh PDF
+                              </Link>
+                            ) : (
+                              <span className="h-[26px] px-[10px] rounded-[8px] bg-[#F7F8FA] text-[#6B7085] text-[12px] font-semibold inline-flex items-center">
+                                {anak.statusRapor}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-[14px] px-[20px] text-right">
+                            <div className="inline-flex items-center gap-[6px]">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(anak)}
+                                aria-label={`Ubah ${anak.namaAnak}`}
+                                className="p-[6px] text-[#6B7085] hover:text-[#4E61F6] cursor-pointer"
+                              >
+                                <Pencil className="size-[15px]" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(anak)}
+                                aria-label={`Hapus ${anak.namaAnak}`}
+                                className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
+                              >
+                                <Trash2 className="size-[16px]" />
+                              </button>
                             </div>
-                          ) : null}
-                        </td>
-                        <td className="py-[14px] px-[16px]">
-                          {anak.statusRapor === "Disetujui" ? (
-                            <Link
-                              href={`/rapor/${anak.id}/pdf?from=operator`}
-                              className="h-[26px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center hover:underline"
-                            >
-                              Unduh PDF
-                            </Link>
-                          ) : (
-                            <span className="h-[26px] px-[10px] rounded-[8px] bg-[#F7F8FA] text-[#6B7085] text-[12px] font-semibold inline-flex items-center">
-                              {anak.statusRapor}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-[14px] px-[20px] text-right">
-                          <div className="inline-flex items-center gap-[6px]">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(anak)}
-                              aria-label={`Ubah ${anak.namaAnak}`}
-                              className="p-[6px] text-[#6B7085] hover:text-[#4E61F6] cursor-pointer"
-                            >
-                              <Pencil className="size-[15px]" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(anak)}
-                              aria-label={`Hapus ${anak.namaAnak}`}
-                              className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
-                            >
-                              <Trash2 className="size-[16px]" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -1057,6 +1069,7 @@ export default function OperatorDataAnakPage() {
                     <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
                       <th className="py-[12px] px-[20px]">No. Induk</th>
                       <th className="py-[12px] px-[16px]">Nama Anak</th>
+                      <th className="py-[12px] px-[16px]">Jenis Kelamin</th>
                       <th className="py-[12px] px-[16px]">Kelas &amp; Wali</th>
                       <th className="py-[12px] px-[16px]">Rekam Aktivitas</th>
                       <th className="py-[12px] px-[16px]">Status Rapor Arsip</th>
@@ -1078,6 +1091,9 @@ export default function OperatorDataAnakPage() {
                           <p className="text-[12px] text-[#6B7085]">
                             Ortu: {row.namaOrangTua}
                           </p>
+                        </td>
+                        <td className="py-[14px] px-[16px] text-[#1E2235] font-medium">
+                          {normalizeJenisKelamin(row.jenisKelamin)}
                         </td>
                         <td className="py-[14px] px-[16px]">
                           <p className="font-medium text-[#1E2235]">{row.kelas}</p>
@@ -1174,6 +1190,7 @@ export default function OperatorDataAnakPage() {
                   {detailHistoryRow.namaAnak} ({detailHistoryRow.nomorInduk})
                 </h3>
                 <p className="text-[13px] text-[#6B7085]">
+                  {normalizeJenisKelamin(detailHistoryRow.jenisKelamin)} ·{" "}
                   {detailHistoryRow.kelas} · Wali Kelas:{" "}
                   {detailHistoryRow.waliKelas} · Status Rapor:{" "}
                   <strong>{detailHistoryRow.statusRapor}</strong>
@@ -1522,11 +1539,13 @@ export default function OperatorDataAnakPage() {
                 </label>
                 <select
                   value={jenisKelamin}
-                  onChange={(e) => setJenisKelamin(e.target.value as "L" | "P")}
+                  onChange={(e) =>
+                    setJenisKelamin(e.target.value as JenisKelaminLabel)
+                  }
                   className="h-[48px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
                 >
-                  <option value="L">Laki-laki (L)</option>
-                  <option value="P">Perempuan (P)</option>
+                  <option value="Laki-Laki">Laki-Laki</option>
+                  <option value="Perempuan">Perempuan</option>
                 </select>
               </div>
               <Input
@@ -1631,8 +1650,9 @@ export default function OperatorDataAnakPage() {
                   : "Klik di sini untuk memilih file Excel (.xlsx / .csv)"}
               </p>
               <p className="text-[12px] text-[#6B7085]">
-                Kolom: Nomor_Induk, Nama_Lengkap_Anak, Kelas, Jenis_Kelamin (L/P),
-                Tanggal_Lahir, Nama_Orang_Tua, No_Telepon_Orang_Tua, Alamat
+                Kolom: Nomor_Induk, Nama_Lengkap_Anak, Kelas, Jenis_Kelamin
+                (Laki-Laki / Perempuan), Tanggal_Lahir, Nama_Orang_Tua,
+                No_Telepon_Orang_Tua, Alamat
               </p>
             </button>
 
@@ -1670,7 +1690,7 @@ export default function OperatorDataAnakPage() {
                         </span>
                       ) : (
                         <span className="text-[12px] text-[#2B8A44] font-medium">
-                          Valid · {row.kelas} ({row.jenisKelamin})
+                          Valid · {row.kelas} · {row.jenisKelamin}
                         </span>
                       )}
                     </div>

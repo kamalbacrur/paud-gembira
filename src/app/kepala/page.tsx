@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import {
   loadAnakList,
   loadRaporList,
+  normalizeJenisKelamin,
   saveRaporList,
   type AnakItem,
   type RaporItem,
@@ -302,7 +303,11 @@ export default function DasborKepalaPage() {
                                 {anak.nama}
                               </p>
                               <p className="text-[12px] text-[#6B7085]">
-                                {anak.kelas} · Wali: {getWaliKelas(anak.kelas)}
+                                {anak.kelas}
+                                {anak.jenisKelamin
+                                  ? ` · ${normalizeJenisKelamin(anak.jenisKelamin)}`
+                                  : ""}{" "}
+                                · Wali: {getWaliKelas(anak.kelas)}
                               </p>
                             </div>
                           </div>

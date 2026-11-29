@@ -15,7 +15,7 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
-  CREATE TYPE jenis_kelamin_enum AS ENUM ('L', 'P');
+  CREATE TYPE jenis_kelamin_enum AS ENUM ('Laki-Laki', 'Perempuan');
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN

@@ -1,3 +1,5 @@
+import type { JenisKelaminLabel } from "@/lib/data/guruStore";
+
 export interface GuruCmsItem {
   id: number;
   idPengguna?: number;
@@ -26,7 +28,7 @@ export interface AnakCmsItem {
   nomorInduk: string;
   namaAnak: string;
   kelas: string;
-  jenisKelamin: "L" | "P";
+  jenisKelamin: JenisKelaminLabel;
   tanggalLahir: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
@@ -47,7 +49,7 @@ export interface SemesterHistoryRow {
   idAnak: number;
   nomorInduk: string;
   namaAnak: string;
-  jenisKelamin: "L" | "P";
+  jenisKelamin: JenisKelaminLabel;
   tanggalLahir: string;
   kelas: string;
   waliKelas: string;

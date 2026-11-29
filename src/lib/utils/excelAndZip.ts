@@ -1,12 +1,16 @@
 import JSZip from "jszip";
 import type { AnakCmsItem, SemesterHistoryRow } from "@/lib/data/cmsStore";
-import type { RaporItem } from "@/lib/data/guruStore";
+import {
+  normalizeJenisKelamin,
+  type JenisKelaminLabel,
+  type RaporItem,
+} from "@/lib/data/guruStore";
 
 export interface AnakImportRow {
   nomorInduk: string;
   namaAnak: string;
   kelas: string;
-  jenisKelamin: "L" | "P";
+  jenisKelamin: JenisKelaminLabel;
   tanggalLahir: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
@@ -128,7 +132,7 @@ export async function downloadAnakExcelTemplate(): Promise<void> {
       "2026001",
       "Fawaz Pratama",
       "Kelas A",
-      "L",
+      "Laki-Laki",
       "2021-05-14",
       "Ibu Mariyana",
       "0812-3456-7890",
@@ -138,7 +142,7 @@ export async function downloadAnakExcelTemplate(): Promise<void> {
       "2026002",
       "Zahra Aulia",
       "Kelas B",
-      "P",
+      "Perempuan",
       "2021-08-20",
       "Bapak Hendra",
       "0813-9876-5432",
@@ -276,9 +280,7 @@ export async function parseAnakSpreadsheet(file: File): Promise<AnakImportRow[]>
     if (!nomorInduk || !namaAnak) continue;
 
     const kelasRaw = (r[2] ?? "").trim() || "Kelas A";
-    const jkRaw = (r[3] ?? "P").trim().toUpperCase();
-    const jenisKelamin: "L" | "P" =
-      jkRaw.startsWith("L") ? "L" : "P";
+    const jenisKelamin: JenisKelaminLabel = normalizeJenisKelamin(r[3]);
     const tanggalLahir = excelSerialToIsoDate(r[4] ?? "2021-06-15");
     const namaOrangTua = (r[5] ?? "").trim() || "Orang Tua Siswa";
     const noTeleponOrtu = (r[6] ?? "").trim() || "-";
@@ -359,6 +361,7 @@ export async function downloadRaporKelasZip(
   <table style="width:100%;margin-bottom:24px;font-size:14px;">
     <tr><td style="padding:4px 0;color:#6B7085;width:160px;">Nama Anak</td><td><strong>${escapeXml(anak.namaAnak)}</strong></td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Nomor Induk</td><td>${escapeXml(anak.nomorInduk)}</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Jenis Kelamin</td><td>${escapeXml(normalizeJenisKelamin(anak.jenisKelamin))}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Kelas</td><td>${escapeXml(anak.kelas)}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Orang Tua / Wali</td><td>${escapeXml(anak.namaOrangTua)}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Status Rapor</td><td><strong>${escapeXml(anak.statusRapor)}</strong></td></tr>
@@ -504,6 +507,7 @@ export async function downloadRiwayatSemesterZip(
   <table style="width:100%;margin-bottom:24px;font-size:14px;">
     <tr><td style="padding:4px 0;color:#6B7085;width:160px;">Nama Anak</td><td><strong>${escapeXml(r.namaAnak)}</strong></td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Nomor Induk</td><td>${escapeXml(r.nomorInduk)}</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Jenis Kelamin</td><td>${escapeXml(normalizeJenisKelamin(r.jenisKelamin))}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Kelas / Wali Kelas</td><td>${escapeXml(r.kelas)} (${escapeXml(r.waliKelas)})</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Orang Tua / Wali</td><td>${escapeXml(r.namaOrangTua)}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Status Rapor</td><td><strong>${escapeXml(r.statusRapor)}</strong></td></tr>

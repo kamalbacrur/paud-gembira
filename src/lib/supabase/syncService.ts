@@ -12,6 +12,7 @@ import {
   loadAnekdotList,
   loadKaryaList,
   loadObservasiList,
+  normalizeJenisKelamin,
   saveAnakList,
   saveAnekdotList,
   saveIndikatorList,
@@ -24,6 +25,7 @@ import {
   type CapaianCode,
   type HasilKaryaItem,
   type IndikatorItem,
+  type JenisKelaminLabel,
   type KegiatanItem,
   type ObservasiItem,
   type RaporAspekNarasi,
@@ -1130,7 +1132,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         usia: computeAgeLabel(row.tanggal_lahir),
         nomorInduk: row.nomor_induk,
         tanggalLahir: row.tanggal_lahir,
-        jenisKelamin: row.jenis_kelamin === "L" ? "L" : "P",
+        jenisKelamin: normalizeJenisKelamin(row.jenis_kelamin),
         namaOrangTua: row.nama_orang_tua,
         noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
         alamat: row.alamat ?? "",
@@ -1397,7 +1399,7 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
       nomorInduk: row.nomor_induk,
       namaAnak: row.nama_anak,
       kelas: kelasObj?.nama_kelas ?? "Kelas A",
-      jenisKelamin: row.jenis_kelamin === "L" ? "L" : "P",
+      jenisKelamin: normalizeJenisKelamin(row.jenis_kelamin),
       tanggalLahir: row.tanggal_lahir,
       namaOrangTua: row.nama_orang_tua,
       noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
@@ -1409,11 +1411,24 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
   return { rows };
 }
 
+function toLegacyGenderCode(jk: string): "L" | "P" {
+  return normalizeJenisKelamin(jk) === "Laki-Laki" ? "L" : "P";
+}
+
+function isEnumGenderMismatch(msg?: string): boolean {
+  if (!msg) return false;
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("jenis_kelamin_enum") ||
+    lower.includes("invalid input value for enum")
+  );
+}
+
 export async function createAnakInSupabase(payload: {
   nomorInduk: string;
   namaAnak: string;
   kelas: string;
-  jenisKelamin: "L" | "P";
+  jenisKelamin: JenisKelaminLabel | "L" | "P";
   tanggalLahir: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
@@ -1429,6 +1444,7 @@ export async function createAnakInSupabase(payload: {
 
   const cleanInduk = payload.nomorInduk.trim();
   const cleanNama = payload.namaAnak.trim();
+  const fullGender = normalizeJenisKelamin(payload.jenisKelamin);
 
   // Cek duplikasi Nomor Induk atau kombinasi Nama + Tanggal Lahir di database
   const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
@@ -1463,20 +1479,39 @@ export async function createAnakInSupabase(payload: {
 
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
 
-  const { data, error } = await ctx.supabase
+  let { data, error } = await ctx.supabase
     .from("anak")
     .insert({
       id_kelas: idKelas,
       nomor_induk: cleanInduk,
       nama_anak: cleanNama,
       tanggal_lahir: payload.tanggalLahir,
-      jenis_kelamin: payload.jenisKelamin,
+      jenis_kelamin: fullGender,
       nama_orang_tua: payload.namaOrangTua.trim(),
       no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
       alamat: payload.alamat?.trim() || null,
     })
     .select("id_anak")
     .single();
+
+  if (error && isEnumGenderMismatch(error.message)) {
+    const retry = await ctx.supabase
+      .from("anak")
+      .insert({
+        id_kelas: idKelas,
+        nomor_induk: cleanInduk,
+        nama_anak: cleanNama,
+        tanggal_lahir: payload.tanggalLahir,
+        jenis_kelamin: toLegacyGenderCode(fullGender),
+        nama_orang_tua: payload.namaOrangTua.trim(),
+        no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
+        alamat: payload.alamat?.trim() || null,
+      })
+      .select("id_anak")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     return { synced: false, errorMessage: friendlyDbError(error?.message) };
@@ -1490,7 +1525,7 @@ export async function updateAnakInSupabase(
     nomorInduk: string;
     namaAnak: string;
     kelas: string;
-    jenisKelamin: "L" | "P";
+    jenisKelamin: JenisKelaminLabel | "L" | "P";
     tanggalLahir: string;
     namaOrangTua: string;
     noTeleponOrtu: string;
@@ -1502,6 +1537,7 @@ export async function updateAnakInSupabase(
 
   const cleanInduk = payload.nomorInduk.trim();
   const cleanNama = payload.namaAnak.trim();
+  const fullGender = normalizeJenisKelamin(payload.jenisKelamin);
 
   const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
     ctx.supabase
@@ -1541,7 +1577,7 @@ export async function updateAnakInSupabase(
     nomor_induk: cleanInduk,
     nama_anak: cleanNama,
     tanggal_lahir: payload.tanggalLahir,
-    jenis_kelamin: payload.jenisKelamin,
+    jenis_kelamin: fullGender,
     nama_orang_tua: payload.namaOrangTua.trim(),
     no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
   };
@@ -1549,10 +1585,21 @@ export async function updateAnakInSupabase(
     updateBody.alamat = payload.alamat.trim() || null;
   }
 
-  const { error } = await ctx.supabase
+  let { error } = await ctx.supabase
     .from("anak")
     .update(updateBody)
     .eq("id_anak", idAnak);
+
+  if (error && isEnumGenderMismatch(error.message)) {
+    const retry = await ctx.supabase
+      .from("anak")
+      .update({
+        ...updateBody,
+        jenis_kelamin: toLegacyGenderCode(fullGender),
+      })
+      .eq("id_anak", idAnak);
+    error = retry.error;
+  }
 
   if (error) {
     return { synced: false, errorMessage: friendlyDbError(error.message) };
@@ -1599,16 +1646,31 @@ export async function bulkCreateAnakInSupabase(
     }
 
     const idKelas = await ensureKelasIdByName(ctx, r.kelas);
-    const { error } = await ctx.supabase.from("anak").insert({
+    const fullGender = normalizeJenisKelamin(r.jenisKelamin);
+    let { error } = await ctx.supabase.from("anak").insert({
       id_kelas: idKelas,
       nomor_induk: r.nomorInduk.trim(),
       nama_anak: r.namaAnak.trim(),
       tanggal_lahir: r.tanggalLahir,
-      jenis_kelamin: r.jenisKelamin,
+      jenis_kelamin: fullGender,
       nama_orang_tua: r.namaOrangTua.trim(),
       no_telepon_orang_tua: r.noTeleponOrtu.trim() || "-",
       alamat: r.alamat?.trim() || null,
     });
+
+    if (error && isEnumGenderMismatch(error.message)) {
+      const retry = await ctx.supabase.from("anak").insert({
+        id_kelas: idKelas,
+        nomor_induk: r.nomorInduk.trim(),
+        nama_anak: r.namaAnak.trim(),
+        tanggal_lahir: r.tanggalLahir,
+        jenis_kelamin: toLegacyGenderCode(fullGender),
+        nama_orang_tua: r.namaOrangTua.trim(),
+        no_telepon_orang_tua: r.noTeleponOrtu.trim() || "-",
+        alamat: r.alamat?.trim() || null,
+      });
+      error = retry.error;
+    }
 
     if (error) {
       skippedCount += 1;
@@ -3222,7 +3284,7 @@ export async function fetchSemesterHistoryFromSupabase(
         idAnak: a.id_anak,
         nomorInduk: a.nomor_induk,
         namaAnak: a.nama_anak,
-        jenisKelamin: a.jenis_kelamin === "L" ? "L" : "P",
+        jenisKelamin: normalizeJenisKelamin(a.jenis_kelamin),
         tanggalLahir: a.tanggal_lahir,
         kelas: kInfo.namaKelas,
         waliKelas: kInfo.waliKelas,
