@@ -178,8 +178,8 @@ function DetailRaporContent() {
             {rapor.catatanKepala ? "Rapor diajukan ulang" : "Rapor berhasil diajukan"}
           </h1>
           <p className="text-[14px] leading-[22px] text-[#6B7085] max-w-[300px]">
-            Bu Sari akan menerima notifikasi untuk meninjau perubahan. Status rapor
-            bisa dipantau di menu Rapor.
+            Kepala PAUD akan menerima notifikasi untuk meninjau draf rapor. Status
+            rapor bisa dipantau di menu Rapor.
           </p>
           <div className="flex flex-col gap-[12px] w-full pt-[8px]">
             <Link href="/rapor" className="block w-full">
@@ -199,9 +199,6 @@ function DetailRaporContent() {
 
   // LAYAR 4.6: Data belum cukup untuk draf
   if (rapor.status === "data_kurang") {
-    const lengkapAspek = ASPEK_LIST.filter(
-      (a) => !rapor.missingAspek.includes(a)
-    );
     return (
       <MobileShell>
         <header className="flex items-center gap-[12px] px-[20px] pt-[16px] pb-[10px]">
@@ -225,44 +222,47 @@ function DetailRaporContent() {
         <div className="flex-1 overflow-y-auto px-[20px] pt-[8px] pb-[24px] flex flex-col gap-[14px]">
           <Alert
             title="Data belum cukup untuk menyusun draf"
-            description="Lengkapi minimal 1 catatan observasi, anekdot, atau hasil karya pada aspek yang masih kosong."
+            description="Lengkapi minimal 1 catatan observasi, anekdot, atau hasil karya untuk anak ini terlebih dahulu."
           />
 
           <h2 className="text-[16px] font-semibold text-[#0E0E0E]">
-            Aspek yang perlu dilengkapi
+            Catatan yang dapat ditambahkan
           </h2>
 
           <div className="flex flex-col gap-[10px]">
-            {rapor.missingAspek.map((aspek) => (
+            {[
+              {
+                label: "Observasi Kegiatan",
+                desc: `${rapor.observasiCount} observasi tercatat`,
+                href: `/observasi/catat?anak=${anak.id}`,
+              },
+              {
+                label: "Catatan Anekdot",
+                desc: `${rapor.anekdotCount} anekdot tercatat`,
+                href: "/catatan/anekdot/tambah",
+              },
+              {
+                label: "Hasil Karya Anak",
+                desc: `${rapor.karyaCount} karya terunggah`,
+                href: "/catatan/karya/unggah",
+              },
+            ].map((item) => (
               <div
-                key={aspek}
+                key={item.label}
                 className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex items-center justify-between gap-[12px]"
               >
                 <div>
-                  <p className="text-[16px] font-semibold text-[#0E0E0E]">{aspek}</p>
-                  <p className="text-[12px] text-[#646464]">
-                    0 observasi · 0 anekdot · 0 karya
+                  <p className="text-[16px] font-semibold text-[#0E0E0E]">
+                    {item.label}
                   </p>
+                  <p className="text-[12px] text-[#646464]">{item.desc}</p>
                 </div>
                 <Link
-                  href={`/observasi/catat?anak=${anak.id}`}
+                  href={item.href}
                   className="h-[34px] px-[14px] rounded-[10px] bg-[#4E61F6] text-white text-[13px] font-semibold inline-flex items-center justify-center"
                 >
                   Catat
                 </Link>
-              </div>
-            ))}
-          </div>
-
-          <h2 className="text-[16px] font-semibold text-[#0E0E0E] pt-[4px]">
-            Sudah lengkap
-          </h2>
-
-          <div className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px]">
-            {lengkapAspek.map((aspek) => (
-              <div key={aspek} className="flex items-center gap-[10px]">
-                <img src="/icons/check-circle.svg" alt="" width={18} height={18} />
-                <span className="text-[14px] text-[#1E2235]">{aspek}</span>
               </div>
             ))}
           </div>
@@ -457,13 +457,24 @@ function DetailRaporContent() {
                 </div>
 
                 {[
-                  { label: "Disetujui oleh", value: rapor.disetujuiOleh ?? "Sari Wulandari" },
-                  { label: "Tanggal", value: rapor.tanggalDisetujui ?? "14 Okt 2026, 13.05" },
-                  { label: "Format", value: "PDF · 4 halaman" },
+                  {
+                    label: "Disetujui oleh",
+                    value: rapor.disetujuiOleh ?? "Kepala PAUD RW 06",
+                  },
+                  {
+                    label: "Tanggal",
+                    value: rapor.tanggalDisetujui ?? "Telah disetujui",
+                  },
+                  { label: "Format", value: "PDF Resmi" },
                 ].map((row) => (
-                  <div key={row.label} className="flex items-center justify-between text-[14px]">
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between text-[14px]"
+                  >
                     <span className="text-[#6B7085]">{row.label}</span>
-                    <span className="font-semibold text-[#1E2235]">{row.value}</span>
+                    <span className="font-semibold text-[#1E2235]">
+                      {row.value}
+                    </span>
                   </div>
                 ))}
               </section>
@@ -472,10 +483,14 @@ function DetailRaporContent() {
 
               <div className="flex flex-col gap-[10px]">
                 {[
-                  { title: "Disetujui Kepala PAUD", time: "14 Okt · 13.05" },
-                  { title: "Diajukan ulang", time: "14 Okt · 10.30" },
-                  { title: "Catatan revisi diterima", time: "13 Okt · 15.10" },
-                  { title: "Draf disusun otomatis", time: "12 Okt · 09.00" },
+                  {
+                    title: "Disetujui Kepala PAUD",
+                    time: rapor.tanggalDisetujui ?? "Selesai",
+                  },
+                  {
+                    title: "Draf rapor disusun wali kelas",
+                    time: `Semester ${rapor.semester}`,
+                  },
                 ].map((step) => (
                   <div
                     key={step.title}
@@ -498,7 +513,7 @@ function DetailRaporContent() {
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex flex-col gap-[10px]">
-          <Link href={`/rapor/${anak.id}/pdf`} className="block w-full">
+          <Link href={`/rapor/${anak.id}/pdf?from=guru`} className="block w-full">
             <Button type="button">Pratinjau &amp; Unduh PDF</Button>
           </Link>
           <Button type="button" variant="ghost" onClick={handleShareParent}>
@@ -554,7 +569,7 @@ function DetailRaporContent() {
             />
             <div className="flex flex-col gap-[4px]">
               <p className="text-[14px] font-semibold text-[#131927]">
-                Catatan revisi dari Bu Sari
+                Catatan revisi dari Kepala PAUD
               </p>
               <p className="text-[13px] leading-[18px] text-[#6D717F]">
                 {rapor.catatanKepala}
@@ -654,8 +669,8 @@ function DetailRaporContent() {
               Ajukan rapor ke Kepala PAUD?
             </h3>
             <p className="text-[14px] leading-[20px] text-[#6B7085]">
-              Rapor {anak.nama} akan dikirim ke Bu Sari untuk ditinjau. Selama proses
-              tinjauan, draf tidak bisa diubah.
+              Rapor {anak.nama} akan dikirim ke Kepala PAUD untuk ditinjau. Selama
+              proses tinjauan, draf tidak bisa diubah.
             </p>
             <div className="flex flex-col gap-[10px] pt-[4px]">
               <Button type="button" onClick={handleConfirmSubmit}>

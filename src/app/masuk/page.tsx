@@ -301,11 +301,11 @@ function MasukContent() {
   const isDisabledState = alertState?.type === "disabled";
 
   return (
-    <MobileShell>
+    <div className="min-h-dvh w-full bg-[#F7F8FA] sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-[24px]">
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex-1 flex flex-col justify-between"
+        className="w-full sm:max-w-[460px] bg-[#F7F8FA] sm:bg-white sm:rounded-[24px] sm:border sm:border-[#E6E8EE] sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] flex flex-col justify-between"
       >
         <div className="flex flex-col gap-[20px] px-[20px] pt-[36px] pb-[20px]">
           {/* Header Brand PAUD Gembira */}
@@ -413,7 +413,7 @@ function MasukContent() {
           )}
         </div>
       </form>
-    </MobileShell>
+    </div>
   );
 }
 

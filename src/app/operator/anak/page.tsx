@@ -493,7 +493,7 @@ export default function OperatorDataAnakPage() {
                     <td className="py-[14px] px-[16px]">
                       {anak.statusRapor === "Disetujui" ? (
                         <Link
-                          href={`/rapor/${anak.id}/pdf`}
+                          href={`/rapor/${anak.id}/pdf?from=operator`}
                           className="h-[26px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center hover:underline"
                         >
                           Unduh PDF

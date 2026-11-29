@@ -136,7 +136,7 @@ export function DesktopShell({
   return (
     <div className="min-h-dvh w-full bg-[#F7F8FA] flex">
       {/* Sidebar 248px */}
-      <aside className="w-[248px] shrink-0 bg-white border-r border-[#E6E8EE] flex flex-col justify-between sticky top-0 h-dvh">
+      <aside className="w-[248px] shrink-0 bg-white border-r border-[#E6E8EE] flex flex-col justify-between sticky top-0 h-dvh print:hidden">
         <div className="flex flex-col">
           {/* Brand */}
           <div className="h-[76px] px-[20px] border-b border-[#E6E8EE] flex items-center gap-[12px]">
@@ -208,7 +208,7 @@ export function DesktopShell({
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar 76px */}
-        <header className="h-[76px] bg-white border-b border-[#E6E8EE] px-[28px] flex items-center justify-between gap-[16px] sticky top-0 z-20">
+        <header className="h-[76px] bg-white border-b border-[#E6E8EE] px-[28px] flex items-center justify-between gap-[16px] sticky top-0 z-20 print:hidden">
           <div className="min-w-0">
             <h1 className="text-[20px] font-bold leading-[28px] text-[#1E2235] truncate">
               {title}
