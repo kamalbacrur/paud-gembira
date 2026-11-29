@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Plus, Trash2, X } from "lucide-react";
+import { CheckCircle2, Info, Pencil, Plus, Trash2, X } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -14,6 +14,8 @@ import {
   deleteKelasInSupabase,
   fetchGuruCmsFromSupabase,
   fetchKelasCmsFromSupabase,
+  updateGuruInSupabase,
+  updateKelasInSupabase,
 } from "@/lib/supabase/syncService";
 
 export default function OperatorGuruKelasPage() {
@@ -21,26 +23,36 @@ export default function OperatorGuruKelasPage() {
   const [guruList, setGuruList] = useState<GuruCmsItem[]>([]);
   const [kelasList, setKelasList] = useState<KelasCmsItem[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
+  const [actionAlert, setActionAlert] = useState<string | null>(null);
 
-  // Modal Tambah Guru
-  const [showAddGuru, setShowAddGuru] = useState(false);
+  // Modal Tambah / Ubah Guru
+  const [showGuruModal, setShowGuruModal] = useState(false);
+  const [editingGuru, setEditingGuru] = useState<GuruCmsItem | null>(null);
   const [namaGuru, setNamaGuru] = useState("");
   const [emailGuru, setEmailGuru] = useState("");
   const [nipGuru, setNipGuru] = useState("");
   const [noTelpGuru, setNoTelpGuru] = useState("");
-  const [kelasGuru, setKelasGuru] = useState("Kelas A");
+  const [statusAktifGuru, setStatusAktifGuru] = useState(true);
+  const [initialKelasGuru, setInitialKelasGuru] = useState("");
   const [guruError, setGuruError] = useState("");
   const [isSavingGuru, setIsSavingGuru] = useState(false);
 
-  // Modal Tambah Kelas
-  const [showAddKelas, setShowAddKelas] = useState(false);
-  const [namaKelasBaru, setNamaKelasBaru] = useState("");
-  const [tahunAjaranBaru, setTahunAjaranBaru] = useState("2026/2027");
+  // Modal Konfirmasi Hapus Guru
+  const [deleteGuruTarget, setDeleteGuruTarget] = useState<GuruCmsItem | null>(null);
+  const [isDeletingGuru, setIsDeletingGuru] = useState(false);
+
+  // Modal Tambah / Ubah Kelas
+  const [showKelasModal, setShowKelasModal] = useState(false);
+  const [editingKelas, setEditingKelas] = useState<KelasCmsItem | null>(null);
+  const [namaKelasForm, setNamaKelasForm] = useState("");
+  const [tahunAjaranForm, setTahunAjaranForm] = useState("2026/2027");
   const [idGuruWali, setIdGuruWali] = useState<string>("");
   const [kelasError, setKelasError] = useState("");
   const [isSavingKelas, setIsSavingKelas] = useState(false);
 
-  const [kelasAlert, setKelasAlert] = useState<string | null>(null);
+  // Modal Konfirmasi Hapus Kelas
+  const [deleteKelasTarget, setDeleteKelasTarget] = useState<KelasCmsItem | null>(null);
+  const [isDeletingKelas, setIsDeletingKelas] = useState(false);
 
   const reloadAll = async () => {
     const [g, k] = await Promise.all([
@@ -58,147 +70,193 @@ export default function OperatorGuruKelasPage() {
     return () => window.clearTimeout(t);
   }, []);
 
-  const handleAddGuru = async (e: React.FormEvent) => {
+  const openAddGuru = () => {
+    setEditingGuru(null);
+    setNamaGuru("");
+    setEmailGuru("");
+    setNipGuru("");
+    setNoTelpGuru("");
+    setStatusAktifGuru(true);
+    setInitialKelasGuru("");
+    setGuruError("");
+    setShowGuruModal(true);
+  };
+
+  const openEditGuru = (guru: GuruCmsItem) => {
+    setEditingGuru(guru);
+    setNamaGuru(guru.nama);
+    setEmailGuru(guru.email);
+    setNipGuru(guru.nip === "-" ? "" : guru.nip);
+    setNoTelpGuru(guru.noTelepon === "-" ? "" : guru.noTelepon);
+    setStatusAktifGuru(guru.statusAktif);
+    setInitialKelasGuru("");
+    setGuruError("");
+    setShowGuruModal(true);
+  };
+
+  const handleSaveGuru = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuruError("");
-    if (!namaGuru.trim() || !emailGuru.trim()) {
-      setGuruError("Nama guru dan email wajib diisi.");
+    setActionAlert(null);
+
+    if (!namaGuru.trim() || (!editingGuru && !emailGuru.trim())) {
+      setGuruError("Nama lengkap guru dan email wajib diisi.");
       return;
-    }
-
-    const cleanNama = namaGuru.trim().toLowerCase();
-    const cleanEmail = emailGuru.trim().toLowerCase();
-    const cleanNip = nipGuru.trim().replace(/\s+/g, "");
-
-    const dupEmail = guruList.find((g) => g.email.trim().toLowerCase() === cleanEmail);
-    if (dupEmail) {
-      setGuruError(`Email "${emailGuru.trim()}" sudah terdaftar pada ${dupEmail.nama}.`);
-      return;
-    }
-
-    const dupNama = guruList.find((g) => g.nama.trim().toLowerCase() === cleanNama);
-    if (dupNama) {
-      setGuruError(`Guru dengan nama "${namaGuru.trim()}" sudah terdaftar.`);
-      return;
-    }
-
-    if (cleanNip && cleanNip !== "-") {
-      const dupNip = guruList.find(
-        (g) => g.nip !== "-" && g.nip.replace(/\s+/g, "") === cleanNip
-      );
-      if (dupNip) {
-        setGuruError(`NIP "${nipGuru.trim()}" sudah dipakai oleh ${dupNip.nama}.`);
-        return;
-      }
     }
 
     setIsSavingGuru(true);
     try {
-      const res = await createGuruInSupabase({
-        nama: namaGuru.trim(),
-        email: emailGuru.trim(),
-        nip: nipGuru.trim(),
-        noTelepon: noTelpGuru.trim(),
-        kelas: kelasGuru.trim(),
-      });
-
-      if (!res.synced) {
-        setGuruError(res.errorMessage ?? "Gagal menyimpan data guru ke Supabase.");
-        return;
+      if (editingGuru) {
+        const res = await updateGuruInSupabase(editingGuru.id, {
+          nama: namaGuru.trim(),
+          nip: nipGuru.trim(),
+          noTelepon: noTelpGuru.trim(),
+          statusAktif: statusAktifGuru,
+        });
+        if (!res.synced) {
+          setGuruError(res.errorMessage ?? "Gagal memperbarui data guru.");
+          return;
+        }
+        await reloadAll();
+        setShowGuruModal(false);
+        setBanner(`Profil guru "${namaGuru.trim()}" berhasil diperbarui dan disinkronkan.`);
+      } else {
+        const res = await createGuruInSupabase({
+          nama: namaGuru.trim(),
+          email: emailGuru.trim(),
+          nip: nipGuru.trim(),
+          noTelepon: noTelpGuru.trim(),
+          kelas: initialKelasGuru.trim() || undefined,
+        });
+        if (!res.synced) {
+          setGuruError(res.errorMessage ?? "Gagal menyimpan data guru ke Supabase.");
+          return;
+        }
+        await reloadAll();
+        setShowGuruModal(false);
+        setBanner(`Data guru "${namaGuru.trim()}" berhasil ditambahkan ke Supabase.`);
       }
-
-      await reloadAll();
-      setNamaGuru("");
-      setEmailGuru("");
-      setNipGuru("");
-      setNoTelpGuru("");
-      setShowAddGuru(false);
-      setBanner(`Data guru "${namaGuru.trim()}" berhasil disimpan ke Supabase.`);
     } finally {
       setIsSavingGuru(false);
     }
   };
 
-  const handleDeleteGuru = async (guru: GuruCmsItem) => {
-    const ok = await deleteGuruInSupabase(guru.id);
-    if (ok) {
+  const handleConfirmDeleteGuru = async () => {
+    if (!deleteGuruTarget) return;
+    setIsDeletingGuru(true);
+    setActionAlert(null);
+    try {
+      const targetName = deleteGuruTarget.nama;
+      const res = await deleteGuruInSupabase(deleteGuruTarget.id);
+      setDeleteGuruTarget(null);
+      if (!res.deleted) {
+        setActionAlert(res.errorMessage ?? "Gagal menghapus data guru di database.");
+        return;
+      }
       await reloadAll();
-      setBanner(`Data guru "${guru.nama}" berhasil dihapus.`);
+      setBanner(`Data guru "${targetName}" berhasil dihapus dari database.`);
+    } finally {
+      setIsDeletingGuru(false);
     }
   };
 
-  const handleAddKelas = async (e: React.FormEvent) => {
+  const openAddKelas = () => {
+    setEditingKelas(null);
+    setNamaKelasForm("");
+    setTahunAjaranForm("2026/2027");
+    setIdGuruWali("");
+    setKelasError("");
+    setShowKelasModal(true);
+  };
+
+  const openEditKelas = (k: KelasCmsItem) => {
+    setEditingKelas(k);
+    setNamaKelasForm(k.namaKelas);
+    setTahunAjaranForm(k.tahunAjaran);
+    setIdGuruWali(k.idGuru ? String(k.idGuru) : "");
+    setKelasError("");
+    setShowKelasModal(true);
+  };
+
+  const handleSaveKelas = async (e: React.FormEvent) => {
     e.preventDefault();
     setKelasError("");
-    if (!namaKelasBaru.trim()) {
-      setKelasError("Nama kelas wajib diisi (contoh: Kelas A).");
-      return;
-    }
+    setActionAlert(null);
 
-    const cleanTahun = tahunAjaranBaru.trim() || "2026/2027";
-    const dupKelas = kelasList.find(
-      (k) =>
-        k.namaKelas.trim().toLowerCase() === namaKelasBaru.trim().toLowerCase() &&
-        k.tahunAjaran === cleanTahun
-    );
-    if (dupKelas) {
-      setKelasError(
-        `Kelas "${dupKelas.namaKelas}" pada tahun ajaran ${cleanTahun} sudah terdaftar.`
-      );
+    if (!namaKelasForm.trim()) {
+      setKelasError("Nama kelas wajib diisi (contoh: Kelas A).");
       return;
     }
 
     setIsSavingKelas(true);
     try {
-      const res = await createKelasInSupabase({
-        namaKelas: namaKelasBaru.trim(),
-        tahunAjaran: tahunAjaranBaru.trim() || "2026/2027",
-        idGuru: idGuruWali ? Number(idGuruWali) : null,
-      });
-
-      if (!res.synced) {
-        setKelasError(res.errorMessage ?? "Gagal menyimpan kelas ke Supabase.");
-        return;
+      if (editingKelas) {
+        const res = await updateKelasInSupabase(editingKelas.id, {
+          namaKelas: namaKelasForm.trim(),
+          tahunAjaran: tahunAjaranForm.trim() || "2026/2027",
+          idGuru: idGuruWali ? Number(idGuruWali) : null,
+        });
+        if (!res.synced) {
+          setKelasError(res.errorMessage ?? "Gagal memperbarui data kelas.");
+          return;
+        }
+        await reloadAll();
+        setShowKelasModal(false);
+        setBanner(
+          `Data "${namaKelasForm.trim()}" & penugasan wali kelas berhasil diperbarui.`
+        );
+      } else {
+        const res = await createKelasInSupabase({
+          namaKelas: namaKelasForm.trim(),
+          tahunAjaran: tahunAjaranForm.trim() || "2026/2027",
+          idGuru: idGuruWali ? Number(idGuruWali) : null,
+        });
+        if (!res.synced) {
+          setKelasError(res.errorMessage ?? "Gagal menyimpan kelas ke Supabase.");
+          return;
+        }
+        await reloadAll();
+        setShowKelasModal(false);
+        setBanner(`Kelas "${namaKelasForm.trim()}" berhasil dibuat di Supabase.`);
       }
-
-      await reloadAll();
-      setNamaKelasBaru("");
-      setIdGuruWali("");
-      setShowAddKelas(false);
-      setBanner(`Kelas "${namaKelasBaru.trim()}" berhasil dibuat di Supabase.`);
     } finally {
       setIsSavingKelas(false);
     }
   };
 
-  const handleDeleteKelas = async (k: KelasCmsItem) => {
-    setKelasAlert(null);
-    if (k.jumlahAnak > 0) {
-      setKelasAlert(
-        `${k.namaKelas} masih berisi ${k.jumlahAnak} anak. Pindahkan semua anak ke kelas lain sebelum menghapus kelas ini.`
-      );
-      return;
-    }
-    const ok = await deleteKelasInSupabase(k.id);
-    if (ok) {
+  const handleConfirmDeleteKelas = async () => {
+    if (!deleteKelasTarget) return;
+    setIsDeletingKelas(true);
+    setActionAlert(null);
+    try {
+      const targetName = deleteKelasTarget.namaKelas;
+      const res = await deleteKelasInSupabase(deleteKelasTarget.id);
+      setDeleteKelasTarget(null);
+      if (!res.deleted) {
+        setActionAlert(res.errorMessage ?? "Gagal menghapus kelas di database.");
+        return;
+      }
       await reloadAll();
-      setBanner(`Kelas "${k.namaKelas}" berhasil dihapus.`);
+      setBanner(`Kelas "${targetName}" berhasil dihapus dari database.`);
+    } finally {
+      setIsDeletingKelas(false);
     }
   };
+
+  const unassignedKelasOptions = kelasList.filter(
+    (k) => k.waliKelas === "Belum ditentukan"
+  );
 
   return (
     <DesktopShell
       role="operator"
       title="Data Guru & Manajemen Kelas"
-      subtitle="Kelola profil guru wali kelas dan rombongan belajar tahun ajaran aktif."
+      subtitle="Kelola profil personal guru serta atur penugasan wali kelas secara terpusat di tab Kelas."
       actions={
         tab === "guru" ? (
           <button
             type="button"
-            onClick={() => {
-              setGuruError("");
-              setShowAddGuru(true);
-            }}
+            onClick={openAddGuru}
             className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
           >
             <Plus className="size-[16px]" />
@@ -207,10 +265,7 @@ export default function OperatorGuruKelasPage() {
         ) : (
           <button
             type="button"
-            onClick={() => {
-              setKelasError("");
-              setShowAddKelas(true);
-            }}
+            onClick={openAddKelas}
             className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
           >
             <Plus className="size-[16px]" />
@@ -220,6 +275,10 @@ export default function OperatorGuruKelasPage() {
       }
     >
       <div className="flex flex-col gap-[16px]">
+        {actionAlert ? (
+          <Alert title="Tindakan belum dapat diproses" description={actionAlert} />
+        ) : null}
+
         {banner ? (
           <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] px-[16px] py-[12px] flex items-center justify-between">
             <div className="flex items-center gap-[8px]">
@@ -236,29 +295,52 @@ export default function OperatorGuruKelasPage() {
           </div>
         ) : null}
 
-        <div className="inline-flex gap-[8px]">
-          <button
-            type="button"
-            onClick={() => setTab("guru")}
-            className={`h-[40px] px-[16px] rounded-[12px] text-[14px] font-semibold cursor-pointer ${
-              tab === "guru"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
-          >
-            Data Guru ({guruList.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("kelas")}
-            className={`h-[40px] px-[16px] rounded-[12px] text-[14px] font-semibold cursor-pointer ${
-              tab === "kelas"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
-          >
-            Kelas ({kelasList.length})
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <div className="inline-flex gap-[8px]">
+            <button
+              type="button"
+              onClick={() => {
+                setActionAlert(null);
+                setTab("guru");
+              }}
+              className={`h-[40px] px-[16px] rounded-[12px] text-[14px] font-semibold cursor-pointer ${
+                tab === "guru"
+                  ? "bg-[#4E61F6] text-white"
+                  : "bg-white border border-[#E6E8EE] text-[#646464]"
+              }`}
+            >
+              Data Guru ({guruList.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActionAlert(null);
+                setTab("kelas");
+              }}
+              className={`h-[40px] px-[16px] rounded-[12px] text-[14px] font-semibold cursor-pointer ${
+                tab === "kelas"
+                  ? "bg-[#4E61F6] text-white"
+                  : "bg-white border border-[#E6E8EE] text-[#646464]"
+              }`}
+            >
+              Kelas ({kelasList.length})
+            </button>
+          </div>
+
+          <p className="text-[12px] text-[#6B7085] flex items-center gap-[6px]">
+            <Info className="size-[14px] text-[#4E61F6] shrink-0" />
+            <span>
+              Penugasan Wali Kelas diatur satu pintu di tab{" "}
+              <button
+                type="button"
+                onClick={() => setTab("kelas")}
+                className="font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+              >
+                Kelas
+              </button>{" "}
+              dan otomatis tersinkron ke Data Guru, Kepala PAUD &amp; PWA Guru.
+            </span>
+          </p>
         </div>
 
         {tab === "guru" ? (
@@ -272,7 +354,7 @@ export default function OperatorGuruKelasPage() {
                 <thead>
                   <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
                     <th className="py-[12px] px-[20px]">Nama &amp; Email</th>
-                    <th className="py-[12px] px-[16px]">NIP</th>
+                    <th className="py-[12px] px-[16px]">NIP &amp; No. Telepon</th>
                     <th className="py-[12px] px-[16px]">Wali Kelas</th>
                     <th className="py-[12px] px-[16px]">Status</th>
                     <th className="py-[12px] px-[20px] text-right">Aksi</th>
@@ -285,24 +367,59 @@ export default function OperatorGuruKelasPage() {
                         <p className="font-semibold text-[#1E2235]">{g.nama}</p>
                         <p className="text-[12px] text-[#6B7085]">{g.email}</p>
                       </td>
-                      <td className="py-[14px] px-[16px] text-[#646464]">{g.nip}</td>
-                      <td className="py-[14px] px-[16px] font-medium text-[#1E2235]">
-                        {g.kelas}
+                      <td className="py-[14px] px-[16px] text-[#646464]">
+                        <div>{g.nip}</div>
+                        {g.noTelepon && g.noTelepon !== "-" ? (
+                          <div className="text-[12px] text-[#6B7085]">{g.noTelepon}</div>
+                        ) : null}
                       </td>
                       <td className="py-[14px] px-[16px]">
-                        <span className="h-[26px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center">
-                          Aktif
+                        {g.kelas === "Belum ditentukan" ? (
+                          <button
+                            type="button"
+                            onClick={() => setTab("kelas")}
+                            className="text-[13px] font-medium text-[#6B7085] hover:text-[#4E61F6] hover:underline cursor-pointer"
+                          >
+                            Belum ditentukan · Atur →
+                          </button>
+                        ) : (
+                          <span className="h-[26px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                            {g.kelas}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-[14px] px-[16px]">
+                        <span
+                          className={`h-[26px] px-[10px] rounded-[8px] text-[12px] font-semibold inline-flex items-center ${
+                            g.statusAktif
+                              ? "bg-[#E7F6EE] text-[#2B8A44]"
+                              : "bg-[#FDECEC] text-[#EE443F]"
+                          }`}
+                        >
+                          {g.statusAktif ? "Aktif" : "Nonaktif"}
                         </span>
                       </td>
                       <td className="py-[14px] px-[20px] text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteGuru(g)}
-                          aria-label={`Hapus ${g.nama}`}
-                          className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
-                        >
-                          <Trash2 className="size-[16px]" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-[6px]">
+                          <button
+                            type="button"
+                            onClick={() => openEditGuru(g)}
+                            aria-label={`Ubah ${g.nama}`}
+                            title="Ubah profil guru"
+                            className="p-[7px] rounded-[8px] text-[#6B7085] hover:bg-[#EEF0FE] hover:text-[#4E61F6] cursor-pointer"
+                          >
+                            <Pencil className="size-[15px]" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteGuruTarget(g)}
+                            aria-label={`Hapus ${g.nama}`}
+                            title="Hapus data guru"
+                            className="p-[7px] rounded-[8px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                          >
+                            <Trash2 className="size-[16px]" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -312,10 +429,6 @@ export default function OperatorGuruKelasPage() {
           </section>
         ) : (
           <div className="flex flex-col gap-[14px]">
-            {kelasAlert ? (
-              <Alert title="Kelas masih berisi anak" description={kelasAlert} />
-            ) : null}
-
             {kelasList.length === 0 ? (
               <div className="bg-white border border-[#E6E8EE] rounded-[16px] py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
                 Belum ada kelas terdaftar. Klik &ldquo;Tambah Kelas&rdquo; di kanan atas.
@@ -325,24 +438,54 @@ export default function OperatorGuruKelasPage() {
                 {kelasList.map((k) => (
                   <div
                     key={k.id}
-                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[20px] flex items-center justify-between gap-[12px]"
+                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[20px] flex items-center justify-between gap-[12px] hover:border-[#4E61F6]/40 transition-colors"
                   >
-                    <div>
-                      <p className="text-[16px] font-semibold text-[#1E2235]">
-                        {k.namaKelas}
-                      </p>
+                    <div className="flex flex-col gap-[4px]">
+                      <div className="flex items-center gap-[8px]">
+                        <p className="text-[16px] font-semibold text-[#1E2235]">
+                          {k.namaKelas}
+                        </p>
+                        <span className="h-[22px] px-[8px] rounded-[6px] bg-[#F7F8FA] border border-[#E6E8EE] text-[11px] font-semibold text-[#646464] inline-flex items-center">
+                          {k.tahunAjaran}
+                        </span>
+                      </div>
                       <p className="text-[13px] text-[#6B7085]">
-                        Wali kelas: {k.waliKelas} · {k.jumlahAnak} anak · {k.tahunAjaran}
+                        Wali kelas:{" "}
+                        <strong className="font-semibold text-[#1E2235]">
+                          {k.waliKelas}
+                        </strong>{" "}
+                        · {k.jumlahAnak} anak
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteKelas(k)}
-                      aria-label={`Hapus ${k.namaKelas}`}
-                      className="p-[8px] rounded-[10px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
-                    >
-                      <Trash2 className="size-[16px]" />
-                    </button>
+                    <div className="inline-flex items-center gap-[6px] shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditKelas(k)}
+                        aria-label={`Ubah ${k.namaKelas}`}
+                        title="Ubah kelas & wali kelas"
+                        className="h-[34px] px-[12px] rounded-[10px] border border-[#E6E8EE] text-[13px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[6px] cursor-pointer"
+                      >
+                        <Pencil className="size-[14px]" />
+                        <span>Ubah</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (k.jumlahAnak > 0) {
+                            setActionAlert(
+                              `${k.namaKelas} masih berisi ${k.jumlahAnak} anak aktif. Pindahkan anak ke kelas lain di menu Data Anak sebelum menghapus kelas ini.`
+                            );
+                            return;
+                          }
+                          setDeleteKelasTarget(k);
+                        }}
+                        aria-label={`Hapus ${k.namaKelas}`}
+                        title="Hapus kelas"
+                        className="p-[8px] rounded-[10px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                      >
+                        <Trash2 className="size-[16px]" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -351,35 +494,51 @@ export default function OperatorGuruKelasPage() {
         )}
       </div>
 
-      {/* Modal Tambah Guru */}
-      {showAddGuru ? (
+      {/* Modal Tambah / Ubah Guru */}
+      {showGuruModal ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowAddGuru(false)}
+          onClick={() => setShowGuruModal(false)}
         >
           <form
-            onSubmit={handleAddGuru}
+            onSubmit={handleSaveGuru}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+            className="w-full max-w-[480px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">Tambah Guru</h3>
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              {editingGuru ? "Ubah Profil Guru" : "Tambah Guru Baru"}
+            </h3>
             {guruError ? (
               <Alert title="Tidak dapat menyimpan guru" description={guruError} />
             ) : null}
+
             <Input
               label="Nama Lengkap Guru"
               placeholder="Contoh: Bu Marsuli"
               value={namaGuru}
               onChange={(e) => setNamaGuru(e.target.value)}
             />
-            <Input
-              label="Email Akun Guru"
-              type="email"
-              placeholder="marsuli@gmail.com"
-              value={emailGuru}
-              onChange={(e) => setEmailGuru(e.target.value)}
-            />
-            <div className="grid grid-cols-2 gap-[12px]">
+
+            {editingGuru ? (
+              <div className="flex flex-col gap-[6px]">
+                <span className="text-[14px] font-medium text-[#131927]">
+                  Email Login (Terhubung ke Akun Auth)
+                </span>
+                <div className="h-[44px] px-[12px] rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] flex items-center text-[14px] text-[#6B7085]">
+                  {emailGuru}
+                </div>
+              </div>
+            ) : (
+              <Input
+                label="Email Akun Guru"
+                type="email"
+                placeholder="marsuli@gmail.com"
+                value={emailGuru}
+                onChange={(e) => setEmailGuru(e.target.value)}
+              />
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
               <Input
                 label="NIP (Opsional)"
                 placeholder="19890101..."
@@ -393,18 +552,66 @@ export default function OperatorGuruKelasPage() {
                 onChange={(e) => setNoTelpGuru(e.target.value)}
               />
             </div>
-            <Input
-              label="Wali Kelas"
-              placeholder="Contoh: Kelas A"
-              value={kelasGuru}
-              onChange={(e) => setKelasGuru(e.target.value)}
-            />
+
+            {editingGuru ? (
+              <>
+                <div className="flex flex-col gap-[6px]">
+                  <label className="text-[15px] font-medium text-[#131927]">
+                    Status Akun Guru
+                  </label>
+                  <select
+                    value={statusAktifGuru ? "aktif" : "nonaktif"}
+                    onChange={(e) => setStatusAktifGuru(e.target.value === "aktif")}
+                    className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                  >
+                    <option value="aktif">Aktif (Dapat masuk ke PWA Guru)</option>
+                    <option value="nonaktif">Nonaktif (Akses ditangguhkan)</option>
+                  </select>
+                </div>
+
+                <div className="rounded-[12px] bg-[#EEF0FE]/65 border border-[#4E61F6]/20 p-[12px] flex items-center justify-between gap-[12px]">
+                  <div className="text-[12px] leading-[18px] text-[#1E2235]">
+                    <span className="font-semibold">Wali Kelas saat ini:</span>{" "}
+                    {editingGuru.kelas}. Diatur terpusat di tab Kelas agar tidak ganda.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowGuruModal(false);
+                      setTab("kelas");
+                    }}
+                    className="shrink-0 text-[12px] font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+                  >
+                    Atur di Tab Kelas →
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-col gap-[6px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Penugasan Awal Wali Kelas (Opsional)
+                </label>
+                <select
+                  value={initialKelasGuru}
+                  onChange={(e) => setInitialKelasGuru(e.target.value)}
+                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                >
+                  <option value="">— Tentukan nanti melalui Tab Kelas —</option>
+                  {unassignedKelasOptions.map((k) => (
+                    <option key={k.id} value={k.namaKelas}>
+                      {k.namaKelas} ({k.tahunAjaran})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button
                 type="button"
                 variant="outline"
                 fullWidth={false}
-                onClick={() => setShowAddGuru(false)}
+                onClick={() => setShowGuruModal(false)}
               >
                 Batal
               </Button>
@@ -416,56 +623,113 @@ export default function OperatorGuruKelasPage() {
         </div>
       ) : null}
 
-      {/* Modal Tambah Kelas */}
-      {showAddKelas ? (
+      {/* Modal Konfirmasi Hapus Guru */}
+      {deleteGuruTarget ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowAddKelas(false)}
+          onClick={() => setDeleteGuruTarget(null)}
         >
-          <form
-            onSubmit={handleAddKelas}
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[440px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">Tambah Kelas Baru</h3>
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              Hapus Data Guru?
+            </h3>
+            <p className="text-[14px] leading-[21px] text-[#6B7085]">
+              Profil <strong>{deleteGuruTarget.nama}</strong> akan dihapus dari daftar
+              guru{deleteGuruTarget.kelas !== "Belum ditentukan"
+                ? ` dan penugasan wali pada ${deleteGuruTarget.kelas} akan dikosongkan`
+                : ""}. Riwayat kegiatan atau catatan anak tetap diamankan.
+            </p>
+            <div className="flex justify-end gap-[10px] pt-[6px]">
+              <Button
+                type="button"
+                variant="outline"
+                fullWidth={false}
+                onClick={() => setDeleteGuruTarget(null)}
+              >
+                Batal
+              </Button>
+              <button
+                type="button"
+                disabled={isDeletingGuru}
+                onClick={handleConfirmDeleteGuru}
+                className="h-[44px] px-[18px] rounded-[12px] bg-[#EE443F] text-[14px] font-semibold text-white hover:bg-[#D63631] disabled:opacity-50 cursor-pointer"
+              >
+                {isDeletingGuru ? "Menghapus..." : "Ya, Hapus Guru"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal Tambah / Ubah Kelas */}
+      {showKelasModal ? (
+        <div
+          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
+          onClick={() => setShowKelasModal(false)}
+        >
+          <form
+            onSubmit={handleSaveKelas}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+          >
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              {editingKelas ? `Ubah ${editingKelas.namaKelas}` : "Tambah Kelas Baru"}
+            </h3>
             {kelasError ? (
               <Alert title="Tidak dapat menyimpan kelas" description={kelasError} />
             ) : null}
+
             <Input
               label="Nama Kelas"
               placeholder="Contoh: Kelas A"
-              value={namaKelasBaru}
-              onChange={(e) => setNamaKelasBaru(e.target.value)}
+              value={namaKelasForm}
+              onChange={(e) => setNamaKelasForm(e.target.value)}
             />
+
             <Input
               label="Tahun Ajaran"
               placeholder="2026/2027"
-              value={tahunAjaranBaru}
-              onChange={(e) => setTahunAjaranBaru(e.target.value)}
+              value={tahunAjaranForm}
+              onChange={(e) => setTahunAjaranForm(e.target.value)}
             />
+
             <div className="flex flex-col gap-[6px]">
               <label className="text-[15px] font-medium text-[#131927]">
-                Wali Kelas (Opsional)
+                Wali Kelas (Sumber Utama Penugasan)
               </label>
               <select
                 value={idGuruWali}
                 onChange={(e) => setIdGuruWali(e.target.value)}
                 className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
               >
-                <option value="">Belum ditentukan</option>
-                {guruList.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.nama} ({g.email})
-                  </option>
-                ))}
+                <option value="">— Belum ditentukan —</option>
+                {guruList
+                  .filter((g) => g.statusAktif || g.id === editingKelas?.idGuru)
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.nama}
+                      {g.kelas !== "Belum ditentukan" &&
+                      g.kelas !== editingKelas?.namaKelas
+                        ? ` (Pindah dari ${g.kelas})`
+                        : ""}
+                    </option>
+                  ))}
               </select>
+              <p className="text-[12px] text-[#6B7085]">
+                Perubahan wali kelas di sini langsung memperbarui tabel Data Guru,
+                Dasbor Kepala PAUD, Rapor PDF, dan PWA Guru.
+              </p>
             </div>
+
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button
                 type="button"
                 variant="outline"
                 fullWidth={false}
-                onClick={() => setShowAddKelas(false)}
+                onClick={() => setShowKelasModal(false)}
               >
                 Batal
               </Button>
@@ -474,6 +738,45 @@ export default function OperatorGuruKelasPage() {
               </Button>
             </div>
           </form>
+        </div>
+      ) : null}
+
+      {/* Modal Konfirmasi Hapus Kelas */}
+      {deleteKelasTarget ? (
+        <div
+          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
+          onClick={() => setDeleteKelasTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+          >
+            <h3 className="text-[18px] font-bold text-[#1E2235]">
+              Hapus {deleteKelasTarget.namaKelas}?
+            </h3>
+            <p className="text-[14px] leading-[21px] text-[#6B7085]">
+              Kelas <strong>{deleteKelasTarget.namaKelas}</strong> ({deleteKelasTarget.tahunAjaran})
+              tidak berisi siswa dan akan dihapus permanen dari database.
+            </p>
+            <div className="flex justify-end gap-[10px] pt-[6px]">
+              <Button
+                type="button"
+                variant="outline"
+                fullWidth={false}
+                onClick={() => setDeleteKelasTarget(null)}
+              >
+                Batal
+              </Button>
+              <button
+                type="button"
+                disabled={isDeletingKelas}
+                onClick={handleConfirmDeleteKelas}
+                className="h-[44px] px-[18px] rounded-[12px] bg-[#EE443F] text-[14px] font-semibold text-white hover:bg-[#D63631] disabled:opacity-50 cursor-pointer"
+              >
+                {isDeletingKelas ? "Menghapus..." : "Ya, Hapus Kelas"}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </DesktopShell>

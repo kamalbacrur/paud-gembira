@@ -16,6 +16,7 @@ import {
 import {
   fetchKelasCmsFromSupabase,
   fetchPenggunaCmsFromSupabase,
+  fetchRaporByPeriodeForPdfFromSupabase,
   hydrateGuruDataFromSupabase,
 } from "@/lib/supabase/syncService";
 import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
@@ -26,6 +27,7 @@ function PdfPreviewContent() {
   const anakId = Number(params.anakId);
 
   const fromParam = searchParams.get("from");
+  const periodeParam = searchParams.get("periode");
   const [activeRole] = useState(() => loadActiveUserProfile("guru").peran);
 
   const viewerMode: "kepala" | "operator" | "guru" =
@@ -40,6 +42,7 @@ function PdfPreviewContent() {
     const list = loadRaporList();
     return list.find((r) => r.anakId === anakId) ?? null;
   });
+  const [tahunAjaranLabel, setTahunAjaranLabel] = useState("2026/2027");
   const [waliKelasName, setWaliKelasName] = useState<string>("Wali Kelas");
   const [kepalaPaudName, setKepalaPaudName] =
     useState<string>("Kepala PAUD RW 06");
@@ -47,18 +50,36 @@ function PdfPreviewContent() {
 
   useEffect(() => {
     const loadAll = async () => {
-      const [, kelasList, penggunaList] = await Promise.all([
+      const requestedPeriodeId = periodeParam ? Number(periodeParam) : null;
+      const [, kelasList, penggunaList, periodeRapor] = await Promise.all([
         hydrateGuruDataFromSupabase(),
         fetchKelasCmsFromSupabase(),
         fetchPenggunaCmsFromSupabase(),
+        fetchRaporByPeriodeForPdfFromSupabase(anakId, requestedPeriodeId),
       ]);
 
       const freshAnak = findAnakById(anakId);
       setAnak(freshAnak);
 
-      const freshRapor =
-        loadRaporList().find((r) => r.anakId === anakId) ?? null;
-      setRapor(freshRapor);
+      if (periodeRapor) {
+        setTahunAjaranLabel(periodeRapor.tahunAjaran);
+        setRapor({
+          anakId,
+          semester: periodeRapor.semester,
+          status: periodeRapor.status,
+          observasiCount: 0,
+          anekdotCount: 0,
+          karyaCount: 0,
+          missingAspek: [],
+          tanggalDisetujui: periodeRapor.tanggalDisetujui,
+          savedAtLabel: "Tersinkron",
+          detailAspek: periodeRapor.detailAspek,
+        });
+      } else {
+        const freshRapor =
+          loadRaporList().find((r) => r.anakId === anakId) ?? null;
+        setRapor(freshRapor);
+      }
 
       const matchedKelas = kelasList.find(
         (k) => k.namaKelas.toLowerCase() === freshAnak.kelas.toLowerCase()
@@ -74,7 +95,7 @@ function PdfPreviewContent() {
     };
 
     loadAll().catch(() => {});
-  }, [anakId]);
+  }, [anakId, periodeParam]);
 
   const handleDownloadPdf = () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -113,7 +134,7 @@ function PdfPreviewContent() {
             PAUD Gembira RW 06 · Semester {semesterLabel}
           </h2>
           <p className="text-[12px] md:text-[13px] text-[#6B7085]">
-            Tahun Ajaran 2026/2027
+            Tahun Ajaran {tahunAjaranLabel}
           </p>
         </div>
         <span

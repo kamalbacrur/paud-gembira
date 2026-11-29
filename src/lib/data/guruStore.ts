@@ -16,8 +16,10 @@ export interface AnakItem {
 
 export interface IndikatorItem {
   id: number;
+  idAspek?: number;
   kode: string;
   aspek: string;
+  deskripsi?: string;
   label: string;
 }
 

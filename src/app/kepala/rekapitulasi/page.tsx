@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { fetchKepalaRekapitulasiFromSupabase } from "@/lib/supabase/syncService";
+import {
+  fetchActivePeriodeFromSupabase,
+  fetchKepalaRekapitulasiFromSupabase,
+} from "@/lib/supabase/syncService";
 
 export default function KepalaRekapitulasiPage() {
   const [semester, setSemester] = useState<"1" | "2">("1");
   const [kelas, setKelas] = useState("Kelas A");
+  const [hasPeriodeData, setHasPeriodeData] = useState(false);
   const [kelasList, setKelasList] = useState<
     { namaKelas: string; jumlahAnak: number }[]
   >([]);
@@ -15,16 +19,27 @@ export default function KepalaRekapitulasiPage() {
   >({});
 
   useEffect(() => {
-    fetchKepalaRekapitulasiFromSupabase()
-      .then((res) => {
-        setKelasList(res.kelasList);
-        setSummaryByKelas(res.aspekSummaryByKelas);
-        if (res.kelasList[0]) {
-          setKelas(res.kelasList[0].namaKelas);
-        }
+    fetchActivePeriodeFromSupabase()
+      .then((per) => {
+        if (per) setSemester(per.semester);
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    fetchKepalaRekapitulasiFromSupabase(semester)
+      .then((res) => {
+        setKelasList(res.kelasList);
+        setSummaryByKelas(res.aspekSummaryByKelas);
+        setHasPeriodeData(res.hasPeriodeData);
+        setKelas((prev) =>
+          res.kelasList.some((k) => k.namaKelas === prev)
+            ? prev
+            : (res.kelasList[0]?.namaKelas ?? "Kelas A")
+        );
+      })
+      .catch(() => {});
+  }, [semester]);
 
   const currentAspek = summaryByKelas[kelas] ?? [];
 
@@ -32,7 +47,7 @@ export default function KepalaRekapitulasiPage() {
     <DesktopShell
       role="kepala"
       title="Rekapitulasi Perkembangan"
-      subtitle="Ringkasan capaian perkembangan anak lintas kelas per periode penilaian."
+      subtitle="Ringkasan capaian perkembangan anak lintas kelas berdasarkan periode semester di database."
     >
       <div className="flex flex-col gap-[20px]">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
@@ -70,20 +85,21 @@ export default function KepalaRekapitulasiPage() {
           </select>
         </div>
 
-        {semester === "2" || currentAspek.length === 0 ? (
+        {!hasPeriodeData || currentAspek.length === 0 ? (
           <div className="bg-white border border-[#E6E8EE] rounded-[16px] py-[64px] px-[24px] text-center flex flex-col items-center gap-[10px]">
             <h2 className="text-[18px] font-bold text-[#1E2235]">
-              Belum ada data rekapitulasi di Semester {semester}
+              Belum ada observasi tercatat di Semester {semester}
             </h2>
-            <p className="text-[14px] text-[#6B7085] max-w-[420px]">
-              Rekapitulasi perkembangan {kelas} akan terisi otomatis setelah anak
-              terdaftar dan wali kelas mencatat observasi harian.
+            <p className="text-[14px] text-[#6B7085] max-w-[440px]">
+              Rekapitulasi perkembangan {kelas} untuk Semester {semester} akan
+              terisi otomatis setelah wali kelas mencatat kegiatan dan observasi
+              harian pada semester ini.
             </p>
           </div>
         ) : (
           <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] flex flex-col gap-[18px]">
             <h2 className="text-[16px] font-semibold text-[#1E2235]">
-              Capaian BSH/BSB per Aspek · {kelas}
+              Capaian BSH/BSB per Aspek · {kelas} (Semester {semester})
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-[20px]">
               {currentAspek.map((item) => {

@@ -22,6 +22,7 @@ import {
   refreshActiveUserProfileFromSupabase,
   type ActiveUserProfile,
 } from "@/lib/auth/sessionProfile";
+import { fetchActivePeriodeFromSupabase } from "@/lib/supabase/syncService";
 import { useWibClock } from "@/lib/utils/wibDate";
 
 interface DesktopNavItem {
@@ -109,13 +110,34 @@ export function DesktopShell({
       : getDefaultProfileForRole(expectedRole);
   });
 
+  const [periodeBadge, setPeriodeBadge] = useState("Semester 1 · 2026/2027");
+
   useEffect(() => {
     refreshActiveUserProfileFromSupabase()
       .then((fresh) => {
         if (fresh) setActiveProfile(fresh);
       })
       .catch(() => {});
-  }, []);
+
+    const syncActivePeriode = () => {
+      fetchActivePeriodeFromSupabase()
+        .then((per) => {
+          if (per) {
+            setPeriodeBadge(`Semester ${per.semester} · ${per.tahunAjaran}`);
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncActivePeriode();
+    const handleDisabled = () => router.push("/masuk");
+    window.addEventListener("pg-periode-updated", syncActivePeriode);
+    window.addEventListener("pg-account-disabled", handleDisabled);
+    return () => {
+      window.removeEventListener("pg-periode-updated", syncActivePeriode);
+      window.removeEventListener("pg-account-disabled", handleDisabled);
+    };
+  }, [router]);
 
   const userInfo = {
     initials: activeProfile.inisial,
@@ -227,7 +249,7 @@ export function DesktopShell({
               </span>
             ) : null}
             <span className="h-[32px] px-[12px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
-              Semester 1 · 2026/2027
+              {periodeBadge}
             </span>
             {actions}
           </div>

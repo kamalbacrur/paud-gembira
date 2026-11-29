@@ -99,7 +99,7 @@ function AkunContent() {
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold text-[#1E2235]">
-              Data anak di Kelas A
+              Data anak ({userProfile.kelas})
             </p>
             <p className="text-[12px] text-[#6B7085]">
               Daftar siswa, profil &amp; riwayat catatan

@@ -1,5 +1,6 @@
 export interface GuruCmsItem {
   id: number;
+  idPengguna?: number;
   nip: string;
   nama: string;
   email: string;
@@ -13,6 +14,7 @@ export interface GuruCmsItem {
 
 export interface KelasCmsItem {
   id: number;
+  idGuru?: number | null;
   namaKelas: string;
   tahunAjaran: string;
   waliKelas: string;
@@ -28,6 +30,7 @@ export interface AnakCmsItem {
   tanggalLahir: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
+  alamat?: string;
   statusRapor: "Belum" | "Draf" | "Diajukan" | "Disetujui";
 }
 
@@ -38,6 +41,29 @@ export interface PeriodeCmsItem {
   tanggalMulai: string;
   tanggalSelesai: string;
   status: "aktif" | "selesai";
+}
+
+export interface SemesterHistoryRow {
+  idAnak: number;
+  nomorInduk: string;
+  namaAnak: string;
+  jenisKelamin: "L" | "P";
+  tanggalLahir: string;
+  kelas: string;
+  waliKelas: string;
+  namaOrangTua: string;
+  noTeleponOrtu: string;
+  idPeriode: number;
+  tahunAjaran: string;
+  semester: "1" | "2";
+  idRapor?: number;
+  statusRapor: "Belum" | "Draf" | "Diajukan" | "Disetujui";
+  tanggalDisetujui: string;
+  catatanKepala: string;
+  kegiatanCount: number;
+  observasiCount: number;
+  karyaCount: number;
+  detailAspek: { aspek: string; capaian: string; narasi: string }[];
 }
 
 export interface TemplatNarasiItem {

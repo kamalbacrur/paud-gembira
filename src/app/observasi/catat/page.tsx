@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
   CAPAIAN_OPTIONS,
-  INDIKATOR_LIST,
   loadAnakList,
+  loadIndikatorList,
   loadKegiatanList,
   loadObservasiList,
   saveObservasiList,
   type AnakItem,
   type CapaianCode,
+  type IndikatorItem,
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
@@ -35,6 +36,9 @@ function CatatObservasiContent() {
   const searchParams = useSearchParams();
 
   const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
+  const [indikatorList, setIndikatorList] = useState<IndikatorItem[]>(() =>
+    loadIndikatorList()
+  );
   const [kegiatan, setKegiatan] = useState<KegiatanItem | null>(() => {
     const list = loadKegiatanList();
     const kegId = searchParams.get("kegiatan");
@@ -49,6 +53,10 @@ function CatatObservasiContent() {
   });
   const [tanggalObs, setTanggalObs] = useState("2026-01-01");
   const [waktuObs, setWaktuObs] = useState("08:00");
+  const [showAnakPicker, setShowAnakPicker] = useState(false);
+  const [indikatorId, setIndikatorId] = useState<number>(
+    () => loadIndikatorList()[0]?.id ?? 1
+  );
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -61,7 +69,12 @@ function CatatObservasiContent() {
       .then((ok) => {
         if (ok) {
           const freshAnak = loadAnakList();
+          const freshInd = loadIndikatorList();
           setAnakList(freshAnak);
+          setIndikatorList(freshInd);
+          setIndikatorId((prev) =>
+            freshInd.some((i) => i.id === prev) ? prev : (freshInd[0]?.id ?? 1)
+          );
           setSelectedAnakId((prev) =>
             prev && freshAnak.some((a) => a.id === prev)
               ? prev
@@ -76,9 +89,6 @@ function CatatObservasiContent() {
 
     return () => window.clearTimeout(t);
   }, [searchParams]);
-
-  const [showAnakPicker, setShowAnakPicker] = useState(false);
-  const [indikatorId, setIndikatorId] = useState<number>(INDIKATOR_LIST[0].id);
   const [capaian, setCapaian] = useState<CapaianCode | null>("BSH");
   const [catatan, setCatatan] = useState("");
   const [capaianError, setCapaianError] = useState("");
@@ -198,7 +208,7 @@ function CatatObservasiContent() {
               onChange={(e) => setIndikatorId(Number(e.target.value))}
               className="w-full appearance-none rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[12px] pr-[40px] text-[16px] leading-[24px] text-[#131927] focus:border-[#4E61F6] focus:outline-none"
             >
-              {INDIKATOR_LIST.map((ind) => (
+              {indikatorList.map((ind) => (
                 <option key={ind.id} value={ind.id}>
                   {ind.label}
                 </option>

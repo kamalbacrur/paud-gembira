@@ -32,6 +32,7 @@ import type {
   KelasCmsItem,
   PenggunaCmsItem,
   PeriodeCmsItem,
+  SemesterHistoryRow,
   TemplatNarasiItem,
 } from "@/lib/data/cmsStore";
 
@@ -98,7 +99,7 @@ async function ensureDefaultMasterRows(
 ): Promise<{ idGuru: number; idKelas: number; idPeriode: number }> {
   let { data: periodeRow } = await supabase
     .from("periode_penilaian")
-    .select("id_periode")
+    .select("id_periode, tahun_ajaran, semester")
     .eq("status", "aktif")
     .limit(1)
     .maybeSingle();
@@ -106,16 +107,41 @@ async function ensureDefaultMasterRows(
   if (!periodeRow) {
     const { data: createdPeriode } = await supabase
       .from("periode_penilaian")
-      .insert({
-        tahun_ajaran: "2026/2027",
-        semester: "1",
-        tanggal_mulai: "2026-07-13",
-        tanggal_selesai: "2026-12-20",
-        status: "aktif",
-      })
-      .select("id_periode")
+      .upsert(
+        {
+          tahun_ajaran: "2026/2027",
+          semester: "1",
+          tanggal_mulai: "2026-07-13",
+          tanggal_selesai: "2026-12-20",
+          status: "aktif",
+        },
+        { onConflict: "tahun_ajaran,semester" }
+      )
+      .select("id_periode, tahun_ajaran, semester")
       .maybeSingle();
     periodeRow = createdPeriode ?? null;
+  }
+
+  // Pastikan pasangan Semester 1 & Semester 2 pada tahun ajaran aktif selalu tersedia
+  const activeYear = periodeRow?.tahun_ajaran ?? "2026/2027";
+  const otherSem = periodeRow?.semester === "2" ? "1" : "2";
+  const { data: pairRow } = await supabase
+    .from("periode_penilaian")
+    .select("id_periode")
+    .eq("tahun_ajaran", activeYear)
+    .eq("semester", otherSem)
+    .maybeSingle();
+
+  if (!pairRow) {
+    const startYear = Number(activeYear.split("/")[0]) || 2026;
+    const endYear = Number(activeYear.split("/")[1]) || startYear + 1;
+    await supabase.from("periode_penilaian").insert({
+      tahun_ajaran: activeYear,
+      semester: otherSem,
+      tanggal_mulai: otherSem === "1" ? `${startYear}-07-13` : `${endYear}-01-05`,
+      tanggal_selesai: otherSem === "1" ? `${startYear}-12-20` : `${endYear}-06-20`,
+      status: "selesai",
+    });
   }
 
   let { data: kelasRow } = await supabase
@@ -130,7 +156,7 @@ async function ensureDefaultMasterRows(
       .from("kelas")
       .insert({
         nama_kelas: "Kelas A",
-        tahun_ajaran: "2026/2027",
+        tahun_ajaran: activeYear,
       })
       .select("id_kelas")
       .maybeSingle();
@@ -149,6 +175,31 @@ async function ensureDefaultMasterRows(
     idKelas: kelasRow?.id_kelas ?? 1,
     idPeriode: periodeRow?.id_periode ?? 1,
   };
+}
+
+export async function fetchActivePeriodeFromSupabase(): Promise<PeriodeCmsItem | null> {
+  if (!isSupabaseConfigured() || !isOnline()) return null;
+  const supabase = createClient();
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase
+      .from("periode_penilaian")
+      .select("id_periode, tahun_ajaran, semester, tanggal_mulai, tanggal_selesai, status")
+      .eq("status", "aktif")
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      id: data.id_periode,
+      tahunAjaran: data.tahun_ajaran,
+      semester: data.semester === "2" ? "2" : "1",
+      tanggalMulai: data.tanggal_mulai,
+      tanggalSelesai: data.tanggal_selesai,
+      status: "aktif",
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function getActiveContext(): Promise<ActiveContext | null> {
@@ -485,6 +536,49 @@ export async function syncKegiatanToSupabase(
   return { id: String(keg.id_kegiatan), synced: true };
 }
 
+export async function updateKegiatanInSupabase(
+  idRaw: string,
+  item: KegiatanItem
+): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw);
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("kegiatan_pembelajaran")
+    .update({
+      judul_kegiatan: item.judul,
+      tema: item.tema,
+      tanggal_kegiatan: toIsoDate(item.tanggal),
+      deskripsi: item.tujuan,
+    })
+    .eq("id_kegiatan", numericId);
+
+  if (error) return false;
+
+  await ctx.supabase
+    .from("peserta_kegiatan")
+    .delete()
+    .eq("id_kegiatan", numericId)
+    .not(
+      "id_anak",
+      "in",
+      `(${item.pesertaIds.length > 0 ? item.pesertaIds.join(",") : "0"})`
+    );
+
+  if (item.pesertaIds.length > 0) {
+    const pesertaRows = item.pesertaIds.map((idAnak) => ({
+      id_kegiatan: numericId,
+      id_anak: idAnak,
+    }));
+    await ctx.supabase
+      .from("peserta_kegiatan")
+      .upsert(pesertaRows, { onConflict: "id_kegiatan,id_anak" });
+  }
+  return true;
+}
+
 export async function deleteKegiatanInSupabase(idRaw: string): Promise<boolean> {
   const ctx = await getActiveContext();
   if (!ctx) return false;
@@ -662,6 +756,19 @@ export async function updateKaryaInSupabase(
   const { error } = await ctx.supabase
     .from("hasil_karya")
     .update({ keterangan })
+    .eq("id_karya", numericId);
+  return !error;
+}
+
+export async function deleteKaryaInSupabase(idRaw: string): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const numericId = Number(idRaw.replace("sb-kry-", ""));
+  if (!numericId || Number.isNaN(numericId)) return false;
+
+  const { error } = await ctx.supabase
+    .from("hasil_karya")
+    .delete()
     .eq("id_karya", numericId);
   return !error;
 }
@@ -915,7 +1022,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
 
   try {
     const todayIso = getWibIsoDate();
-    const [anakRes, indRes, kegRes, obsRes, ankRes, kryRes, rapRes] =
+    const [anakRes, indRes, kegRes, obsRes, ankRes, kryRes, rapRes, activePeriodeRes] =
       await Promise.all([
         ctx.supabase
           .from("anak")
@@ -926,7 +1033,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         ctx.supabase
           .from("indikator")
           .select(
-            "id_indikator, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
+            "id_indikator, id_aspek, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
           )
           .order("id_indikator", { ascending: true }),
         ctx.supabase
@@ -934,8 +1041,9 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
           .select(
             "id_kegiatan, judul_kegiatan, tema, tanggal_kegiatan, deskripsi, peserta_kegiatan(id_anak)"
           )
+          .eq("id_periode", ctx.idPeriode)
           .order("id_kegiatan", { ascending: false })
-          .limit(30),
+          .limit(50),
         ctx.supabase
           .from("observasi")
           .select(
@@ -962,7 +1070,13 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
           .select(
             "id_rapor, id_anak, status, catatan_kepala, tanggal_disetujui, detail_rapor(narasi_akhir, aspek_perkembangan(nama_aspek))"
           )
+          .eq("id_periode", ctx.idPeriode)
           .order("id_rapor", { ascending: false }),
+        ctx.supabase
+          .from("periode_penilaian")
+          .select("semester")
+          .eq("id_periode", ctx.idPeriode)
+          .maybeSingle(),
       ]);
 
     if (anakRes.error) {
@@ -975,8 +1089,10 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         const aspek = aObj?.nama_aspek ?? "Aspek";
         return {
           id: i.id_indikator,
+          idAspek: i.id_aspek,
           kode: i.kode_indikator,
           aspek,
+          deskripsi: i.deskripsi_indikator,
           label: `${aspek} · ${i.deskripsi_indikator}`,
         };
       });
@@ -1141,9 +1257,12 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
           narasi: d.narasi_akhir ?? "",
         })) ?? [];
 
+      const activeSemester: "1" | "2" =
+        activePeriodeRes?.data?.semester === "2" ? "2" : "1";
+
       return {
         anakId: anak.id,
-        semester: "1",
+        semester: activeSemester,
         status,
         observasiCount: obsCount,
         anekdotCount: ankCount,
@@ -1230,7 +1349,10 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
         "id_anak, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat, kelas(nama_kelas)"
       )
       .order("id_anak", { ascending: false }),
-    ctx.supabase.from("rapor_naratif").select("id_anak, status"),
+    ctx.supabase
+      .from("rapor_naratif")
+      .select("id_anak, status")
+      .eq("id_periode", ctx.idPeriode),
   ]);
 
   if (error) {
@@ -1258,6 +1380,7 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
       tanggalLahir: row.tanggal_lahir,
       namaOrangTua: row.nama_orang_tua,
       noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
+      alamat: row.alamat ?? "",
       statusRapor,
     };
   });
@@ -1350,6 +1473,7 @@ export async function updateAnakInSupabase(
     tanggalLahir: string;
     namaOrangTua: string;
     noTeleponOrtu: string;
+    alamat?: string;
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
@@ -1391,17 +1515,22 @@ export async function updateAnakInSupabase(
   }
 
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
+  const updateBody: Record<string, unknown> = {
+    id_kelas: idKelas,
+    nomor_induk: cleanInduk,
+    nama_anak: cleanNama,
+    tanggal_lahir: payload.tanggalLahir,
+    jenis_kelamin: payload.jenisKelamin,
+    nama_orang_tua: payload.namaOrangTua.trim(),
+    no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
+  };
+  if (payload.alamat !== undefined) {
+    updateBody.alamat = payload.alamat.trim() || null;
+  }
+
   const { error } = await ctx.supabase
     .from("anak")
-    .update({
-      id_kelas: idKelas,
-      nomor_induk: cleanInduk,
-      nama_anak: cleanNama,
-      tanggal_lahir: payload.tanggalLahir,
-      jenis_kelamin: payload.jenisKelamin,
-      nama_orang_tua: payload.namaOrangTua.trim(),
-      no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
-    })
+    .update(updateBody)
     .eq("id_anak", idAnak);
 
   if (error) {
@@ -1493,12 +1622,15 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
   ] = await Promise.all([
     ctx.supabase
       .from("guru")
-      .select("id_guru, nip, nama_guru, no_telepon, pengguna(email, status_aktif)")
+      .select("id_guru, id_pengguna, nip, nama_guru, no_telepon, pengguna(email, status_aktif)")
       .order("id_guru", { ascending: true }),
     ctx.supabase.from("kelas").select("id_kelas, id_guru, nama_kelas"),
     ctx.supabase.from("anak").select("id_anak, id_kelas"),
     ctx.supabase.from("observasi").select("id_observasi, peserta_kegiatan(id_anak)"),
-    ctx.supabase.from("rapor_naratif").select("id_anak, status"),
+    ctx.supabase
+      .from("rapor_naratif")
+      .select("id_anak, status")
+      .eq("id_periode", ctx.idPeriode),
   ]);
 
   const observedAnakIds = new Set(
@@ -1532,6 +1664,7 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
 
     return {
       id: g.id_guru,
+      idPengguna: g.id_pengguna,
       nip: g.nip ?? "-",
       nama: g.nama_guru,
       email: pObj?.email ?? "-",
@@ -1658,11 +1791,163 @@ export async function createGuruInSupabase(payload: {
   return { id: guruRow.id_guru, synced: true };
 }
 
-export async function deleteGuruInSupabase(idGuru: number): Promise<boolean> {
+export async function updateGuruInSupabase(
+  idGuru: number,
+  payload: {
+    nama: string;
+    nip?: string;
+    noTelepon?: string;
+    statusAktif?: boolean;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return false;
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanNama = payload.nama.trim();
+  const cleanNip = payload.nip?.trim() ?? "";
+
+  if (!cleanNama) {
+    return { synced: false, errorMessage: "Nama lengkap guru wajib diisi." };
+  }
+
+  const { data: existingGurus } = await ctx.supabase
+    .from("guru")
+    .select("id_guru, id_pengguna, nip, nama_guru");
+
+  const currentRow = (existingGurus ?? []).find((g) => g.id_guru === idGuru);
+
+  const dupNama = (existingGurus ?? []).find(
+    (g) =>
+      g.id_guru !== idGuru &&
+      g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+  );
+  if (dupNama) {
+    return {
+      synced: false,
+      errorMessage: `Guru dengan nama "${cleanNama}" sudah terdaftar.`,
+    };
+  }
+
+  if (cleanNip && cleanNip !== "-") {
+    const normalizedNip = cleanNip.replace(/\s+/g, "");
+    const dupNip = (existingGurus ?? []).find(
+      (g) =>
+        g.id_guru !== idGuru &&
+        (g.nip ?? "").replace(/\s+/g, "") === normalizedNip
+    );
+    if (dupNip) {
+      return {
+        synced: false,
+        errorMessage: `NIP "${cleanNip}" sudah dipakai oleh ${dupNip.nama_guru}.`,
+      };
+    }
+  }
+
+  const { error: guruErr } = await ctx.supabase
+    .from("guru")
+    .update({
+      nama_guru: cleanNama,
+      nip: cleanNip || "-",
+      no_telepon: payload.noTelepon?.trim() || "-",
+    })
+    .eq("id_guru", idGuru);
+
+  if (guruErr) {
+    return { synced: false, errorMessage: friendlyDbError(guruErr.message) };
+  }
+
+  if (currentRow?.id_pengguna && payload.statusAktif !== undefined) {
+    await ctx.supabase
+      .from("pengguna")
+      .update({ status_aktif: payload.statusAktif })
+      .eq("id_pengguna", currentRow.id_pengguna);
+  }
+
+  return { synced: true };
+}
+
+export async function deleteGuruInSupabase(
+  idGuru: number
+): Promise<{ deleted: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { data: targetGuru } = await ctx.supabase
+    .from("guru")
+    .select("id_guru, id_pengguna")
+    .eq("id_guru", idGuru)
+    .maybeSingle();
+
+  // Lepaskan penugasan wali kelas terlebih dahulu
+  await ctx.supabase.from("kelas").update({ id_guru: null }).eq("id_guru", idGuru);
+
+  // Periksa apakah ada riwayat kegiatan / catatan anekdot yang mengacu ke guru ini (ON DELETE RESTRICT)
+  const [{ count: kegCount }, { count: ankCount }] = await Promise.all([
+    ctx.supabase
+      .from("kegiatan_pembelajaran")
+      .select("id_kegiatan", { count: "exact", head: true })
+      .eq("id_guru", idGuru),
+    ctx.supabase
+      .from("catatan_anekdot")
+      .select("id_anekdot", { count: "exact", head: true })
+      .eq("id_guru", idGuru),
+  ]);
+
+  if ((kegCount ?? 0) > 0 || (ankCount ?? 0) > 0) {
+    const { data: fallbackGuru } = await ctx.supabase
+      .from("guru")
+      .select("id_guru")
+      .neq("id_guru", idGuru)
+      .order("id_guru", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (!fallbackGuru) {
+      return {
+        deleted: false,
+        errorMessage:
+          "Guru terakhir yang sudah memiliki riwayat kegiatan/catatan anak tidak dapat dihapus agar arsip rapor tidak rusak. Gunakan fitur Nonaktifkan Akun atau tambahkan guru pengganti terlebih dahulu.",
+      };
+    }
+
+    await Promise.all([
+      ctx.supabase
+        .from("kegiatan_pembelajaran")
+        .update({ id_guru: fallbackGuru.id_guru })
+        .eq("id_guru", idGuru),
+      ctx.supabase
+        .from("catatan_anekdot")
+        .update({ id_guru: fallbackGuru.id_guru })
+        .eq("id_guru", idGuru),
+    ]);
+  }
+
   const { error } = await ctx.supabase.from("guru").delete().eq("id_guru", idGuru);
-  return !error;
+  if (error) {
+    return { deleted: false, errorMessage: friendlyDbError(error.message) };
+  }
+
+  if (targetGuru?.id_pengguna) {
+    const { data: pRow } = await ctx.supabase
+      .from("pengguna")
+      .select("auth_user_id")
+      .eq("id_pengguna", targetGuru.id_pengguna)
+      .maybeSingle();
+
+    if (pRow?.auth_user_id) {
+      await ctx.supabase
+        .from("pengguna")
+        .update({ status_aktif: false })
+        .eq("id_pengguna", targetGuru.id_pengguna);
+    } else {
+      await ctx.supabase
+        .from("pengguna")
+        .delete()
+        .eq("id_pengguna", targetGuru.id_pengguna);
+    }
+  }
+
+  return { deleted: true };
 }
 
 export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
@@ -1672,7 +1957,7 @@ export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
   const [{ data: kelasRows }, { data: anakRows }] = await Promise.all([
     ctx.supabase
       .from("kelas")
-      .select("id_kelas, nama_kelas, tahun_ajaran, guru(nama_guru)")
+      .select("id_kelas, id_guru, nama_kelas, tahun_ajaran, guru(nama_guru)")
       .order("id_kelas", { ascending: true }),
     ctx.supabase.from("anak").select("id_anak, id_kelas"),
   ]);
@@ -1684,6 +1969,7 @@ export async function fetchKelasCmsFromSupabase(): Promise<KelasCmsItem[]> {
     ).length;
     return {
       id: k.id_kelas,
+      idGuru: k.id_guru ?? null,
       namaKelas: k.nama_kelas,
       tahunAjaran: k.tahun_ajaran,
       waliKelas: gObj?.nama_guru ?? "Belum ditentukan",
@@ -1718,6 +2004,15 @@ export async function createKelasInSupabase(payload: {
     };
   }
 
+  // Pastikan 1 guru hanya menjadi wali di 1 kelas aktif pada tahun ajaran yang sama
+  if (payload.idGuru) {
+    await ctx.supabase
+      .from("kelas")
+      .update({ id_guru: null })
+      .eq("id_guru", payload.idGuru)
+      .eq("tahun_ajaran", cleanTahun);
+  }
+
   const { data, error } = await ctx.supabase
     .from("kelas")
     .insert({
@@ -1734,14 +2029,90 @@ export async function createKelasInSupabase(payload: {
   return { id: data.id_kelas, synced: true };
 }
 
-export async function deleteKelasInSupabase(idKelas: number): Promise<boolean> {
+export async function updateKelasInSupabase(
+  idKelas: number,
+  payload: {
+    namaKelas: string;
+    tahunAjaran: string;
+    idGuru?: number | null;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return false;
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanKelas = payload.namaKelas.trim();
+  const cleanTahun = payload.tahunAjaran.trim() || "2026/2027";
+
+  if (!cleanKelas) {
+    return { synced: false, errorMessage: "Nama kelas wajib diisi." };
+  }
+
+  const { data: dupKelas } = await ctx.supabase
+    .from("kelas")
+    .select("id_kelas, nama_kelas")
+    .ilike("nama_kelas", cleanKelas)
+    .eq("tahun_ajaran", cleanTahun)
+    .neq("id_kelas", idKelas)
+    .limit(1)
+    .maybeSingle();
+
+  if (dupKelas) {
+    return {
+      synced: false,
+      errorMessage: `Kelas "${dupKelas.nama_kelas}" pada tahun ajaran ${cleanTahun} sudah terdaftar.`,
+    };
+  }
+
+  // Sinkronisasi satu pintu: lepaskan guru dari kelas sebelumnya jika dipindah ke kelas ini
+  if (payload.idGuru) {
+    await ctx.supabase
+      .from("kelas")
+      .update({ id_guru: null })
+      .eq("id_guru", payload.idGuru)
+      .neq("id_kelas", idKelas);
+  }
+
+  const { error } = await ctx.supabase
+    .from("kelas")
+    .update({
+      nama_kelas: cleanKelas,
+      tahun_ajaran: cleanTahun,
+      id_guru: payload.idGuru ?? null,
+    })
+    .eq("id_kelas", idKelas);
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function deleteKelasInSupabase(
+  idKelas: number
+): Promise<{ deleted: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { count: anakCount } = await ctx.supabase
+    .from("anak")
+    .select("id_anak", { count: "exact", head: true })
+    .eq("id_kelas", idKelas);
+
+  if ((anakCount ?? 0) > 0) {
+    return {
+      deleted: false,
+      errorMessage: `Kelas ini masih berisi ${anakCount} siswa aktif. Pindahkan siswa ke kelas lain di menu Data Anak terlebih dahulu.`,
+    };
+  }
+
   const { error } = await ctx.supabase
     .from("kelas")
     .delete()
     .eq("id_kelas", idKelas);
-  return !error;
+  if (error) {
+    return { deleted: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { deleted: true };
 }
 
 export async function fetchKurikulumCmsFromSupabase(): Promise<{
@@ -1769,7 +2140,7 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
     ctx.supabase
       .from("indikator")
       .select(
-        "id_indikator, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
+        "id_indikator, id_aspek, kode_indikator, deskripsi_indikator, aspek_perkembangan(nama_aspek)"
       )
       .order("id_indikator", { ascending: true }),
     ctx.supabase
@@ -1780,7 +2151,7 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
       .order("id_templat", { ascending: true }),
   ]);
 
-  const periodeList: PeriodeCmsItem[] = (perRes.data ?? []).map((p) => ({
+  const rawPeriods: PeriodeCmsItem[] = (perRes.data ?? []).map((p) => ({
     id: p.id_periode,
     tahunAjaran: p.tahun_ajaran,
     semester: p.semester === "2" ? "2" : "1",
@@ -1788,6 +2159,21 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
     tanggalSelesai: p.tanggal_selesai,
     status: p.status === "selesai" ? "selesai" : "aktif",
   }));
+
+  // Hanya tampilkan 2 state utama (Semester 1 & Semester 2) untuk tahun ajaran berjalan
+  const activeRow =
+    rawPeriods.find((p) => p.status === "aktif") ?? rawPeriods[0];
+  const currentYear = activeRow?.tahunAjaran ?? "2026/2027";
+  const sem1 = rawPeriods.find(
+    (p) => p.tahunAjaran === currentYear && p.semester === "1"
+  );
+  const sem2 = rawPeriods.find(
+    (p) => p.tahunAjaran === currentYear && p.semester === "2"
+  );
+
+  const periodeList: PeriodeCmsItem[] = [sem1, sem2].filter(
+    (x): x is PeriodeCmsItem => Boolean(x)
+  );
 
   const aspekList = (aspRes.data ?? []).map((a) => ({
     id: a.id_aspek,
@@ -1799,11 +2185,17 @@ export async function fetchKurikulumCmsFromSupabase(): Promise<{
     const aspek = aObj?.nama_aspek ?? "Aspek";
     return {
       id: i.id_indikator,
+      idAspek: i.id_aspek,
       kode: i.kode_indikator,
       aspek,
+      deskripsi: i.deskripsi_indikator,
       label: `${aspek} · ${i.deskripsi_indikator}`,
     };
   });
+
+  if (indikatorList.length > 0) {
+    saveIndikatorList(indikatorList);
+  }
 
   const templatList: TemplatNarasiItem[] = (tmpRes.data ?? []).map((t) => {
     const aObj = t.aspek_perkembangan as unknown as { nama_aspek?: string } | null;
@@ -1829,6 +2221,9 @@ export async function activatePeriodeInSupabase(idPeriode: number): Promise<bool
     .from("periode_penilaian")
     .update({ status: "aktif" })
     .eq("id_periode", idPeriode);
+  if (!error && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("pg-periode-updated"));
+  }
   return !error;
 }
 
@@ -1857,40 +2252,74 @@ export async function upsertPeriodeInSupabase(payload: {
   }
 
   if (payload.idPeriode) {
-    const { error } = await ctx.supabase
+    const { data: currentRow } = await ctx.supabase
       .from("periode_penilaian")
-      .update({
-        tahun_ajaran: cleanTahun,
-        semester: payload.semester,
-        tanggal_mulai: payload.tanggalMulai,
-        tanggal_selesai: payload.tanggalSelesai,
-      })
-      .eq("id_periode", payload.idPeriode);
-    if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+      .select("tahun_ajaran, status")
+      .eq("id_periode", payload.idPeriode)
+      .maybeSingle();
+
+    // Jika tahun ajaran masih sama, perbarui rentang tanggal langsung
+    if (!currentRow || currentRow.tahun_ajaran === cleanTahun) {
+      const { error } = await ctx.supabase
+        .from("periode_penilaian")
+        .update({
+          tanggal_mulai: payload.tanggalMulai,
+          tanggal_selesai: payload.tanggalSelesai,
+        })
+        .eq("id_periode", payload.idPeriode);
+      if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("pg-periode-updated"));
+      }
+      return { synced: true };
+    }
+
+    // Jika berganti ke tahun ajaran baru, simpan tahun lama sebagai riwayat 'selesai' dan aktifkan tahun baru
+    await ctx.supabase
+      .from("periode_penilaian")
+      .update({ status: "selesai" })
+      .neq("id_periode", 0);
+
+    const startYear = Number(cleanTahun.split("/")[0]) || 2026;
+    const endYear = Number(cleanTahun.split("/")[1]) || startYear + 1;
+    const otherSem: "1" | "2" = payload.semester === "1" ? "2" : "1";
+
+    const { error: upErr } = await ctx.supabase.from("periode_penilaian").upsert(
+      [
+        {
+          tahun_ajaran: cleanTahun,
+          semester: payload.semester,
+          tanggal_mulai: payload.tanggalMulai,
+          tanggal_selesai: payload.tanggalSelesai,
+          status: "aktif",
+        },
+        {
+          tahun_ajaran: cleanTahun,
+          semester: otherSem,
+          tanggal_mulai: otherSem === "1" ? `${startYear}-07-13` : `${endYear}-01-05`,
+          tanggal_selesai: otherSem === "1" ? `${startYear}-12-20` : `${endYear}-06-20`,
+          status: "selesai",
+        },
+      ],
+      { onConflict: "tahun_ajaran,semester" }
+    );
+    if (upErr) return { synced: false, errorMessage: friendlyDbError(upErr.message) };
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("pg-periode-updated"));
+    }
     return { synced: true };
   }
 
-  const { data: existing } = await ctx.supabase
-    .from("periode_penilaian")
-    .select("id_periode")
-    .eq("tahun_ajaran", cleanTahun)
-    .eq("semester", payload.semester)
-    .maybeSingle();
-
-  if (existing) {
-    return {
-      synced: false,
-      errorMessage: `Periode Semester ${payload.semester} Tahun Ajaran ${cleanTahun} sudah terdaftar.`,
-    };
-  }
-
-  const { error } = await ctx.supabase.from("periode_penilaian").insert({
-    tahun_ajaran: cleanTahun,
-    semester: payload.semester,
-    tanggal_mulai: payload.tanggalMulai,
-    tanggal_selesai: payload.tanggalSelesai,
-    status: "selesai",
-  });
+  const { error } = await ctx.supabase.from("periode_penilaian").upsert(
+    {
+      tahun_ajaran: cleanTahun,
+      semester: payload.semester,
+      tanggal_mulai: payload.tanggalMulai,
+      tanggal_selesai: payload.tanggalSelesai,
+      status: "selesai",
+    },
+    { onConflict: "tahun_ajaran,semester" }
+  );
   if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
   return { synced: true };
 }
@@ -1902,13 +2331,98 @@ export async function createIndikatorInSupabase(payload: {
 }): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  const cleanKode = payload.kode.trim().toUpperCase();
+
+  const { data: dup } = await ctx.supabase
+    .from("indikator")
+    .select("id_indikator")
+    .ilike("kode_indikator", cleanKode)
+    .maybeSingle();
+
+  if (dup) {
+    return {
+      synced: false,
+      errorMessage: `Kode indikator "${cleanKode}" sudah terdaftar. Gunakan kode lain (contoh: KOG-02).`,
+    };
+  }
+
   const { error } = await ctx.supabase.from("indikator").insert({
     id_aspek: payload.idAspek,
-    kode_indikator: payload.kode.trim().toUpperCase(),
+    kode_indikator: cleanKode,
     deskripsi_indikator: payload.deskripsi.trim(),
   });
   if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
   return { synced: true };
+}
+
+export async function updateIndikatorInSupabase(
+  idIndikator: number,
+  payload: {
+    idAspek: number;
+    kode: string;
+    deskripsi: string;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanKode = payload.kode.trim().toUpperCase();
+  if (!cleanKode || !payload.deskripsi.trim()) {
+    return { synced: false, errorMessage: "Kode dan deskripsi indikator wajib diisi." };
+  }
+
+  const { data: dup } = await ctx.supabase
+    .from("indikator")
+    .select("id_indikator")
+    .ilike("kode_indikator", cleanKode)
+    .neq("id_indikator", idIndikator)
+    .maybeSingle();
+
+  if (dup) {
+    return {
+      synced: false,
+      errorMessage: `Kode indikator "${cleanKode}" sudah digunakan oleh indikator lain.`,
+    };
+  }
+
+  const { error } = await ctx.supabase
+    .from("indikator")
+    .update({
+      id_aspek: payload.idAspek,
+      kode_indikator: cleanKode,
+      deskripsi_indikator: payload.deskripsi.trim(),
+    })
+    .eq("id_indikator", idIndikator);
+
+  if (error) return { synced: false, errorMessage: friendlyDbError(error.message) };
+  return { synced: true };
+}
+
+export async function deleteIndikatorInSupabase(
+  idIndikator: number
+): Promise<{ deleted: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { count: obsCount } = await ctx.supabase
+    .from("observasi")
+    .select("id_observasi", { count: "exact", head: true })
+    .eq("id_indikator", idIndikator);
+
+  if ((obsCount ?? 0) > 0) {
+    return {
+      deleted: false,
+      errorMessage: `Indikator ini sudah dipakai pada ${obsCount} catatan observasi anak. Gunakan fitur Ubah agar data observasi siswa tetap terjaga.`,
+    };
+  }
+
+  const { error } = await ctx.supabase
+    .from("indikator")
+    .delete()
+    .eq("id_indikator", idIndikator);
+
+  if (error) return { deleted: false, errorMessage: friendlyDbError(error.message) };
+  return { deleted: true };
 }
 
 export async function updateTemplatNarasiInSupabase(
@@ -1957,6 +2471,107 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
   });
 }
 
+export async function updatePenggunaInSupabase(
+  idPengguna: number,
+  payload: {
+    nama: string;
+    username: string;
+    peran: PenggunaCmsItem["peran"];
+    statusAktif: boolean;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanUsername = payload.username
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  const cleanNama = payload.nama.trim();
+
+  if (!cleanUsername || !cleanNama) {
+    return {
+      synced: false,
+      errorMessage: "Nama pengguna dan username wajib diisi.",
+    };
+  }
+
+  const { data: allUsers } = await ctx.supabase
+    .from("pengguna")
+    .select("id_pengguna, username, peran, status_aktif");
+
+  const dupUser = (allUsers ?? []).find(
+    (u) =>
+      u.id_pengguna !== idPengguna &&
+      u.username.trim().toLowerCase() === cleanUsername
+  );
+  if (dupUser) {
+    return {
+      synced: false,
+      errorMessage: `Username "${cleanUsername}" sudah digunakan oleh akun lain.`,
+    };
+  }
+
+  const targetCurrent = (allUsers ?? []).find(
+    (u) => u.id_pengguna === idPengguna
+  );
+  if (
+    targetCurrent?.peran === "operator" &&
+    targetCurrent.status_aktif &&
+    (payload.peran !== "operator" || !payload.statusAktif)
+  ) {
+    const otherActiveOperators = (allUsers ?? []).filter(
+      (u) =>
+        u.id_pengguna !== idPengguna &&
+        u.peran === "operator" &&
+        u.status_aktif
+    ).length;
+    if (otherActiveOperators === 0) {
+      return {
+        synced: false,
+        errorMessage:
+          "Operator aktif terakhir tidak boleh diubah perannya atau dinonaktifkan.",
+      };
+    }
+  }
+
+  const { error: userErr } = await ctx.supabase
+    .from("pengguna")
+    .update({
+      username: cleanUsername,
+      peran: payload.peran,
+      status_aktif: payload.statusAktif,
+    })
+    .eq("id_pengguna", idPengguna);
+
+  if (userErr) {
+    return { synced: false, errorMessage: friendlyDbError(userErr.message) };
+  }
+
+  // Sinkronkan nama ke tabel guru apabila akun terhubung / berperan guru
+  const { data: guruRow } = await ctx.supabase
+    .from("guru")
+    .select("id_guru")
+    .eq("id_pengguna", idPengguna)
+    .maybeSingle();
+
+  if (guruRow?.id_guru) {
+    await ctx.supabase
+      .from("guru")
+      .update({ nama_guru: cleanNama })
+      .eq("id_guru", guruRow.id_guru);
+  } else if (payload.peran === "guru") {
+    await ctx.supabase.from("guru").insert({
+      id_pengguna: idPengguna,
+      nip: `NIP-${Date.now().toString().slice(-6)}`,
+      nama_guru: cleanNama,
+      no_telepon: "-",
+    });
+  }
+
+  return { synced: true };
+}
+
 export async function togglePenggunaStatusInSupabase(
   idPengguna: number,
   statusAktif: boolean
@@ -1970,44 +2585,86 @@ export async function togglePenggunaStatusInSupabase(
   return !error;
 }
 
-export async function sendResetPasswordEmail(email: string): Promise<boolean> {
+export async function sendResetPasswordEmail(
+  email: string
+): Promise<{ ok: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return false;
-  const { error } = await ctx.supabase.auth.resetPasswordForEmail(email);
-  return !error;
+  if (!ctx) return { ok: false, errorMessage: "Sesi Supabase belum aktif." };
+  const redirectTo =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/akun/ubah-sandi`
+      : undefined;
+  const { error } = await ctx.supabase.auth.resetPasswordForEmail(email, {
+    redirectTo,
+  });
+  if (error) {
+    return { ok: false, errorMessage: error.message };
+  }
+  return { ok: true };
 }
 
 // ============================================================================
-// KEPALA PAUD REKAPITULASI & TANDA TANGAN DIGITAL LIVE SUPABASE
+// KEPALA PAUD REKAPITULASI, PENGINGAT & RIWAYAT SEMESTER TERDAHULU
 // ============================================================================
 
-export async function fetchKepalaRekapitulasiFromSupabase(): Promise<{
+export async function fetchKepalaRekapitulasiFromSupabase(
+  semester: "1" | "2" = "1"
+): Promise<{
   kelasList: { namaKelas: string; jumlahAnak: number }[];
   aspekSummaryByKelas: Record<
     string,
     { aspek: string; bshCount: number; total: number }[]
   >;
+  hasPeriodeData: boolean;
 }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { kelasList: [], aspekSummaryByKelas: {} };
+  if (!ctx) {
+    return { kelasList: [], aspekSummaryByKelas: {}, hasPeriodeData: false };
+  }
 
-  const [{ data: kelasRows }, { data: anakRows }, { data: aspekRows }, { data: obsRows }] =
-    await Promise.all([
-      ctx.supabase
-        .from("kelas")
-        .select("id_kelas, nama_kelas")
-        .order("id_kelas", { ascending: true }),
-      ctx.supabase.from("anak").select("id_anak, id_kelas"),
-      ctx.supabase
-        .from("aspek_perkembangan")
-        .select("id_aspek, nama_aspek")
-        .order("id_aspek", { ascending: true }),
-      ctx.supabase
-        .from("observasi")
-        .select(
-          "capaian, indikator(id_aspek), peserta_kegiatan(id_anak)"
-        ),
-    ]);
+  const { data: targetPeriods } = await ctx.supabase
+    .from("periode_penilaian")
+    .select("id_periode")
+    .eq("semester", semester);
+
+  const periodeIds = (targetPeriods ?? []).map((p) => p.id_periode);
+
+  const [
+    { data: kelasRows },
+    { data: anakRows },
+    { data: aspekRows },
+    { data: kegRows },
+    { data: obsRows },
+  ] = await Promise.all([
+    ctx.supabase
+      .from("kelas")
+      .select("id_kelas, nama_kelas")
+      .order("id_kelas", { ascending: true }),
+    ctx.supabase.from("anak").select("id_anak, id_kelas"),
+    ctx.supabase
+      .from("aspek_perkembangan")
+      .select("id_aspek, nama_aspek")
+      .order("id_aspek", { ascending: true }),
+    periodeIds.length > 0
+      ? ctx.supabase
+          .from("kegiatan_pembelajaran")
+          .select("id_kegiatan")
+          .in("id_periode", periodeIds)
+      : Promise.resolve({ data: [] as { id_kegiatan: number }[] }),
+    ctx.supabase
+      .from("observasi")
+      .select("capaian, indikator(id_aspek), peserta_kegiatan(id_anak, id_kegiatan)"),
+  ]);
+
+  const allowedKegiatanIds = new Set(
+    (kegRows ?? []).map((k) => k.id_kegiatan)
+  );
+  const filteredObs = (obsRows ?? []).filter((o) => {
+    const pObj = o.peserta_kegiatan as unknown as {
+      id_kegiatan?: number;
+    } | null;
+    return pObj?.id_kegiatan ? allowedKegiatanIds.has(pObj.id_kegiatan) : false;
+  });
 
   const kelasList = (kelasRows ?? []).map((k) => ({
     namaKelas: k.nama_kelas,
@@ -2029,7 +2686,7 @@ export async function fetchKepalaRekapitulasiFromSupabase(): Promise<{
 
     aspekSummaryByKelas[k.nama_kelas] = (aspekRows ?? []).map((asp) => {
       const bshAnakIds = new Set<number>();
-      for (const o of obsRows ?? []) {
+      for (const o of filteredObs) {
         const indObj = o.indikator as unknown as { id_aspek?: number } | null;
         const pObj = o.peserta_kegiatan as unknown as { id_anak?: number } | null;
         if (
@@ -2049,7 +2706,420 @@ export async function fetchKepalaRekapitulasiFromSupabase(): Promise<{
     });
   }
 
-  return { kelasList, aspekSummaryByKelas };
+  return {
+    kelasList,
+    aspekSummaryByKelas,
+    hasPeriodeData: filteredObs.length > 0,
+  };
+}
+
+export async function fetchSemesterHistoryFromSupabase(
+  selectedPeriodeId?: number
+): Promise<{
+  activePeriode: PeriodeCmsItem | null;
+  pastPeriods: PeriodeCmsItem[];
+  resolvedPeriodeId: number | null;
+  rows: SemesterHistoryRow[];
+}> {
+  const ctx = await getActiveContext();
+  if (!ctx) {
+    return {
+      activePeriode: null,
+      pastPeriods: [],
+      resolvedPeriodeId: null,
+      rows: [],
+    };
+  }
+
+  const { data: allPerRows } = await ctx.supabase
+    .from("periode_penilaian")
+    .select(
+      "id_periode, tahun_ajaran, semester, tanggal_mulai, tanggal_selesai, status"
+    )
+    .order("tahun_ajaran", { ascending: false })
+    .order("semester", { ascending: false });
+
+  const allPeriods: PeriodeCmsItem[] = (allPerRows ?? []).map((p) => ({
+    id: p.id_periode,
+    tahunAjaran: p.tahun_ajaran,
+    semester: p.semester === "2" ? "2" : "1",
+    tanggalMulai: p.tanggal_mulai,
+    tanggalSelesai: p.tanggal_selesai,
+    status: p.status === "selesai" ? "selesai" : "aktif",
+  }));
+
+  const activePeriode =
+    allPeriods.find((p) => p.status === "aktif") ?? allPeriods[0] ?? null;
+  const pastPeriods = allPeriods.filter((p) => p.id !== activePeriode?.id);
+
+  const targetPeriode =
+    pastPeriods.find((p) => p.id === selectedPeriodeId) ??
+    pastPeriods[0] ??
+    null;
+
+  if (!targetPeriode) {
+    return {
+      activePeriode,
+      pastPeriods,
+      resolvedPeriodeId: null,
+      rows: [],
+    };
+  }
+
+  const [
+    { data: anakRows },
+    { data: kelasRows },
+    { data: raporRows },
+    { data: kegRows },
+    { data: obsRows },
+    { data: kryRows },
+  ] = await Promise.all([
+    ctx.supabase
+      .from("anak")
+      .select(
+        "id_anak, id_kelas, nomor_induk, nama_anak, jenis_kelamin, tanggal_lahir, nama_orang_tua, no_telepon_orang_tua"
+      )
+      .order("nama_anak", { ascending: true }),
+    ctx.supabase.from("kelas").select("id_kelas, nama_kelas, guru(nama_guru)"),
+    ctx.supabase
+      .from("rapor_naratif")
+      .select(
+        "id_rapor, id_anak, status, catatan_kepala, tanggal_disetujui, detail_rapor(narasi_akhir, aspek_perkembangan(nama_aspek))"
+      )
+      .eq("id_periode", targetPeriode.id),
+    ctx.supabase
+      .from("kegiatan_pembelajaran")
+      .select("id_kegiatan, peserta_kegiatan(id_peserta, id_anak)")
+      .eq("id_periode", targetPeriode.id),
+    ctx.supabase.from("observasi").select("id_observasi, id_peserta, capaian"),
+    ctx.supabase.from("hasil_karya").select("id_karya, id_peserta"),
+  ]);
+
+  const kelasMap = new Map<number, { namaKelas: string; waliKelas: string }>();
+  for (const k of kelasRows ?? []) {
+    const gObj = k.guru as unknown as { nama_guru?: string } | null;
+    kelasMap.set(k.id_kelas, {
+      namaKelas: k.nama_kelas,
+      waliKelas: gObj?.nama_guru ?? "Belum ditentukan",
+    });
+  }
+
+  // Hitung kegiatan, observasi, dan karya per anak khusus di periode terpilih
+  const kegiatanCountByAnak = new Map<number, number>();
+  const pesertaToAnak = new Map<number, number>();
+  for (const keg of kegRows ?? []) {
+    const pArr =
+      (keg.peserta_kegiatan as unknown as {
+        id_peserta: number;
+        id_anak: number;
+      }[]) ?? [];
+    for (const p of pArr) {
+      pesertaToAnak.set(p.id_peserta, p.id_anak);
+      kegiatanCountByAnak.set(
+        p.id_anak,
+        (kegiatanCountByAnak.get(p.id_anak) ?? 0) + 1
+      );
+    }
+  }
+
+  const obsCountByAnak = new Map<number, number>();
+  for (const o of obsRows ?? []) {
+    const idAnak = pesertaToAnak.get(o.id_peserta);
+    if (idAnak) {
+      obsCountByAnak.set(idAnak, (obsCountByAnak.get(idAnak) ?? 0) + 1);
+    }
+  }
+
+  const kryCountByAnak = new Map<number, number>();
+  for (const kr of kryRows ?? []) {
+    const idAnak = pesertaToAnak.get(kr.id_peserta);
+    if (idAnak) {
+      kryCountByAnak.set(idAnak, (kryCountByAnak.get(idAnak) ?? 0) + 1);
+    }
+  }
+
+  const raporByAnak = new Map<number, NonNullable<typeof raporRows>[number]>();
+  for (const r of raporRows ?? []) {
+    raporByAnak.set(r.id_anak, r);
+  }
+
+  // Tampilkan hanya anak yang memiliki rekam jejak (rapor atau kegiatan) di periode terdahulu ini
+  const recordedAnakIds = new Set<number>([
+    ...Array.from(raporByAnak.keys()),
+    ...Array.from(kegiatanCountByAnak.keys()),
+  ]);
+
+  const rows: SemesterHistoryRow[] = (anakRows ?? [])
+    .filter((a) => recordedAnakIds.has(a.id_anak))
+    .map((a) => {
+      const kInfo = kelasMap.get(a.id_kelas) ?? {
+        namaKelas: "Kelas A",
+        waliKelas: "Belum ditentukan",
+      };
+      const rap = raporByAnak.get(a.id_anak);
+      const statusRapor: SemesterHistoryRow["statusRapor"] =
+        rap?.status === "disetujui"
+          ? "Disetujui"
+          : rap?.status === "diajukan"
+            ? "Diajukan"
+            : rap?.status === "draf"
+              ? "Draf"
+              : "Belum";
+
+      const detailAspek =
+        (
+          rap?.detail_rapor as unknown as
+            | {
+                narasi_akhir?: string;
+                aspek_perkembangan?: { nama_aspek?: string };
+              }[]
+            | null
+        )?.map((d) => ({
+          aspek: d.aspek_perkembangan?.nama_aspek ?? "Aspek",
+          capaian: "BSH",
+          narasi: d.narasi_akhir ?? "",
+        })) ?? [];
+
+      return {
+        idAnak: a.id_anak,
+        nomorInduk: a.nomor_induk,
+        namaAnak: a.nama_anak,
+        jenisKelamin: a.jenis_kelamin === "L" ? "L" : "P",
+        tanggalLahir: a.tanggal_lahir,
+        kelas: kInfo.namaKelas,
+        waliKelas: kInfo.waliKelas,
+        namaOrangTua: a.nama_orang_tua,
+        noTeleponOrtu: a.no_telepon_orang_tua ?? "-",
+        idPeriode: targetPeriode.id,
+        tahunAjaran: targetPeriode.tahunAjaran,
+        semester: targetPeriode.semester,
+        idRapor: rap?.id_rapor,
+        statusRapor,
+        tanggalDisetujui: rap?.tanggal_disetujui
+          ? new Date(rap.tanggal_disetujui).toLocaleDateString("id-ID", {
+              timeZone: "Asia/Jakarta",
+            })
+          : "",
+        catatanKepala: rap?.catatan_kepala ?? "",
+        kegiatanCount: kegiatanCountByAnak.get(a.id_anak) ?? 0,
+        observasiCount: obsCountByAnak.get(a.id_anak) ?? 0,
+        karyaCount: kryCountByAnak.get(a.id_anak) ?? 0,
+        detailAspek,
+      };
+    });
+
+  return {
+    activePeriode,
+    pastPeriods,
+    resolvedPeriodeId: targetPeriode.id,
+    rows,
+  };
+}
+
+export async function createPastPeriodeArchiveInSupabase(payload: {
+  tahunAjaran: string;
+  semester: "1" | "2";
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  copyActiveStudentsAsArchive: boolean;
+}): Promise<{ idPeriode?: number; synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanTahun = payload.tahunAjaran.trim();
+  if (!cleanTahun || !payload.tanggalMulai || !payload.tanggalSelesai) {
+    return {
+      synced: false,
+      errorMessage: "Tahun ajaran, tanggal mulai, dan tanggal selesai wajib diisi.",
+    };
+  }
+  if (payload.tanggalSelesai < payload.tanggalMulai) {
+    return {
+      synced: false,
+      errorMessage: "Tanggal selesai tidak boleh lebih awal dari tanggal mulai.",
+    };
+  }
+
+  const { data: perRow, error: perErr } = await ctx.supabase
+    .from("periode_penilaian")
+    .upsert(
+      {
+        tahun_ajaran: cleanTahun,
+        semester: payload.semester,
+        tanggal_mulai: payload.tanggalMulai,
+        tanggal_selesai: payload.tanggalSelesai,
+        status: "selesai",
+      },
+      { onConflict: "tahun_ajaran,semester" }
+    )
+    .select("id_periode")
+    .single();
+
+  if (perErr || !perRow) {
+    return { synced: false, errorMessage: friendlyDbError(perErr?.message) };
+  }
+
+  if (payload.copyActiveStudentsAsArchive) {
+    const [{ data: anakRows }, { data: aspekRows }, { data: templatRows }] =
+      await Promise.all([
+        ctx.supabase.from("anak").select("id_anak, nama_anak"),
+        ctx.supabase
+          .from("aspek_perkembangan")
+          .select("id_aspek, nama_aspek")
+          .order("id_aspek", { ascending: true }),
+        ctx.supabase
+          .from("templat_narasi")
+          .select("id_aspek, capaian, kalimat_templat"),
+      ]);
+
+    for (const anak of anakRows ?? []) {
+      const { data: rapRow } = await ctx.supabase
+        .from("rapor_naratif")
+        .upsert(
+          {
+            id_anak: anak.id_anak,
+            id_periode: perRow.id_periode,
+            status: "disetujui",
+            tanggal_disetujui: `${payload.tanggalSelesai}T10:00:00+07:00`,
+          },
+          { onConflict: "id_anak,id_periode" }
+        )
+        .select("id_rapor")
+        .maybeSingle();
+
+      if (rapRow?.id_rapor && aspekRows && aspekRows.length > 0) {
+        const detailPayload = aspekRows.map((asp) => {
+          const tpl =
+            (templatRows ?? []).find(
+              (t) => t.id_aspek === asp.id_aspek && t.capaian === "BSH"
+            )?.kalimat_templat ??
+            `{nama_anak} menunjukkan perkembangan sesuai harapan pada aspek ${asp.nama_aspek}.`;
+          const sentence = tpl.replace(/\{nama_anak\}/g, anak.nama_anak);
+          return {
+            id_rapor: rapRow.id_rapor,
+            id_aspek: asp.id_aspek,
+            narasi_draf: sentence,
+            narasi_akhir: sentence,
+          };
+        });
+        await ctx.supabase
+          .from("detail_rapor")
+          .upsert(detailPayload, { onConflict: "id_rapor,id_aspek" });
+      }
+    }
+  }
+
+  return { idPeriode: perRow.id_periode, synced: true };
+}
+
+export async function updateHistoricalRaporInSupabase(payload: {
+  idAnak: number;
+  idPeriode: number;
+  status: "draf" | "diajukan" | "disetujui";
+  catatanKepala: string;
+}): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { error } = await ctx.supabase.from("rapor_naratif").upsert(
+    {
+      id_anak: payload.idAnak,
+      id_periode: payload.idPeriode,
+      status: payload.status,
+      catatan_kepala: payload.catatanKepala.trim() || null,
+      tanggal_disetujui:
+        payload.status === "disetujui" ? new Date().toISOString() : null,
+    },
+    { onConflict: "id_anak,id_periode" }
+  );
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function deleteHistoricalRaporInSupabase(
+  idAnak: number,
+  idPeriode: number
+): Promise<boolean> {
+  const ctx = await getActiveContext();
+  if (!ctx) return false;
+  const { error } = await ctx.supabase
+    .from("rapor_naratif")
+    .delete()
+    .eq("id_anak", idAnak)
+    .eq("id_periode", idPeriode);
+  return !error;
+}
+
+export async function fetchRaporByPeriodeForPdfFromSupabase(
+  idAnak: number,
+  idPeriode?: number | null
+): Promise<{
+  tahunAjaran: string;
+  semester: "1" | "2";
+  status: RaporStatus;
+  tanggalDisetujui?: string;
+  detailAspek: RaporAspekNarasi[];
+} | null> {
+  const ctx = await getActiveContext();
+  if (!ctx) return null;
+
+  const targetPeriodeId = idPeriode || ctx.idPeriode;
+  const [{ data: perRow }, { data: rapRow }] = await Promise.all([
+    ctx.supabase
+      .from("periode_penilaian")
+      .select("tahun_ajaran, semester")
+      .eq("id_periode", targetPeriodeId)
+      .maybeSingle(),
+    ctx.supabase
+      .from("rapor_naratif")
+      .select(
+        "status, catatan_kepala, tanggal_disetujui, detail_rapor(narasi_akhir, aspek_perkembangan(nama_aspek))"
+      )
+      .eq("id_anak", idAnak)
+      .eq("id_periode", targetPeriodeId)
+      .maybeSingle(),
+  ]);
+
+  if (!perRow && !rapRow) return null;
+
+  const status: RaporStatus = rapRow
+    ? rapRow.status === "disetujui"
+      ? "disetujui"
+      : rapRow.status === "diajukan"
+        ? "diajukan"
+        : rapRow.catatan_kepala
+          ? "revisi"
+          : "draf"
+    : "draf";
+
+  const detailAspek: RaporAspekNarasi[] =
+    (
+      rapRow?.detail_rapor as unknown as
+        | {
+            narasi_akhir?: string;
+            aspek_perkembangan?: { nama_aspek?: string };
+          }[]
+        | null
+    )?.map((d) => ({
+      aspek: d.aspek_perkembangan?.nama_aspek ?? "Aspek",
+      capaian: "BSH",
+      narasi: d.narasi_akhir ?? "",
+    })) ?? [];
+
+  return {
+    tahunAjaran: perRow?.tahun_ajaran ?? "2026/2027",
+    semester: perRow?.semester === "2" ? "2" : "1",
+    status,
+    tanggalDisetujui: rapRow?.tanggal_disetujui
+      ? new Date(rapRow.tanggal_disetujui).toLocaleDateString("id-ID", {
+          timeZone: "Asia/Jakarta",
+        })
+      : undefined,
+    detailAspek,
+  };
 }
 
 export async function uploadSignatureAndBulkSignRapor(

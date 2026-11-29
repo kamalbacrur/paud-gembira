@@ -123,12 +123,17 @@ export function buildProfileFromEmail(
   peranOverride?: UserRole,
   authMode: "supabase" | "demo" = "demo",
   namaOverride?: string,
-  kelasOverride?: string
+  kelasOverride?: string,
+  usernameOverride?: string
 ): ActiveUserProfile {
   const email = emailRaw.trim().toLowerCase();
   const known = KNOWN_PROFILES[email];
   const peran: UserRole = peranOverride ?? known?.peran ?? "guru";
-  const username = known?.username ?? email.split("@")[0] ?? "pengguna";
+  const username =
+    usernameOverride?.trim() ||
+    known?.username ||
+    email.split("@")[0] ||
+    "pengguna";
 
   const defaultName =
     namaOverride?.trim() ||
@@ -205,13 +210,32 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
     } = await supabase.auth.getUser();
     if (!user?.email) return null;
 
-    const { data: penggunaRow } = await supabase
+    let { data: penggunaRow } = await supabase
       .from("pengguna")
-      .select("id_pengguna, username, email, peran")
+      .select("id_pengguna, username, email, peran, status_aktif")
       .eq("auth_user_id", user.id)
       .maybeSingle();
 
-    let namaGuru: string | undefined;
+    if (!penggunaRow) {
+      const { data: byEmail } = await supabase
+        .from("pengguna")
+        .select("id_pengguna, username, email, peran, status_aktif")
+        .ilike("email", user.email)
+        .maybeSingle();
+      penggunaRow = byEmail ?? null;
+    }
+
+    // Jika akun dinonaktifkan oleh Operator, otomatis akhiri sesi
+    if (penggunaRow && penggunaRow.status_aktif === false) {
+      clearActiveUserProfile();
+      await supabase.auth.signOut();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("pg-account-disabled"));
+      }
+      return null;
+    }
+
+    let namaPenggunaAtauGuru: string | undefined;
     let namaKelas: string | undefined;
 
     if (penggunaRow?.id_pengguna) {
@@ -222,7 +246,7 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
         .maybeSingle();
 
       if (guruRow?.nama_guru) {
-        namaGuru = guruRow.nama_guru;
+        namaPenggunaAtauGuru = guruRow.nama_guru;
         const { data: kelasRow } = await supabase
           .from("kelas")
           .select("nama_kelas")
@@ -231,6 +255,8 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
           .maybeSingle();
         if (kelasRow?.nama_kelas) {
           namaKelas = kelasRow.nama_kelas;
+        } else {
+          namaKelas = "Belum ditentukan";
         }
       }
     }
@@ -240,8 +266,9 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
       penggunaRow?.email ?? user.email,
       peran,
       "supabase",
-      namaGuru,
-      namaKelas
+      namaPenggunaAtauGuru,
+      namaKelas,
+      penggunaRow?.username
     );
     saveActiveUserProfile(profile);
     return profile;

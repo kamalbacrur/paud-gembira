@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import type { AnakCmsItem } from "@/lib/data/cmsStore";
+import type { AnakCmsItem, SemesterHistoryRow } from "@/lib/data/cmsStore";
 import type { RaporItem } from "@/lib/data/guruStore";
 
 export interface AnakImportRow {
@@ -376,5 +376,151 @@ export async function downloadRaporKelasZip(
   triggerBrowserDownload(
     zipBlob,
     `Arsip_Rapor_PAUD_Gembira_${namaKelasLabel.replace(/\s+/g, "_")}.zip`
+  );
+}
+
+export async function downloadRiwayatSemesterExcel(
+  rows: SemesterHistoryRow[],
+  periodeLabel: string
+): Promise<void> {
+  const headers = [
+    "Periode_Semester",
+    "Nomor_Induk",
+    "Nama_Lengkap_Anak",
+    "Jenis_Kelamin",
+    "Tanggal_Lahir",
+    "Kelas",
+    "Wali_Kelas",
+    "Nama_Orang_Tua",
+    "No_Telepon_Orang_Tua",
+    "Status_Rapor",
+    "Tanggal_Disetujui",
+    "Jumlah_Kegiatan",
+    "Jumlah_Observasi",
+    "Jumlah_Karya",
+    "Catatan_Kepala_PAUD",
+    "Ringkasan_Narasi_Perkembangan",
+  ];
+
+  const dataRows = rows.map((r) => {
+    const narasiRingkas =
+      r.detailAspek.length > 0
+        ? r.detailAspek
+            .map((d) => `[${d.aspek} - ${d.capaian}] ${d.narasi}`)
+            .join(" | ")
+        : "-";
+
+    return [
+      `Semester ${r.semester} - ${r.tahunAjaran}`,
+      r.nomorInduk,
+      r.namaAnak,
+      r.jenisKelamin,
+      r.tanggalLahir,
+      r.kelas,
+      r.waliKelas,
+      r.namaOrangTua,
+      r.noTeleponOrtu,
+      r.statusRapor,
+      r.tanggalDisetujui || "-",
+      String(r.kegiatanCount),
+      String(r.observasiCount),
+      String(r.karyaCount),
+      r.catatanKepala || "-",
+      narasiRingkas,
+    ];
+  });
+
+  const safeSheet = `Riwayat_${periodeLabel}`
+    .replace(/[^a-zA-Z0-9_]/g, "_")
+    .slice(0, 31);
+  const safeFile = `Riwayat_Data_Anak_Rapor_${periodeLabel.replace(
+    /[^a-zA-Z0-9_-]/g,
+    "_"
+  )}.xlsx`;
+
+  const blob = await createXlsxBlob([headers, ...dataRows], safeSheet);
+  triggerBrowserDownload(blob, safeFile);
+}
+
+export async function downloadRiwayatSemesterZip(
+  rows: SemesterHistoryRow[],
+  periodeLabel: string
+): Promise<void> {
+  const zip = new JSZip();
+
+  const summaryRows: string[][] = [
+    [
+      "Periode",
+      "Nomor_Induk",
+      "Nama_Anak",
+      "Kelas",
+      "Wali_Kelas",
+      "Status_Rapor",
+      "Tanggal_Disetujui",
+      "Observasi",
+      "Kegiatan",
+    ],
+    ...rows.map((r) => [
+      `Semester ${r.semester} (${r.tahunAjaran})`,
+      r.nomorInduk,
+      r.namaAnak,
+      r.kelas,
+      r.waliKelas,
+      r.statusRapor,
+      r.tanggalDisetujui || "-",
+      String(r.observasiCount),
+      String(r.kegiatanCount),
+    ]),
+  ];
+
+  const rekapXlsx = await createXlsxBlob(summaryRows, "Rekap_Riwayat");
+  zip.file("00_Rekap_Riwayat_Semester.xlsx", rekapXlsx);
+
+  const folder = zip.folder("Dokumen_Arsip_Rapor");
+  for (const r of rows) {
+    const aspekHtml =
+      r.detailAspek.length > 0
+        ? r.detailAspek
+            .map(
+              (d) => `
+      <div style="border:1px solid #E6E8EE;border-radius:10px;padding:14px;margin-bottom:12px;">
+        <div style="font-weight:700;color:#1E2235;margin-bottom:4px;">${escapeXml(d.aspek)} (${escapeXml(d.capaian)})</div>
+        <div style="color:#444;line-height:1.6;">${escapeXml(d.narasi)}</div>
+      </div>`
+            )
+            .join("")
+        : `<p style="color:#6B7085;font-style:italic;">Belum ada dokumen narasi akhir pada periode ini (${escapeXml(r.statusRapor)}).</p>`;
+
+    const htmlDoc = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Arsip Rapor - ${escapeXml(r.namaAnak)}</title>
+</head>
+<body style="font-family:Arial,sans-serif;max-width:720px;margin:32px auto;padding:24px;color:#1E2235;">
+  <h1 style="margin:0 0 4px;color:#4E61F6;">PAUD Gembira RW 06</h1>
+  <p style="margin:0 0 20px;color:#6B7085;">Arsip Laporan Perkembangan Anak · Semester ${escapeXml(r.semester)} Tahun Ajaran ${escapeXml(r.tahunAjaran)}</p>
+  <hr style="border:none;border-top:1px solid #E6E8EE;margin-bottom:20px;" />
+  <table style="width:100%;margin-bottom:24px;font-size:14px;">
+    <tr><td style="padding:4px 0;color:#6B7085;width:160px;">Nama Anak</td><td><strong>${escapeXml(r.namaAnak)}</strong></td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Nomor Induk</td><td>${escapeXml(r.nomorInduk)}</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Kelas / Wali Kelas</td><td>${escapeXml(r.kelas)} (${escapeXml(r.waliKelas)})</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Orang Tua / Wali</td><td>${escapeXml(r.namaOrangTua)}</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Status Rapor</td><td><strong>${escapeXml(r.statusRapor)}</strong></td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Tanggal Disetujui</td><td>${escapeXml(r.tanggalDisetujui || "-")}</td></tr>
+  </table>
+  <h2 style="font-size:16px;margin-bottom:12px;">Capaian Perkembangan Naratif</h2>
+  ${aspekHtml}
+</body>
+</html>`;
+
+    const safeName = r.namaAnak.replace(/[^a-zA-Z0-9_-]/g, "_");
+    folder?.file(`Arsip_Rapor_${r.nomorInduk}_${safeName}.html`, htmlDoc);
+  }
+
+  const zipBlob = await zip.generateAsync({ type: "blob" });
+  triggerBrowserDownload(
+    zipBlob,
+    `Arsip_Rapor_${periodeLabel.replace(/[^a-zA-Z0-9_-]/g, "_")}.zip`
   );
 }

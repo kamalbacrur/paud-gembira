@@ -217,7 +217,7 @@ function DetailKegiatanContent() {
       <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex items-center gap-[12px]">
         <button
           type="button"
-          onClick={() => router.push("/kegiatan/tambah")}
+          onClick={() => router.push(`/kegiatan/tambah?edit=${kegiatan.id}`)}
           className="flex-1 h-[40px] rounded-[12px] border-[1.5px] border-[#4E61F6] text-[14px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE]/50 transition-colors cursor-pointer"
         >
           Ubah
@@ -261,7 +261,7 @@ function DetailKegiatanContent() {
               type="button"
               onClick={() => {
                 setShowActionMenu(false);
-                router.push("/kegiatan/tambah");
+                router.push(`/kegiatan/tambah?edit=${kegiatan.id}`);
               }}
               className="w-full text-left px-[14px] py-[12px] rounded-[12px] text-[15px] font-medium text-[#1E2235] hover:bg-[#F7F8FA] cursor-pointer"
             >

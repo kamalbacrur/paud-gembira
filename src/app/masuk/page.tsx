@@ -155,11 +155,20 @@ function MasukContent() {
         return;
       }
 
-      const { data: profile } = await supabase
+      let { data: profile } = await supabase
         .from("pengguna")
-        .select("id_pengguna, status_aktif, peran, email")
+        .select("id_pengguna, username, status_aktif, peran, email")
         .eq("auth_user_id", data.user.id)
         .maybeSingle();
+
+      if (!profile) {
+        const { data: profileByEmail } = await supabase
+          .from("pengguna")
+          .select("id_pengguna, username, status_aktif, peran, email")
+          .ilike("email", data.user.email ?? email)
+          .maybeSingle();
+        profile = profileByEmail ?? null;
+      }
 
       if (profile && profile.status_aktif === false) {
         await supabase.auth.signOut();
@@ -167,7 +176,7 @@ function MasukContent() {
           type: "disabled",
           title: "Akun sedang dinonaktifkan",
           description:
-            "Akun ini belum bisa dipakai. Hubungi Operator PAUD untuk mengaktifkannya kembali.",
+            "Akun ini sedang dinonaktifkan oleh Operator PAUD. Hubungi Operator sekolah untuk mengaktifkannya kembali.",
         });
         return;
       }
@@ -190,6 +199,8 @@ function MasukContent() {
             .maybeSingle();
           if (kelasRow?.nama_kelas) {
             namaKelas = kelasRow.nama_kelas;
+          } else {
+            namaKelas = "Belum ditentukan";
           }
         }
       }
@@ -208,7 +219,8 @@ function MasukContent() {
           resolvedRole,
           "supabase",
           namaGuru,
-          namaKelas
+          namaKelas,
+          profile?.username
         )
       );
 

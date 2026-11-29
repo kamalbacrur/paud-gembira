@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
@@ -17,26 +17,51 @@ import {
 import {
   hydrateGuruDataFromSupabase,
   syncKegiatanToSupabase,
+  updateKegiatanInSupabase,
 } from "@/lib/supabase/syncService";
 import { getWibIsoDate } from "@/lib/utils/wibDate";
 
-export default function TambahKegiatanPage() {
+function parseWaktuRange(waktuRaw?: string): [string, string] {
+  if (!waktuRaw) return ["08:00", "09:00"];
+  const parts = waktuRaw.split(/[–-]/);
+  const start = (parts[0] ?? "08:00").trim().replace(".", ":").slice(0, 5);
+  const end = (parts[1] ?? "09:00").trim().replace(".", ":").slice(0, 5);
+  return [
+    /^\d{2}:\d{2}$/.test(start) ? start : "08:00",
+    /^\d{2}:\d{2}$/.test(end) ? end : "09:00",
+  ];
+}
+
+function TambahKegiatanContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit");
+
+  const existingTarget = editId
+    ? loadKegiatanList().find((k) => k.id === editId) ?? null
+    : null;
+  const [initStart, initEnd] = parseWaktuRange(existingTarget?.waktu);
 
   const [anakList, setAnakList] = useState<AnakItem[]>(() => loadAnakList());
-  const [judul, setJudul] = useState("");
-  const [tema, setTema] = useState("");
-  const [tanggal, setTanggal] = useState("2026-01-01");
-  const [waktuMulai, setWaktuMulai] = useState("08:00");
-  const [waktuSelesai, setWaktuSelesai] = useState("09:00");
+  const [judul, setJudul] = useState(existingTarget?.judul ?? "");
+  const [tema, setTema] = useState(existingTarget?.tema ?? "");
+  const [tanggal, setTanggal] = useState(
+    existingTarget?.tanggal && /^\d{4}-\d{2}-\d{2}$/.test(existingTarget.tanggal)
+      ? existingTarget.tanggal
+      : "2026-01-01"
+  );
+  const [waktuMulai, setWaktuMulai] = useState(initStart);
+  const [waktuSelesai, setWaktuSelesai] = useState(initEnd);
   const [selectedIds, setSelectedIds] = useState<number[]>(() =>
-    loadAnakList().map((a) => a.id)
+    existingTarget ? existingTarget.pesertaIds : loadAnakList().map((a) => a.id)
   );
   const [showAllAnak, setShowAllAnak] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setTanggal(getWibIsoDate(new Date()));
+      if (!editId) {
+        setTanggal(getWibIsoDate(new Date()));
+      }
     }, 0);
 
     hydrateGuruDataFromSupabase()
@@ -44,15 +69,30 @@ export default function TambahKegiatanPage() {
         if (ok) {
           const fresh = loadAnakList();
           setAnakList(fresh);
-          setSelectedIds((prev) =>
-            prev.length === 0 ? fresh.map((a) => a.id) : prev
-          );
+          if (editId) {
+            const freshTarget = loadKegiatanList().find((k) => k.id === editId);
+            if (freshTarget) {
+              const [s, e] = parseWaktuRange(freshTarget.waktu);
+              setJudul(freshTarget.judul);
+              setTema(freshTarget.tema);
+              if (/^\d{4}-\d{2}-\d{2}$/.test(freshTarget.tanggal)) {
+                setTanggal(freshTarget.tanggal);
+              }
+              setWaktuMulai(s);
+              setWaktuSelesai(e);
+              setSelectedIds(freshTarget.pesertaIds);
+            }
+          } else {
+            setSelectedIds((prev) =>
+              prev.length === 0 ? fresh.map((a) => a.id) : prev
+            );
+          }
         }
       })
       .catch(() => {});
 
     return () => window.clearTimeout(t);
-  }, []);
+  }, [editId]);
 
   const [judulError, setJudulError] = useState("");
   const [temaError, setTemaError] = useState("");
@@ -102,6 +142,29 @@ export default function TambahKegiatanPage() {
       ":",
       "."
     )}`;
+
+    if (editId) {
+      const updatedItem: KegiatanItem = {
+        id: editId,
+        judul: judul.trim(),
+        tema: tema.trim(),
+        tanggal: tanggal.trim() || getWibIsoDate(),
+        waktu: waktuLabel,
+        aspek: existingTarget?.aspek ?? "Seni & Motorik Halus",
+        tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()} (${waktuLabel}).`,
+        status: existingTarget?.status ?? "Berlangsung",
+        isToday: tanggal === getWibIsoDate(),
+        pesertaIds: selectedIds,
+      };
+      await updateKegiatanInSupabase(editId, updatedItem);
+      const nextList = loadKegiatanList().map((k) =>
+        k.id === editId ? updatedItem : k
+      );
+      saveKegiatanList(nextList);
+      router.push(`/kegiatan/${editId}`);
+      return;
+    }
+
     const newItem: KegiatanItem = {
       id: `keg-${Date.now()}`,
       judul: judul.trim(),
@@ -115,9 +178,13 @@ export default function TambahKegiatanPage() {
       pesertaIds: selectedIds,
     };
 
-    await syncKegiatanToSupabase(newItem);
+    const res = await syncKegiatanToSupabase(newItem);
+    const savedItem: KegiatanItem = {
+      ...newItem,
+      id: res.id ?? newItem.id,
+    };
     const existing = loadKegiatanList();
-    saveKegiatanList([newItem, ...existing]);
+    saveKegiatanList([savedItem, ...existing]);
 
     router.push("/kegiatan?tersimpan=1");
   };
@@ -127,17 +194,16 @@ export default function TambahKegiatanPage() {
 
   return (
     <MobileShell>
-      {/* Header */}
       <header className="flex items-center gap-[12px] px-[20px] pt-[16px] pb-[8px]">
         <Link
-          href="/kegiatan"
+          href={editId ? `/kegiatan/${editId}` : "/kegiatan"}
           aria-label="Kembali"
           className="size-[40px] rounded-full bg-white border border-[#E6E8EE] flex items-center justify-center shrink-0 hover:bg-[#F7F8FA]"
         >
           <img src="/icons/nav-arrow-left.svg" alt="" width={20} height={20} />
         </Link>
         <h1 className="text-[18px] font-semibold leading-[26px] text-[#0E0E0E]">
-          Tambah Kegiatan
+          {editId ? "Ubah Kegiatan" : "Tambah Kegiatan"}
         </h1>
       </header>
 
@@ -187,7 +253,6 @@ export default function TambahKegiatanPage() {
             />
           </div>
 
-          {/* Peserta Kegiatan */}
           <div className="flex items-center justify-between pt-[4px]">
             <h2 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
               Peserta kegiatan
@@ -251,11 +316,28 @@ export default function TambahKegiatanPage() {
           </div>
         </div>
 
-        {/* Sticky White Footer */}
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">Simpan Kegiatan</Button>
+          <Button type="submit">
+            {editId ? "Simpan Perubahan" : "Simpan Kegiatan"}
+          </Button>
         </footer>
       </form>
     </MobileShell>
+  );
+}
+
+export default function TambahKegiatanPage() {
+  return (
+    <Suspense
+      fallback={
+        <MobileShell>
+          <div className="flex-1 flex items-center justify-center text-[14px] text-[#646464]">
+            Memuat formulir kegiatan...
+          </div>
+        </MobileShell>
+      }
+    >
+      <TambahKegiatanContent />
+    </Suspense>
   );
 }

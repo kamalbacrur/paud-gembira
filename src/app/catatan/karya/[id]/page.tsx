@@ -2,18 +2,24 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
+import { Button } from "@/components/ui/Button";
 import {
   findAnakById,
   loadKaryaList,
   saveKaryaList,
   type HasilKaryaItem,
 } from "@/lib/data/guruStore";
-import { updateKaryaInSupabase } from "@/lib/supabase/syncService";
+import {
+  deleteKaryaInSupabase,
+  updateKaryaInSupabase,
+} from "@/lib/supabase/syncService";
 
 function DetailKaryaContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
 
   const [karya, setKarya] = useState<HasilKaryaItem | null>(() => {
     const list = loadKaryaList();
@@ -21,6 +27,7 @@ function DetailKaryaContent() {
   });
   const [isEditing, setIsEditing] = useState(false);
   const [draftKet, setDraftKet] = useState(karya?.keterangan ?? "");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   if (!karya) {
     return (
@@ -37,8 +44,7 @@ function DetailKaryaContent() {
     );
   }
 
-  const anak =
-    findAnakById(karya.anakId);
+  const anak = findAnakById(karya.anakId);
 
   const handleSaveNote = async () => {
     const updated = { ...karya, keterangan: draftKet.trim() };
@@ -49,6 +55,13 @@ function DetailKaryaContent() {
     saveKaryaList(nextList);
     setKarya(updated);
     setIsEditing(false);
+  };
+
+  const handleDelete = async () => {
+    await deleteKaryaInSupabase(karya.id);
+    const remaining = loadKaryaList().filter((k) => k.id !== karya.id);
+    saveKaryaList(remaining);
+    router.push("/catatan?tab=karya");
   };
 
   return (
@@ -65,6 +78,14 @@ function DetailKaryaContent() {
         <h1 className="flex-1 text-[18px] font-semibold leading-[26px] text-[#1E2235]">
           Hasil Karya
         </h1>
+        <button
+          type="button"
+          onClick={() => setShowDeleteDialog(true)}
+          aria-label="Hapus karya"
+          className="size-[34px] rounded-full flex items-center justify-center text-[#EE443F] hover:bg-[#FDECEC] cursor-pointer"
+        >
+          <Trash2 className="size-[18px]" />
+        </button>
       </header>
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[24px] flex flex-col gap-[16px]">
@@ -151,7 +172,10 @@ function DetailKaryaContent() {
             </a>
             <button
               type="button"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setDraftKet(karya.keterangan);
+                setIsEditing(true);
+              }}
               className="flex-1 h-[40px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white hover:bg-[#3D50E0] cursor-pointer"
             >
               Ubah Keterangan
@@ -159,17 +183,51 @@ function DetailKaryaContent() {
           </>
         )}
       </footer>
+
+      {showDeleteDialog ? (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[12px]">
+            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
+              Hapus dokumentasi karya?
+            </h3>
+            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+              Hasil karya &ldquo;{karya.judulKarya}&rdquo; milik {anak.nama} akan
+              dihapus permanen dari galeri.
+            </p>
+            <div className="flex flex-col gap-[10px] pt-[4px]">
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="h-[44px] w-full rounded-[12px] bg-[#EE443F] text-white text-[15px] font-semibold hover:bg-[#D63631] cursor-pointer"
+              >
+                Ya, Hapus Karya
+              </button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowDeleteDialog(false)}
+              >
+                Batal
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </MobileShell>
   );
 }
 
-export default function DetailKaryaPage() {
+export default function DetailHasilKaryaPage() {
   return (
     <Suspense
       fallback={
         <MobileShell>
           <div className="flex-1 flex items-center justify-center text-[14px] text-[#646464]">
-            Memuat detail karya...
+            Memuat hasil karya...
           </div>
         </MobileShell>
       }

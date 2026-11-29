@@ -15,13 +15,16 @@ import {
   type KegiatanItem,
   type ObservasiItem,
 } from "@/lib/data/guruStore";
-import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
+import {
+  fetchActivePeriodeFromSupabase,
+  hydrateGuruDataFromSupabase,
+} from "@/lib/supabase/syncService";
 import {
   loadActiveUserProfile,
   refreshActiveUserProfileFromSupabase,
   type ActiveUserProfile,
 } from "@/lib/auth/sessionProfile";
-import { useWibClock } from "@/lib/utils/wibDate";
+import { formatIsoDateToId, useWibClock } from "@/lib/utils/wibDate";
 
 export default function BerandaPage() {
   const [userProfile, setUserProfile] = useState<ActiveUserProfile>(() =>
@@ -37,12 +40,26 @@ export default function BerandaPage() {
   const [anekdotList, setAnekdotList] = useState<AnekdotItem[]>(() =>
     loadAnekdotList()
   );
+  const [activeSemesterLabel, setActiveSemesterLabel] = useState("Semester 1");
+  const [activeDeadlineLabel, setActiveDeadlineLabel] =
+    useState("20 Desember 2026");
   const { greeting: wibGreeting, dateLong: wibDate } = useWibClock();
 
   useEffect(() => {
     refreshActiveUserProfileFromSupabase()
       .then((fresh) => {
         if (fresh) setUserProfile(fresh);
+      })
+      .catch(() => {});
+
+    fetchActivePeriodeFromSupabase()
+      .then((per) => {
+        if (per) {
+          setActiveSemesterLabel(`Semester ${per.semester}`);
+          setActiveDeadlineLabel(
+            formatIsoDateToId(per.tanggalSelesai) || per.tanggalSelesai
+          );
+        }
       })
       .catch(() => {});
 
@@ -113,11 +130,11 @@ export default function BerandaPage() {
             </div>
             <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
               <h2 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
-                Rapor Semester 1 sudah dibuka
+                Rapor {activeSemesterLabel} sudah dibuka
               </h2>
               <p className="text-[14px] leading-[20px] text-[#646464]">
                 Draf rapor bisa disusun otomatis dari catatan yang sudah ada. Batas
-                pengumpulan 20 Desember 2026.
+                pengumpulan {activeDeadlineLabel}.
               </p>
             </div>
           </div>
