@@ -212,16 +212,22 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
 
     let { data: penggunaRow } = await supabase
       .from("pengguna")
-      .select("id_pengguna, username, email, peran, status_aktif")
+      .select("id_pengguna, username, email, password, peran, status_aktif")
       .eq("auth_user_id", user.id)
       .maybeSingle();
 
     if (!penggunaRow) {
       const { data: byEmail } = await supabase
         .from("pengguna")
-        .select("id_pengguna, username, email, peran, status_aktif")
+        .select("id_pengguna, auth_user_id, username, email, password, peran, status_aktif")
         .ilike("email", user.email)
         .maybeSingle();
+      if (byEmail && !byEmail.auth_user_id) {
+        await supabase
+          .from("pengguna")
+          .update({ auth_user_id: user.id })
+          .eq("id_pengguna", byEmail.id_pengguna);
+      }
       penggunaRow = byEmail ?? null;
     }
 
@@ -235,7 +241,13 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
       return null;
     }
 
-    let namaPenggunaAtauGuru: string | undefined;
+    const encodedDisplayName =
+      penggunaRow?.password &&
+      penggunaRow.password.startsWith("managed-by-supabase-auth::")
+        ? penggunaRow.password.slice("managed-by-supabase-auth::".length).trim()
+        : undefined;
+
+    let namaPenggunaAtauGuru: string | undefined = encodedDisplayName;
     let namaKelas: string | undefined;
 
     if (penggunaRow?.id_pengguna) {

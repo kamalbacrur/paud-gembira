@@ -1,4 +1,8 @@
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  createClient,
+  createIsolatedAuthClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
 import { computeInitials } from "@/lib/auth/sessionProfile";
 import { formatIsoDateToId, getWibIsoDate } from "@/lib/utils/wibDate";
@@ -219,11 +223,28 @@ async function getActiveContext(): Promise<ActiveContext | null> {
     let ownGuruId: number | null = null;
     let ownKelasId: number | null = null;
 
-    const { data: penggunaRow } = await supabase
+    let { data: penggunaRow } = await supabase
       .from("pengguna")
       .select("id_pengguna")
       .eq("auth_user_id", session.user.id)
       .maybeSingle();
+
+    if (!penggunaRow && session.user.email) {
+      const { data: byEmail } = await supabase
+        .from("pengguna")
+        .select("id_pengguna, auth_user_id")
+        .ilike("email", session.user.email)
+        .maybeSingle();
+      if (byEmail) {
+        if (!byEmail.auth_user_id) {
+          await supabase
+            .from("pengguna")
+            .update({ auth_user_id: session.user.id })
+            .eq("id_pengguna", byEmail.id_pengguna);
+        }
+        penggunaRow = { id_pengguna: byEmail.id_pengguna };
+      }
+    }
 
     if (penggunaRow?.id_pengguna) {
       const { data: ownGuru } = await supabase
@@ -1678,20 +1699,97 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
   });
 }
 
+const DISPLAY_NAME_PREFIX = "managed-by-supabase-auth::";
+
+function encodeAuthPlaceholderWithName(nama?: string): string {
+  const clean = nama?.trim();
+  return clean ? `${DISPLAY_NAME_PREFIX}${clean}` : "managed-by-supabase-auth";
+}
+
+function decodeDisplayNameFromPlaceholder(raw?: string | null): string | undefined {
+  if (!raw || !raw.startsWith(DISPLAY_NAME_PREFIX)) return undefined;
+  const extracted = raw.slice(DISPLAY_NAME_PREFIX.length).trim();
+  return extracted || undefined;
+}
+
+async function registerSupabaseAuthUserIsolated(
+  email: string,
+  password: string,
+  meta: { nama: string; peran: string }
+): Promise<{
+  authUserId?: string;
+  needsEmailConfirm?: boolean;
+  errorMessage?: string;
+}> {
+  const isolated = createIsolatedAuthClient();
+  if (!isolated) {
+    return { errorMessage: "Konfigurasi Supabase belum tersedia." };
+  }
+
+  const { data, error } = await isolated.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: meta.nama,
+        role: meta.peran,
+      },
+    },
+  });
+
+  if (error) {
+    const lower = error.message.toLowerCase();
+    // Jika email sudah ada di auth.users sebelumnya, tetap izinkan tautan ke public.pengguna
+    if (lower.includes("already registered") || lower.includes("already exists")) {
+      return {};
+    }
+    if (lower.includes("password should be at least")) {
+      return { errorMessage: "Kata sandi awal minimal harus 6 karakter." };
+    }
+    if (lower.includes("rate limit")) {
+      return {
+        errorMessage:
+          "Batas pembuatan akun baru per jam dari Supabase Auth tercapai. Tunggu beberapa saat atau nonaktifkan Confirm Email di Supabase Dashboard.",
+      };
+    }
+    return { errorMessage: error.message };
+  }
+
+  const needsEmailConfirm = Boolean(data.user && !data.session);
+  return {
+    authUserId: data.user?.id,
+    needsEmailConfirm,
+  };
+}
+
 export async function createGuruInSupabase(payload: {
   nama: string;
   email: string;
+  password?: string;
   nip?: string;
   noTelepon?: string;
   kelas?: string;
-}): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
+}): Promise<{
+  id?: number;
+  synced: boolean;
+  needsEmailConfirm?: boolean;
+  errorMessage?: string;
+}> {
   const ctx = await getActiveContext();
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
   const cleanNama = payload.nama.trim();
   const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanPassword = payload.password?.trim() || "paud123";
   const cleanNip = payload.nip?.trim() ?? "";
-  const baseUsername = cleanEmail.split("@")[0].toLowerCase();
+  const baseUsername = cleanEmail.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "");
+
+  if (cleanPassword.length < 6) {
+    return {
+      synced: false,
+      errorMessage: "Kata sandi awal minimal 6 karakter.",
+    };
+  }
 
   // Validasi ketat duplikasi Email, NIP, dan Nama Guru sebelum menyimpan
   const [{ data: existingUsers }, { data: existingGurus }] = await Promise.all([
@@ -1739,20 +1837,33 @@ export async function createGuruInSupabase(payload: {
   }
 
   let idPengguna = matchedUserByEmail?.id_pengguna;
+  let needsEmailConfirm = false;
+
   if (!idPengguna) {
+    const authRes = await registerSupabaseAuthUserIsolated(
+      cleanEmail,
+      cleanPassword,
+      { nama: cleanNama, peran: "guru" }
+    );
+    if (authRes.errorMessage) {
+      return { synced: false, errorMessage: authRes.errorMessage };
+    }
+    needsEmailConfirm = Boolean(authRes.needsEmailConfirm);
+
     const usernameTaken = (existingUsers ?? []).some(
       (u) => u.username.toLowerCase() === baseUsername
     );
     const finalUsername = usernameTaken
       ? `${baseUsername}_${Date.now().toString().slice(-4)}`
-      : baseUsername;
+      : baseUsername || `guru_${Date.now().toString().slice(-4)}`;
 
     const { data: userRow, error: userErr } = await ctx.supabase
       .from("pengguna")
       .insert({
+        auth_user_id: authRes.authUserId ?? null,
         username: finalUsername,
         email: cleanEmail,
-        password: "managed-by-supabase-auth",
+        password: encodeAuthPlaceholderWithName(cleanNama),
         peran: "guru",
         status_aktif: true,
       })
@@ -1788,7 +1899,7 @@ export async function createGuruInSupabase(payload: {
       .eq("id_kelas", idKelas);
   }
 
-  return { id: guruRow.id_guru, synced: true };
+  return { id: guruRow.id_guru, synced: true, needsEmailConfirm };
 }
 
 export async function updateGuruInSupabase(
@@ -2444,8 +2555,11 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
 
   const { data } = await ctx.supabase
     .from("pengguna")
-    .select("id_pengguna, username, email, peran, status_aktif, guru(nama_guru)")
-    .order("peran", { ascending: true });
+    .select(
+      "id_pengguna, username, email, password, peran, status_aktif, guru(nama_guru)"
+    )
+    .order("peran", { ascending: true })
+    .order("id_pengguna", { ascending: true });
 
   return (data ?? []).map((u) => {
     const gObj = u.guru as unknown as
@@ -2453,6 +2567,7 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
       | { nama_guru?: string }[]
       | null;
     const guruName = Array.isArray(gObj) ? gObj[0]?.nama_guru : gObj?.nama_guru;
+    const encodedName = decodeDisplayNameFromPlaceholder(u.password);
     const fallbackName =
       u.peran === "operator"
         ? "Operator PAUD"
@@ -2463,12 +2578,234 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
     return {
       id: u.id_pengguna,
       username: u.username,
-      nama: guruName ?? fallbackName,
+      nama: guruName ?? encodedName ?? fallbackName,
       email: u.email ?? "-",
       peran: u.peran as PenggunaCmsItem["peran"],
       statusAktif: u.status_aktif,
     };
   });
+}
+
+export async function createPenggunaInSupabase(payload: {
+  nama: string;
+  email: string;
+  username: string;
+  password: string;
+  peran: PenggunaCmsItem["peran"];
+  nip?: string;
+  noTelepon?: string;
+  kelasAwal?: string;
+}): Promise<{
+  id?: number;
+  synced: boolean;
+  needsEmailConfirm?: boolean;
+  errorMessage?: string;
+}> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanNama = payload.nama.trim();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanUsername = payload.username
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  const cleanPassword = payload.password.trim();
+  const cleanNip = payload.nip?.trim() ?? "";
+
+  if (!cleanNama || !cleanEmail || !cleanUsername || !cleanPassword) {
+    return {
+      synced: false,
+      errorMessage: "Nama lengkap, email, username, dan kata sandi wajib diisi.",
+    };
+  }
+  if (!cleanEmail.includes("@")) {
+    return {
+      synced: false,
+      errorMessage: "Format alamat email belum valid (contoh: nama@gmail.com).",
+    };
+  }
+  if (cleanPassword.length < 6) {
+    return {
+      synced: false,
+      errorMessage: "Kata sandi minimal 6 karakter (ketentuan Supabase Auth).",
+    };
+  }
+
+  const [{ data: existingUsers }, { data: existingGurus }] = await Promise.all([
+    ctx.supabase.from("pengguna").select("id_pengguna, email, username"),
+    ctx.supabase.from("guru").select("id_guru, nip, nama_guru"),
+  ]);
+
+  if (
+    (existingUsers ?? []).some(
+      (u) => (u.email ?? "").trim().toLowerCase() === cleanEmail
+    )
+  ) {
+    return {
+      synced: false,
+      errorMessage: `Email "${cleanEmail}" sudah terdaftar pada akun pengguna lain.`,
+    };
+  }
+
+  if (
+    (existingUsers ?? []).some(
+      (u) => u.username.trim().toLowerCase() === cleanUsername
+    )
+  ) {
+    return {
+      synced: false,
+      errorMessage: `Username "${cleanUsername}" sudah digunakan. Pilih username lain.`,
+    };
+  }
+
+  if (payload.peran === "guru") {
+    const dupGuruNama = (existingGurus ?? []).find(
+      (g) => g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+    );
+    if (dupGuruNama) {
+      return {
+        synced: false,
+        errorMessage: `Guru dengan nama "${cleanNama}" sudah terdaftar di Data Guru.`,
+      };
+    }
+    if (cleanNip && cleanNip !== "-") {
+      const normNip = cleanNip.replace(/\s+/g, "");
+      const dupNip = (existingGurus ?? []).find(
+        (g) => (g.nip ?? "").replace(/\s+/g, "") === normNip
+      );
+      if (dupNip) {
+        return {
+          synced: false,
+          errorMessage: `NIP "${cleanNip}" sudah dipakai oleh ${dupNip.nama_guru}.`,
+        };
+      }
+    }
+  }
+
+  // 1. Daftarkan kredensial ke Supabase Auth tanpa memutus sesi Operator
+  const authRes = await registerSupabaseAuthUserIsolated(
+    cleanEmail,
+    cleanPassword,
+    { nama: cleanNama, peran: payload.peran }
+  );
+  if (authRes.errorMessage) {
+    return { synced: false, errorMessage: authRes.errorMessage };
+  }
+
+  // 2. Simpan ke tabel public.pengguna
+  const { data: userRow, error: userErr } = await ctx.supabase
+    .from("pengguna")
+    .insert({
+      auth_user_id: authRes.authUserId ?? null,
+      username: cleanUsername,
+      email: cleanEmail,
+      password: encodeAuthPlaceholderWithName(cleanNama),
+      peran: payload.peran,
+      status_aktif: true,
+    })
+    .select("id_pengguna")
+    .single();
+
+  if (userErr || !userRow) {
+    return { synced: false, errorMessage: friendlyDbError(userErr?.message) };
+  }
+
+  // 3. Jika peran adalah Guru, otomatis buat profil di public.guru & hubungkan kelas bila dipilih
+  if (payload.peran === "guru") {
+    const { data: guruRow, error: guruErr } = await ctx.supabase
+      .from("guru")
+      .insert({
+        id_pengguna: userRow.id_pengguna,
+        nip: cleanNip || `NIP-${Date.now().toString().slice(-6)}`,
+        nama_guru: cleanNama,
+        no_telepon: payload.noTelepon?.trim() || "-",
+      })
+      .select("id_guru")
+      .single();
+
+    if (guruErr) {
+      return { synced: false, errorMessage: friendlyDbError(guruErr.message) };
+    }
+
+    if (guruRow?.id_guru && payload.kelasAwal?.trim()) {
+      const idKelas = await ensureKelasIdByName(ctx, payload.kelasAwal.trim());
+      await ctx.supabase
+        .from("kelas")
+        .update({ id_guru: guruRow.id_guru })
+        .eq("id_kelas", idKelas);
+    }
+  }
+
+  return {
+    id: userRow.id_pengguna,
+    synced: true,
+    needsEmailConfirm: Boolean(authRes.needsEmailConfirm),
+  };
+}
+
+export async function deletePenggunaInSupabase(
+  idPengguna: number
+): Promise<{ deleted: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { data: allUsers } = await ctx.supabase
+    .from("pengguna")
+    .select("id_pengguna, email, peran, status_aktif");
+
+  const target = (allUsers ?? []).find((u) => u.id_pengguna === idPengguna);
+  if (!target) {
+    return { deleted: false, errorMessage: "Akun pengguna tidak ditemukan." };
+  }
+
+  if (
+    target.email &&
+    ctx.userEmail &&
+    target.email.toLowerCase() === ctx.userEmail.toLowerCase()
+  ) {
+    return {
+      deleted: false,
+      errorMessage:
+        "Anda tidak dapat menghapus akun Operator yang sedang Anda gunakan saat ini.",
+    };
+  }
+
+  if (target.peran === "operator" && target.status_aktif) {
+    const activeOperators = (allUsers ?? []).filter(
+      (u) => u.peran === "operator" && u.status_aktif
+    ).length;
+    if (activeOperators <= 1) {
+      return {
+        deleted: false,
+        errorMessage: "Operator aktif terakhir tidak dapat dihapus.",
+      };
+    }
+  }
+
+  // Jika pengguna ini juga memiliki profil guru, bersihkan relasi guru secara aman dulu
+  const { data: guruRow } = await ctx.supabase
+    .from("guru")
+    .select("id_guru")
+    .eq("id_pengguna", idPengguna)
+    .maybeSingle();
+
+  if (guruRow?.id_guru) {
+    const guruDel = await deleteGuruInSupabase(guruRow.id_guru);
+    if (!guruDel.deleted) {
+      return { deleted: false, errorMessage: guruDel.errorMessage };
+    }
+  }
+
+  const { error } = await ctx.supabase
+    .from("pengguna")
+    .delete()
+    .eq("id_pengguna", idPengguna);
+
+  if (error) {
+    return { deleted: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { deleted: true };
 }
 
 export async function updatePenggunaInSupabase(
@@ -2541,6 +2878,7 @@ export async function updatePenggunaInSupabase(
       username: cleanUsername,
       peran: payload.peran,
       status_aktif: payload.statusAktif,
+      password: encodeAuthPlaceholderWithName(cleanNama),
     })
     .eq("id_pengguna", idPengguna);
 

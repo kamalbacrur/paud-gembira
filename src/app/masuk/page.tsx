@@ -157,16 +157,24 @@ function MasukContent() {
 
       let { data: profile } = await supabase
         .from("pengguna")
-        .select("id_pengguna, username, status_aktif, peran, email")
+        .select("id_pengguna, auth_user_id, username, password, status_aktif, peran, email")
         .eq("auth_user_id", data.user.id)
         .maybeSingle();
 
       if (!profile) {
         const { data: profileByEmail } = await supabase
           .from("pengguna")
-          .select("id_pengguna, username, status_aktif, peran, email")
+          .select(
+            "id_pengguna, auth_user_id, username, password, status_aktif, peran, email"
+          )
           .ilike("email", data.user.email ?? email)
           .maybeSingle();
+        if (profileByEmail && !profileByEmail.auth_user_id) {
+          await supabase
+            .from("pengguna")
+            .update({ auth_user_id: data.user.id })
+            .eq("id_pengguna", profileByEmail.id_pengguna);
+        }
         profile = profileByEmail ?? null;
       }
 
@@ -181,7 +189,13 @@ function MasukContent() {
         return;
       }
 
-      let namaGuru: string | undefined;
+      const encodedDisplayName =
+        profile?.password &&
+        profile.password.startsWith("managed-by-supabase-auth::")
+          ? profile.password.slice("managed-by-supabase-auth::".length).trim()
+          : undefined;
+
+      let namaGuru: string | undefined = encodedDisplayName;
       let namaKelas: string | undefined;
       if (profile?.id_pengguna) {
         const { data: guruRow } = await supabase

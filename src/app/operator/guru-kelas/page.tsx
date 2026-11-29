@@ -30,6 +30,7 @@ export default function OperatorGuruKelasPage() {
   const [editingGuru, setEditingGuru] = useState<GuruCmsItem | null>(null);
   const [namaGuru, setNamaGuru] = useState("");
   const [emailGuru, setEmailGuru] = useState("");
+  const [passwordGuru, setPasswordGuru] = useState("paud123");
   const [nipGuru, setNipGuru] = useState("");
   const [noTelpGuru, setNoTelpGuru] = useState("");
   const [statusAktifGuru, setStatusAktifGuru] = useState(true);
@@ -74,6 +75,7 @@ export default function OperatorGuruKelasPage() {
     setEditingGuru(null);
     setNamaGuru("");
     setEmailGuru("");
+    setPasswordGuru("paud123");
     setNipGuru("");
     setNoTelpGuru("");
     setStatusAktifGuru(true);
@@ -124,6 +126,7 @@ export default function OperatorGuruKelasPage() {
         const res = await createGuruInSupabase({
           nama: namaGuru.trim(),
           email: emailGuru.trim(),
+          password: passwordGuru.trim(),
           nip: nipGuru.trim(),
           noTelepon: noTelpGuru.trim(),
           kelas: initialKelasGuru.trim() || undefined,
@@ -134,7 +137,9 @@ export default function OperatorGuruKelasPage() {
         }
         await reloadAll();
         setShowGuruModal(false);
-        setBanner(`Data guru "${namaGuru.trim()}" berhasil ditambahkan ke Supabase.`);
+        setBanner(
+          `Data guru "${namaGuru.trim()}" & akun pengguna berhasil didaftarkan ke Supabase.`
+        );
       }
     } finally {
       setIsSavingGuru(false);
@@ -529,13 +534,22 @@ export default function OperatorGuruKelasPage() {
                 </div>
               </div>
             ) : (
-              <Input
-                label="Email Akun Guru"
-                type="email"
-                placeholder="marsuli@gmail.com"
-                value={emailGuru}
-                onChange={(e) => setEmailGuru(e.target.value)}
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+                <Input
+                  label="Email Akun Guru"
+                  type="email"
+                  placeholder="marsuli@gmail.com"
+                  value={emailGuru}
+                  onChange={(e) => setEmailGuru(e.target.value)}
+                />
+                <Input
+                  label="Kata Sandi Awal"
+                  type="text"
+                  placeholder="Min. 6 karakter"
+                  value={passwordGuru}
+                  onChange={(e) => setPasswordGuru(e.target.value)}
+                />
+              </div>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
