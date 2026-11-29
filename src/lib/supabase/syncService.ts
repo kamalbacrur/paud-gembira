@@ -680,7 +680,12 @@ export async function syncHasilKaryaToSupabase(
   item: HasilKaryaItem,
   rawFile?: File | null,
   tanggalUnggahIso?: string
-): Promise<{ id?: string; synced: boolean; signedUrl?: string }> {
+): Promise<{
+  id?: string;
+  synced: boolean;
+  signedUrl?: string;
+  errorMessage?: string;
+}> {
   const ctx = await getActiveContext();
   if (!ctx) {
     if (!isOnline()) {
@@ -693,24 +698,68 @@ export async function syncHasilKaryaToSupabase(
         keterangan: item.keterangan,
       });
     }
-    return { synced: false };
+    return {
+      synced: false,
+      errorMessage: isOnline()
+        ? "Sesi login Supabase tidak aktif. Silakan masuk ulang."
+        : undefined,
+    };
   }
 
-  let filePath = `anak-${item.anakId}/${Date.now()}-${item.namaFile.replace(
-    /[^a-zA-Z0-9._-]/g,
-    "_"
-  )}`;
+  const rawExt = (item.namaFile.split(".").pop() || "jpg")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const safeBase = item.namaFile
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 48);
+  let filePath = `anak-${item.anakId}/${Date.now()}-${safeBase || "karya"}.${
+    rawExt || "jpg"
+  }`;
   let signedUrl: string | undefined;
 
   if (rawFile) {
-    const { data: uploaded, error: uploadError } = await ctx.supabase.storage
+    const contentType =
+      rawFile.type ||
+      (rawExt === "pdf"
+        ? "application/pdf"
+        : rawExt === "png"
+          ? "image/png"
+          : "image/jpeg");
+
+    let { data: uploaded, error: uploadError } = await ctx.supabase.storage
       .from("hasil-karya")
       .upload(filePath, rawFile, {
         cacheControl: "3600",
-        upsert: false,
+        upsert: true,
+        contentType,
       });
 
-    if (!uploadError && uploaded?.path) {
+    // Jika bucket belum dibuat di proyek Supabase, coba buat otomatis lalu unggah ulang
+    if (
+      uploadError &&
+      uploadError.message.toLowerCase().includes("bucket not found")
+    ) {
+      await ctx.supabase.storage.createBucket("hasil-karya", { public: false });
+      const retryUpload = await ctx.supabase.storage
+        .from("hasil-karya")
+        .upload(filePath, rawFile, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType,
+        });
+      uploaded = retryUpload.data;
+      uploadError = retryUpload.error;
+    }
+
+    if (uploadError) {
+      return {
+        synced: false,
+        errorMessage: `Gagal mengunggah berkas ke Storage Supabase: ${uploadError.message}`,
+      };
+    }
+
+    if (uploaded?.path) {
       filePath = uploaded.path;
       const { data: signed } = await ctx.supabase.storage
         .from("hasil-karya")
@@ -729,7 +778,11 @@ export async function syncHasilKaryaToSupabase(
       file_dokumentasi: filePath,
       keterangan: item.keterangan,
     });
-    return { synced: false, signedUrl };
+    return {
+      synced: false,
+      signedUrl,
+      errorMessage: "Belum dapat menyiapkan data peserta kegiatan untuk anak ini.",
+    };
   }
 
   const insertPayload: Record<string, unknown> = {
@@ -757,7 +810,11 @@ export async function syncHasilKaryaToSupabase(
       file_dokumentasi: filePath,
       keterangan: item.keterangan,
     });
-    return { synced: false, signedUrl };
+    return {
+      synced: false,
+      signedUrl,
+      errorMessage: friendlyDbError(error.message),
+    };
   }
 
   return {

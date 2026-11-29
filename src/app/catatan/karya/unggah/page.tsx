@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import { Sparkles, Trash2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
@@ -26,9 +26,13 @@ import {
   getWibHtmlTime,
   getWibIsoDate,
 } from "@/lib/utils/wibDate";
+import {
+  compressImageSmart,
+  detectFileKind,
+  formatFileSizeId,
+} from "@/lib/utils/imageCompressor";
 
-const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 export default function UnggahHasilKaryaPage() {
   const router = useRouter();
@@ -69,10 +73,12 @@ export default function UnggahHasilKaryaPage() {
   const [selectedFile, setSelectedFile] = useState<{
     name: string;
     sizeMb: string;
+    compressedNote?: string;
     previewUrl?: string;
     rawFile?: File;
     status: "ready" | "too-large" | "unsupported";
   } | null>(null);
+  const [isCompressing, setIsCompressing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [errorAlert, setErrorAlert] = useState<{
     title: string;
@@ -80,7 +86,8 @@ export default function UnggahHasilKaryaPage() {
   } | null>(null);
   const [judulError, setJudulError] = useState("");
 
-  const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
+  const selectedAnak: AnakItem =
+    anakList.find((a) => a.id === selectedAnakId) ??
     anakList[0] ?? {
       id: 0,
       inisial: "—",
@@ -89,67 +96,116 @@ export default function UnggahHasilKaryaPage() {
       usia: "-",
     };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     setErrorAlert(null);
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace(".", ",");
+    const kind = detectFileKind(file);
+    const originalSizeStr = formatFileSizeId(file.size);
 
-    // Layar 3.14 Format file tidak didukung
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    // Format tidak didukung (selain gambar & PDF)
+    if (kind === "unsupported") {
       setSelectedFile({
         name: file.name,
-        sizeMb: `${sizeMb} MB`,
+        sizeMb: originalSizeStr,
         status: "unsupported",
       });
       setErrorAlert({
         title: "Format file belum didukung",
         description:
-          "Pilih foto JPG, PNG, atau dokumen PDF agar bisa disimpan dengan rapi.",
+          "Pilih foto kamera (JPG, PNG, WEBP) atau dokumen PDF agar dapat disimpan dengan rapi.",
       });
       return;
     }
 
-    // Layar 3.4 Ukuran file terlalu besar
-    if (file.size > MAX_BYTES) {
+    // Khusus PDF: batas maksimal 5 MB
+    if (kind === "pdf") {
+      if (file.size > MAX_PDF_BYTES) {
+        setSelectedFile({
+          name: file.name,
+          sizeMb: originalSizeStr,
+          status: "too-large",
+        });
+        setErrorAlert({
+          title: "Ukuran dokumen PDF terlalu besar",
+          description:
+            "Maksimal ukuran dokumen PDF adalah 5 MB. Untuk foto kamera > 5 MB, pilih berkas foto langsung agar otomatis dikompres.",
+        });
+        return;
+      }
+
       setSelectedFile({
         name: file.name,
-        sizeMb: `${sizeMb} MB`,
-        status: "too-large",
+        sizeMb: originalSizeStr,
+        rawFile: file,
+        status: "ready",
       });
-      setErrorAlert({
-        title: "Ukuran file terlalu besar",
-        description: "Maksimal ukuran file 5 MB. Coba kecilkan foto, lalu unggah lagi.",
-      });
+
+      if (!judulKarya.trim()) {
+        setJudulKarya(file.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "));
+      }
       return;
     }
 
-    const previewUrl = file.type.startsWith("image/")
-      ? URL.createObjectURL(file)
-      : undefined;
+    // Khusus Gambar: foto di atas 5 MB (atau > 2 MB) tidak ditolak, melainkan otomatis dikompres ke 500 KB - 2 MB kualitas HD
+    setIsCompressing(true);
+    try {
+      const compressed = await compressImageSmart(file);
+      const previewUrl = URL.createObjectURL(compressed.file);
 
-    setSelectedFile({
-      name: file.name,
-      sizeMb: `${sizeMb} MB`,
-      previewUrl,
-      rawFile: file,
-      status: "ready",
-    });
+      setSelectedFile({
+        name: compressed.file.name,
+        sizeMb: compressed.finalSizeLabel,
+        compressedNote: compressed.wasCompressed
+          ? `Dikompres otomatis dari ${compressed.originalSizeLabel} (Kualitas HD terjaga)`
+          : undefined,
+        previewUrl,
+        rawFile: compressed.file,
+        status: "ready",
+      });
 
-    if (!judulKarya.trim()) {
-      setJudulKarya(file.name.replace(/\.[^.]+$/, "").replace(/[-_]/g, " "));
+      if (!judulKarya.trim()) {
+        setJudulKarya(
+          file.name
+            .replace(/\.[^.]+$/, "")
+            .replace(/[-_]/g, " ")
+            .slice(0, 60)
+        );
+      }
+    } catch {
+      setErrorAlert({
+        title: "Gagal memproses foto",
+        description:
+          "Format foto kamera ini tidak dapat dibaca oleh browser. Coba gunakan foto berformat JPG atau PNG.",
+      });
+    } finally {
+      setIsCompressing(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setJudulError("");
+    setErrorAlert(null);
+
+    if (isCompressing) return;
 
     if (!selectedFile || selectedFile.status !== "ready") {
       setErrorAlert({
         title: "Foto karya belum dipilih",
-        description: "Pilih foto JPG, PNG, atau PDF maksimal 5 MB terlebih dahulu.",
+        description:
+          "Ambil atau pilih foto karya anak (JPG/PNG) atau dokumen PDF terlebih dahulu.",
+      });
+      return;
+    }
+
+    if (selectedAnak.id === 0) {
+      setErrorAlert({
+        title: "Belum ada data anak",
+        description:
+          "Tambahkan data anak melalui Operator CMS terlebih dahulu sebelum mengunggah karya.",
       });
       return;
     }
@@ -166,6 +222,8 @@ export default function UnggahHasilKaryaPage() {
       const tanggalUnggahIso = `${cleanTanggal}T${cleanWaktu}:00+07:00`;
       const formattedLabel =
         formatIsoDateToId(cleanTanggal) || getWibDateShort();
+      const onlineNow =
+        typeof navigator === "undefined" ? true : navigator.onLine;
 
       const newKarya: HasilKaryaItem = {
         id: `kry-${Date.now()}`,
@@ -180,7 +238,7 @@ export default function UnggahHasilKaryaPage() {
           `${selectedAnak.nama} menyelesaikan karya ${judulKarya.trim()} dengan antusias.`,
         tanggalLabel: `${formattedLabel} · ${cleanWaktu.replace(":", ".")}`,
         aspek: "Seni & Motorik Halus",
-        synced: typeof navigator === "undefined" ? true : navigator.onLine,
+        synced: onlineNow,
       };
 
       const result = await syncHasilKaryaToSupabase(
@@ -188,8 +246,19 @@ export default function UnggahHasilKaryaPage() {
         selectedFile.rawFile,
         tanggalUnggahIso
       );
+
+      // Jika sedang online tetapi server menolak unggahan, tampilkan pesan jelas agar guru tahu penyebabnya
+      if (onlineNow && !result.synced && result.errorMessage) {
+        setErrorAlert({
+          title: "Unggahan ke server belum berhasil",
+          description: result.errorMessage,
+        });
+        return;
+      }
+
       const savedKarya: HasilKaryaItem = {
         ...newKarya,
+        id: result.id ?? newKarya.id,
         previewUrl: result.signedUrl ?? newKarya.previewUrl,
         synced: result.synced,
       };
@@ -257,27 +326,30 @@ export default function UnggahHasilKaryaPage() {
           {/* Dropzone 3.3 */}
           <button
             type="button"
+            disabled={isCompressing}
             onClick={() => fileInputRef.current?.click()}
-            className="w-full rounded-[16px] border-[1.5px] border-dashed border-[#4E61F6]/50 bg-[#EEF0FE]/45 px-[16px] py-[22px] flex flex-col items-center justify-center gap-[6px] hover:bg-[#EEF0FE]/80 transition-colors cursor-pointer"
+            className="w-full rounded-[16px] border-[1.5px] border-dashed border-[#4E61F6]/50 bg-[#EEF0FE]/45 px-[16px] py-[22px] flex flex-col items-center justify-center gap-[6px] hover:bg-[#EEF0FE]/80 transition-colors cursor-pointer disabled:opacity-60"
           >
             <img src="/icons/cloud-upload.svg" alt="" width={32} height={32} />
             <span className="text-[15px] font-semibold leading-[22px] text-[#1E2235]">
-              Ketuk untuk ambil foto atau pilih file
+              {isCompressing
+                ? "Mengoptimalkan foto resolusi tinggi..."
+                : "Ketuk untuk ambil foto atau pilih file"}
             </span>
-            <span className="text-[13px] leading-[18px] text-[#6B7085]">
-              JPG, PNG, atau PDF · maksimal 5 MB
+            <span className="text-[12px] leading-[18px] text-[#6B7085] text-center">
+              Foto &gt; 5 MB otomatis dikompres (500 KB–2 MB HD) · PDF maks. 5 MB
             </span>
           </button>
 
           <input
             ref={fileInputRef}
             type="file"
-            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+            accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
             onChange={handleFileChange}
             className="hidden"
           />
 
-          {/* File terpilih / status error 3.4 & 3.14 */}
+          {/* File terpilih / status */}
           {selectedFile ? (
             <div
               className={`bg-white border rounded-[14px] p-[12px] flex items-center gap-[12px] ${
@@ -287,7 +359,7 @@ export default function UnggahHasilKaryaPage() {
               }`}
             >
               <div
-                className={`size-[44px] rounded-[10px] overflow-hidden flex items-center justify-center shrink-0 ${
+                className={`size-[46px] rounded-[10px] overflow-hidden flex items-center justify-center shrink-0 ${
                   selectedFile.status === "ready" ? "bg-[#EEF0FE]" : "bg-[#FDECEC]"
                 }`}
               >
@@ -306,9 +378,9 @@ export default function UnggahHasilKaryaPage() {
                   {selectedFile.name}
                 </p>
                 <p
-                  className={`text-[12px] ${
+                  className={`text-[12px] font-medium ${
                     selectedFile.status === "ready"
-                      ? "text-[#43B75D]"
+                      ? "text-[#2B8A44]"
                       : "text-[#EE443F]"
                   }`}
                 >
@@ -319,6 +391,12 @@ export default function UnggahHasilKaryaPage() {
                       ? "Terlalu besar"
                       : "Format tidak didukung"}
                 </p>
+                {selectedFile.compressedNote ? (
+                  <p className="text-[11px] text-[#4E61F6] font-medium flex items-center gap-[4px] mt-[2px]">
+                    <Sparkles className="size-[12px] shrink-0" />
+                    <span className="truncate">{selectedFile.compressedNote}</span>
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -358,8 +436,12 @@ export default function UnggahHasilKaryaPage() {
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit" disabled={isUploading}>
-            {isUploading ? "Mengunggah..." : "Unggah Karya"}
+          <Button type="submit" disabled={isUploading || isCompressing}>
+            {isCompressing
+              ? "Mengoptimalkan Foto..."
+              : isUploading
+                ? "Mengunggah..."
+                : "Unggah Karya"}
           </Button>
         </footer>
       </form>
@@ -378,7 +460,7 @@ export default function UnggahHasilKaryaPage() {
               <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
             </div>
             <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak Kelas A
+              Pilih anak
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
               {anakList.map((anak) => (

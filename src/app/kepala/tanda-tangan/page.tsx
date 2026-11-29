@@ -10,6 +10,7 @@ import {
   hydrateGuruDataFromSupabase,
   uploadSignatureAndBulkSignRapor,
 } from "@/lib/supabase/syncService";
+import { compressImageSmart, detectFileKind } from "@/lib/utils/imageCompressor";
 
 export default function KepalaTandaTanganPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -33,23 +34,30 @@ export default function KepalaTandaTanganPage() {
       .catch(() => {});
   }, []);
 
-  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     setFileError(null);
 
-    if (
-      !["image/png", "image/jpeg"].includes(file.type) ||
-      file.size > 2 * 1024 * 1024
-    ) {
+    if (detectFileKind(file) !== "image") {
       setFileError(
-        "File tanda tangan harus berformat PNG atau JPG dengan ukuran maksimal 2 MB."
+        "File tanda tangan harus berformat gambar (PNG transparan atau JPG)."
       );
       return;
     }
 
-    setSignatureFile(file);
-    setSignatureUrl(URL.createObjectURL(file));
+    try {
+      const compressed = await compressImageSmart(file, {
+        preserveTransparency: true,
+        maxBytes: 1.5 * 1024 * 1024,
+        triggerAboveBytes: 1.5 * 1024 * 1024,
+      });
+      setSignatureFile(compressed.file);
+      setSignatureUrl(URL.createObjectURL(compressed.file));
+    } catch {
+      setFileError("Gagal membaca gambar tanda tangan. Gunakan format PNG atau JPG.");
+    }
   };
 
   const toggleAnak = (id: number) => {
