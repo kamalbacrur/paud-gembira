@@ -2,8 +2,20 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Eye, MessageSquareWarning, X } from "lucide-react";
+import {
+  Calendar,
+  CheckCircle2,
+  Download,
+  Eye,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  MessageSquareWarning,
+  X,
+  ZoomIn,
+} from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { PortofolioKaryaModal } from "@/components/desktop/PortofolioKaryaModal";
 import { Button } from "@/components/ui/Button";
 import {
   loadAnakList,
@@ -16,8 +28,10 @@ import {
 import type { KelasCmsItem } from "@/lib/data/cmsStore";
 import {
   fetchKelasCmsFromSupabase,
+  fetchPortofolioKaryaAnakFromSupabase,
   hydrateGuruDataFromSupabase,
   syncRaporToSupabase,
+  type PortofolioKaryaDetailItem,
 } from "@/lib/supabase/syncService";
 import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
 import { getWibDateTimeLabel } from "@/lib/utils/wibDate";
@@ -30,6 +44,18 @@ export default function DasborKepalaPage() {
   const [statusFilter, setStatusFilter] = useState<string>("Semua");
 
   const [selectedRapor, setSelectedRapor] = useState<RaporItem | null>(null);
+  const [reviewTab, setReviewTab] = useState<"narasi" | "karya">("narasi");
+  const [reviewKaryaList, setReviewKaryaList] = useState<
+    PortofolioKaryaDetailItem[]
+  >([]);
+  const [isLoadingReviewKarya, setIsLoadingReviewKarya] = useState(false);
+  const [zoomKarya, setZoomKarya] = useState<PortofolioKaryaDetailItem | null>(
+    null
+  );
+
+  // Modal Portofolio Penuh (dengan QR & WA) jika diklik langsung dari baris tabel
+  const [portofolioAnak, setPortofolioAnak] = useState<AnakItem | null>(null);
+
   const [revisiNote, setRevisiNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
@@ -65,6 +91,19 @@ export default function DasborKepalaPage() {
       : "Wali Kelas";
   };
 
+  const openReviewModal = (item: RaporItem, initialTab: "narasi" | "karya") => {
+    setSelectedRapor(item);
+    setReviewTab(initialTab);
+    setRevisiNote(item.catatanKepala ?? "");
+    setNoteError("");
+    setReviewKaryaList([]);
+    setIsLoadingReviewKarya(true);
+    fetchPortofolioKaryaAnakFromSupabase(item.anakId)
+      .then((rows) => setReviewKaryaList(rows))
+      .catch(() => {})
+      .finally(() => setIsLoadingReviewKarya(false));
+  };
+
   const updateRaporStatus = (updated: RaporItem, message: string) => {
     const next = raporList.map((r) =>
       r.anakId === updated.anakId ? updated : r
@@ -81,6 +120,7 @@ export default function DasborKepalaPage() {
   const handleSendRevision = () => {
     if (!selectedRapor) return;
     if (!revisiNote.trim()) {
+      setReviewTab("narasi");
       setNoteError(
         "Tulis catatan revisi agar wali kelas tahu bagian mana yang perlu diperbaiki."
       );
@@ -160,7 +200,7 @@ export default function DasborKepalaPage() {
     <DesktopShell
       role="kepala"
       title="Dasbor Kepala PAUD"
-      subtitle="Pantau dan tinjau draf rapor naratif yang diajukan oleh seluruh wali kelas."
+      subtitle="Pantau rapor naratif dan tinjau dokumentasi hasil karya siswa lintas kelas."
     >
       <div className="flex flex-col gap-[24px]">
         {banner ? (
@@ -222,7 +262,7 @@ export default function DasborKepalaPage() {
           <div className="px-[20px] py-[16px] border-b border-[#E6E8EE] flex flex-wrap items-center justify-between gap-[12px]">
             <div>
               <h2 className="text-[16px] font-semibold text-[#1E2235]">
-                Daftar Rapor Naratif ·{" "}
+                Daftar Rapor Naratif &amp; Karya ·{" "}
                 {kelasFilter === "Semua" ? "Semua Kelas" : kelasFilter}
               </h2>
               <p className="text-[13px] text-[#6B7085]">
@@ -313,8 +353,17 @@ export default function DasborKepalaPage() {
                           </div>
                         </td>
                         <td className="py-[14px] px-[16px] text-[#646464]">
-                          {item.observasiCount} observasi · {item.anekdotCount}{" "}
-                          anekdot · {item.karyaCount} karya
+                          <span>
+                            {item.observasiCount} observasi · {item.anekdotCount}{" "}
+                            anekdot ·{" "}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openReviewModal(item, "karya")}
+                            className="font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+                          >
+                            {item.karyaCount} karya
+                          </button>
                         </td>
                         <td className="py-[14px] px-[16px]">
                           <span
@@ -325,6 +374,14 @@ export default function DasborKepalaPage() {
                         </td>
                         <td className="py-[14px] px-[20px] text-right">
                           <div className="inline-flex items-center gap-[8px]">
+                            <button
+                              type="button"
+                              onClick={() => setPortofolioAnak(anak)}
+                              className="h-[34px] px-[12px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[13px] font-semibold text-[#4E61F6] inline-flex items-center gap-[6px] hover:bg-[#EEF0FE] cursor-pointer"
+                            >
+                              <ImageIcon className="size-[14px]" />
+                              <span>Karya ({item.karyaCount})</span>
+                            </button>
                             <Link
                               href={`/rapor/${anak.id}/pdf?from=kepala`}
                               className="h-[34px] px-[12px] rounded-[8px] border border-[#E6E8EE] text-[13px] font-semibold text-[#1E2235] inline-flex items-center gap-[6px] hover:bg-[#F7F8FA]"
@@ -334,11 +391,7 @@ export default function DasborKepalaPage() {
                             </Link>
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedRapor(item);
-                                setRevisiNote(item.catatanKepala ?? "");
-                                setNoteError("");
-                              }}
+                              onClick={() => openReviewModal(item, "narasi")}
                               className="h-[34px] px-[14px] rounded-[8px] bg-[#4E61F6] text-white text-[13px] font-semibold hover:bg-[#3D50E0] cursor-pointer"
                             >
                               Tinjau
@@ -355,24 +408,25 @@ export default function DasborKepalaPage() {
         </section>
       </div>
 
-      {/* Modal Tinjau Rapor & Beri Catatan */}
+      {/* Modal Tinjau Rapor + Tab Hasil Karya Anak */}
       {selectedRapor ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
           onClick={() => setSelectedRapor(null)}
         >
           <div
-            className="w-full max-w-[680px] max-h-[88dvh] bg-white rounded-[20px] flex flex-col overflow-hidden"
+            className="w-full max-w-[760px] max-h-[90dvh] bg-white rounded-[20px] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-[24px] py-[18px] border-b border-[#E6E8EE] flex items-center justify-between">
+            <div className="px-[24px] py-[18px] border-b border-[#E6E8EE] flex items-center justify-between gap-[12px]">
               <div>
                 <h3 className="text-[18px] font-bold text-[#1E2235]">
                   Tinjau Rapor · {getAnak(selectedRapor.anakId).nama}
                 </h3>
                 <p className="text-[13px] text-[#6B7085]">
                   {getAnak(selectedRapor.anakId).kelas} · Wali kelas:{" "}
-                  {getWaliKelas(getAnak(selectedRapor.anakId).kelas)} · Semester 1
+                  {getWaliKelas(getAnak(selectedRapor.anakId).kelas)} · Semester{" "}
+                  {selectedRapor.semester}
                 </p>
               </div>
               <button
@@ -384,62 +438,192 @@ export default function DasborKepalaPage() {
               </button>
             </div>
 
+            {/* Tab Navigasi di dalam Modal Tinjau Rapor */}
+            <div className="px-[24px] pt-[12px] pb-[10px] border-b border-[#E6E8EE] bg-[#F7F8FA]/70 flex items-center gap-[8px]">
+              <button
+                type="button"
+                onClick={() => setReviewTab("narasi")}
+                className={`h-[36px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer transition-colors ${
+                  reviewTab === "narasi"
+                    ? "bg-[#4E61F6] text-white"
+                    : "bg-white border border-[#E6E8EE] text-[#646464] hover:text-[#1E2235]"
+                }`}
+              >
+                Narasi Capaian ({selectedRapor.detailAspek.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setReviewTab("karya")}
+                className={`h-[36px] px-[14px] rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-[6px] cursor-pointer transition-colors ${
+                  reviewTab === "karya"
+                    ? "bg-[#4E61F6] text-white"
+                    : "bg-white border border-[#E6E8EE] text-[#646464] hover:text-[#1E2235]"
+                }`}
+              >
+                <ImageIcon className="size-[14px]" />
+                <span>
+                  Hasil Karya Anak (
+                  {isLoadingReviewKarya
+                    ? selectedRapor.karyaCount
+                    : reviewKaryaList.length}
+                  )
+                </span>
+              </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto p-[24px] flex flex-col gap-[16px]">
-              {selectedRapor.detailAspek.length === 0 ? (
-                <div className="rounded-[12px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] p-[20px]">
-                  <p className="text-[14px] font-semibold text-[#1E2235]">
-                    Draf narasi rapor belum disusun oleh Wali Kelas
+              {reviewTab === "narasi" ? (
+                <>
+                  {selectedRapor.detailAspek.length === 0 ? (
+                    <div className="rounded-[12px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] p-[20px]">
+                      <p className="text-[14px] font-semibold text-[#1E2235]">
+                        Draf narasi rapor belum disusun oleh Wali Kelas
+                      </p>
+                      <p className="text-[13px] text-[#6B7085] mt-[4px]">
+                        Wali kelas perlu mencatat observasi/anekdot di PWA lalu
+                        menekan &ldquo;Susun Draf Rapor&rdquo; &amp; &ldquo;Ajukan ke Kepala
+                        PAUD&rdquo;. Anda tetap dapat meninjau tab{" "}
+                        <strong>Hasil Karya Anak</strong> atau mengirim catatan
+                        pengingat/revisi di bawah.
+                      </p>
+                    </div>
+                  ) : (
+                    selectedRapor.detailAspek.map((aspek) => (
+                      <div
+                        key={aspek.aspek}
+                        className="rounded-[14px] border border-[#E6E8EE] p-[16px] flex flex-col gap-[6px]"
+                      >
+                        <div className="flex items-center justify-between">
+                          <p className="text-[15px] font-semibold text-[#1E2235]">
+                            {aspek.aspek}
+                          </p>
+                          <span className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                            {aspek.capaian}
+                          </span>
+                        </div>
+                        <p className="text-[14px] leading-[22px] text-[#646464]">
+                          {aspek.narasi}
+                        </p>
+                      </div>
+                    ))
+                  )}
+
+                  {/* Form Catatan Revisi */}
+                  <div className="flex flex-col gap-[8px] pt-[6px]">
+                    <label className="text-[14px] font-semibold text-[#1E2235]">
+                      Catatan untuk wali kelas (wajib diisi jika meminta revisi)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={revisiNote}
+                      onChange={(e) => {
+                        setRevisiNote(e.target.value);
+                        if (noteError) setNoteError("");
+                      }}
+                      placeholder="Contoh: Tambahkan contoh konkret perkembangan anak di aspek Bahasa."
+                      className={`w-full rounded-[12px] border-[1.5px] p-[12px] text-[14px] text-[#131927] focus:outline-none ${
+                        noteError
+                          ? "border-[#EE443F]"
+                          : "border-[#E5E7EA] focus:border-[#4E61F6]"
+                      }`}
+                    />
+                    {noteError ? (
+                      <p className="text-[13px] text-[#EE443F]">{noteError}</p>
+                    ) : null}
+                  </div>
+                </>
+              ) : isLoadingReviewKarya ? (
+                <div className="py-[48px] flex flex-col items-center justify-center gap-[10px]">
+                  <Loader2 className="size-[26px] text-[#4E61F6] animate-spin" />
+                  <p className="text-[13px] text-[#6B7085]">
+                    Memuat foto &amp; berkas hasil karya anak dari Supabase...
                   </p>
-                  <p className="text-[13px] text-[#6B7085] mt-[4px]">
-                    Wali kelas perlu mencatat observasi/anekdot di PWA lalu menekan
-                    &ldquo;Susun Draf Rapor&rdquo; &amp; &ldquo;Ajukan ke Kepala PAUD&rdquo;. Anda tetap dapat
-                    mengirim catatan pengingat/revisi di bawah.
+                </div>
+              ) : reviewKaryaList.length === 0 ? (
+                <div className="rounded-[14px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] py-[44px] px-[20px] text-center flex flex-col items-center gap-[8px]">
+                  <ImageIcon className="size-[30px] text-[#9EA2AE]" />
+                  <p className="text-[15px] font-semibold text-[#1E2235]">
+                    Belum ada dokumentasi hasil karya untuk{" "}
+                    {getAnak(selectedRapor.anakId).nama}
+                  </p>
+                  <p className="text-[13px] text-[#6B7085] max-w-[400px]">
+                    Foto atau dokumen hasil karya akan muncul otomatis setelah
+                    diunggah oleh Wali Kelas melalui aplikasi Guru.
                   </p>
                 </div>
               ) : (
-                selectedRapor.detailAspek.map((aspek) => (
-                  <div
-                    key={aspek.aspek}
-                    className="rounded-[14px] border border-[#E6E8EE] p-[16px] flex flex-col gap-[6px]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-[15px] font-semibold text-[#1E2235]">
-                        {aspek.aspek}
-                      </p>
-                      <span className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
-                        {aspek.capaian}
-                      </span>
-                    </div>
-                    <p className="text-[14px] leading-[22px] text-[#646464]">
-                      {aspek.narasi}
-                    </p>
-                  </div>
-                ))
-              )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-[14px]">
+                  {reviewKaryaList.map((karya) => (
+                    <article
+                      key={karya.id}
+                      className="rounded-[14px] border border-[#E6E8EE] bg-white overflow-hidden flex flex-col"
+                    >
+                      <div className="relative aspect-[16/10] bg-[#F1F3F9] flex items-center justify-center overflow-hidden">
+                        {karya.fileUrl && !karya.isPdf ? (
+                          <button
+                            type="button"
+                            onClick={() => setZoomKarya(karya)}
+                            className="group relative size-full cursor-pointer"
+                          >
+                            <img
+                              src={karya.fileUrl}
+                              alt={karya.judulKarya}
+                              className="size-full object-cover group-hover:scale-[1.02] transition-transform"
+                            />
+                            <span className="absolute bottom-[8px] right-[8px] h-[26px] px-[9px] rounded-full bg-black/60 text-white text-[11px] font-semibold inline-flex items-center gap-[4px]">
+                              <ZoomIn className="size-[12px]" />
+                              Perbesar
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="flex flex-col items-center gap-[6px] text-[#4E61F6]">
+                            <FileText className="size-[30px]" />
+                            <span className="text-[12px] font-semibold">
+                              {karya.isPdf ? "Dokumen PDF" : karya.namaFile}
+                            </span>
+                          </div>
+                        )}
+                        <span className="absolute top-[8px] left-[8px] h-[22px] px-[8px] rounded-[6px] bg-white/95 text-[#1E2235] text-[11px] font-semibold inline-flex items-center shadow-sm">
+                          Sem {karya.semester} · {karya.tahunAjaran}
+                        </span>
+                      </div>
+                      <div className="p-[14px] flex-1 flex flex-col justify-between gap-[10px]">
+                        <div>
+                          <p className="text-[14px] font-bold text-[#1E2235]">
+                            {karya.judulKarya}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#4E61F6] flex items-center gap-[4px] mt-[2px]">
+                            <Calendar className="size-[12px]" />
+                            <span>
+                              {karya.tanggalLabel} · {karya.judulKegiatan}
+                            </span>
+                          </p>
+                          {karya.keterangan ? (
+                            <p className="text-[13px] leading-[19px] text-[#4A4E5A] mt-[6px]">
+                              {karya.keterangan}
+                            </p>
+                          ) : null}
+                        </div>
 
-              {/* Form Catatan Revisi */}
-              <div className="flex flex-col gap-[8px] pt-[6px]">
-                <label className="text-[14px] font-semibold text-[#1E2235]">
-                  Catatan untuk wali kelas (wajib diisi jika meminta revisi)
-                </label>
-                <textarea
-                  rows={3}
-                  value={revisiNote}
-                  onChange={(e) => {
-                    setRevisiNote(e.target.value);
-                    if (noteError) setNoteError("");
-                  }}
-                  placeholder="Contoh: Tambahkan contoh konkret perkembangan anak di aspek Bahasa."
-                  className={`w-full rounded-[12px] border-[1.5px] p-[12px] text-[14px] text-[#131927] focus:outline-none ${
-                    noteError
-                      ? "border-[#EE443F]"
-                      : "border-[#E5E7EA] focus:border-[#4E61F6]"
-                  }`}
-                />
-                {noteError ? (
-                  <p className="text-[13px] text-[#EE443F]">{noteError}</p>
-                ) : null}
-              </div>
+                        {karya.fileUrl ? (
+                          <a
+                            href={karya.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={karya.namaFile}
+                            className="h-[32px] px-[12px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center justify-center gap-[5px]"
+                          >
+                            <Download className="size-[13px]" />
+                            <span>
+                              {karya.isPdf ? "Buka PDF" : "Buka / Unduh Foto"}
+                            </span>
+                          </a>
+                        ) : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="px-[24px] py-[16px] border-t border-[#E6E8EE] bg-[#F7F8FA] flex items-center justify-end gap-[12px]">
@@ -465,6 +649,55 @@ export default function DasborKepalaPage() {
                 <CheckCircle2 className="size-[16px]" />
                 <span>Setujui Rapor</span>
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal Portofolio Lengkap (QR + Share WA Ortu + Galeri) */}
+      {portofolioAnak ? (
+        <PortofolioKaryaModal
+          anak={{
+            id: portofolioAnak.id,
+            nama: portofolioAnak.nama,
+            nomorInduk: portofolioAnak.nomorInduk,
+            kelas: portofolioAnak.kelas,
+            tanggalLahir: portofolioAnak.tanggalLahir,
+            namaOrangTua: portofolioAnak.namaOrangTua,
+            noTeleponOrtu: portofolioAnak.noTeleponOrtu,
+          }}
+          onClose={() => setPortofolioAnak(null)}
+        />
+      ) : null}
+
+      {/* Lightbox Zoom Foto di Modal Tinjau */}
+      {zoomKarya && zoomKarya.fileUrl ? (
+        <div
+          className="fixed inset-0 z-[65] bg-black/80 flex items-center justify-center p-[20px]"
+          onClick={() => setZoomKarya(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[820px] bg-white rounded-[18px] overflow-hidden flex flex-col"
+          >
+            <div className="px-[18px] py-[12px] border-b border-[#E6E8EE] flex items-center justify-between">
+              <p className="text-[15px] font-bold text-[#1E2235]">
+                {zoomKarya.judulKarya}
+              </p>
+              <button
+                type="button"
+                onClick={() => setZoomKarya(null)}
+                className="p-[6px] text-[#646464] hover:text-[#1E2235] cursor-pointer"
+              >
+                <X className="size-[18px]" />
+              </button>
+            </div>
+            <div className="bg-[#0E1020] p-[12px] flex items-center justify-center">
+              <img
+                src={zoomKarya.fileUrl}
+                alt={zoomKarya.judulKarya}
+                className="max-h-[72dvh] w-auto object-contain rounded-[8px]"
+              />
             </div>
           </div>
         </div>

@@ -740,7 +740,7 @@ export async function syncHasilKaryaToSupabase(
       uploadError &&
       uploadError.message.toLowerCase().includes("bucket not found")
     ) {
-      await ctx.supabase.storage.createBucket("hasil-karya", { public: false });
+      await ctx.supabase.storage.createBucket("hasil-karya", { public: true });
       const retryUpload = await ctx.supabase.storage
         .from("hasil-karya")
         .upload(filePath, rawFile, {
@@ -3619,3 +3619,399 @@ export async function uploadSignatureAndBulkSignRapor(
 
   return { synced: true, signedUrl };
 }
+
+// ============================================================================
+// PORTOFOLIO HASIL KARYA ANAK (CMS KEPALA PAUD, OPERATOR & HALAMAN ORANG TUA)
+// ============================================================================
+
+export interface PortofolioKaryaDetailItem {
+  id: string;
+  anakId: number;
+  judulKarya: string;
+  namaFile: string;
+  isPdf: boolean;
+  fileUrl?: string;
+  keterangan: string;
+  tanggalLabel: string;
+  judulKegiatan: string;
+  temaKegiatan: string;
+  semester: "1" | "2";
+  tahunAjaran: string;
+}
+
+export async function fetchKaryaCountsByAnakFromSupabase(): Promise<
+  Record<number, number>
+> {
+  const counts: Record<number, number> = {};
+  const ctx = await getActiveContext();
+  if (!ctx) {
+    for (const item of loadKaryaList()) {
+      counts[item.anakId] = (counts[item.anakId] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  const { data } = await ctx.supabase
+    .from("hasil_karya")
+    .select("id_karya, peserta_kegiatan(id_anak)");
+
+  for (const row of data ?? []) {
+    const pObj = row.peserta_kegiatan as unknown as { id_anak?: number } | null;
+    const aid = pObj?.id_anak ?? 0;
+    if (aid > 0) {
+      counts[aid] = (counts[aid] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+export async function fetchPortofolioKaryaAnakFromSupabase(
+  anakId: number
+): Promise<PortofolioKaryaDetailItem[]> {
+  const ctx = await getActiveContext();
+  const localFallback = loadKaryaList()
+    .filter((k) => k.anakId === anakId)
+    .map<PortofolioKaryaDetailItem>((k) => ({
+      id: k.id,
+      anakId: k.anakId,
+      judulKarya: k.judulKarya,
+      namaFile: k.namaFile,
+      isPdf: k.namaFile.toLowerCase().endsWith(".pdf"),
+      fileUrl: k.previewUrl,
+      keterangan: k.keterangan,
+      tanggalLabel: k.tanggalLabel,
+      judulKegiatan: "Dokumentasi Karya Kelas",
+      temaKegiatan: k.aspek,
+      semester: "1",
+      tahunAjaran: "2026/2027",
+    }));
+
+  if (!ctx) return localFallback;
+
+  const { data, error } = await ctx.supabase
+    .from("hasil_karya")
+    .select(
+      "id_karya, judul_karya, file_dokumentasi, keterangan, tanggal_unggah, peserta_kegiatan!inner(id_anak, kegiatan_pembelajaran(judul_kegiatan, tema, periode_penilaian(semester, tahun_ajaran)))"
+    )
+    .eq("peserta_kegiatan.id_anak", anakId)
+    .order("id_karya", { ascending: false });
+
+  if (error || !data) {
+    return localFallback;
+  }
+
+  const items = await Promise.all(
+    data.map(async (row): Promise<PortofolioKaryaDetailItem> => {
+      const pkObj = row.peserta_kegiatan as unknown as {
+        id_anak?: number;
+        kegiatan_pembelajaran?: {
+          judul_kegiatan?: string;
+          tema?: string;
+          periode_penilaian?: {
+            semester?: string;
+            tahun_ajaran?: string;
+          };
+        };
+      } | null;
+
+      const kegObj = pkObj?.kegiatan_pembelajaran;
+      const perObj = kegObj?.periode_penilaian;
+
+      let fileUrl: string | undefined;
+      const docPath = row.file_dokumentasi ?? "";
+      if (docPath.includes("/")) {
+        const { data: signed } = await ctx.supabase.storage
+          .from("hasil-karya")
+          .createSignedUrl(docPath, 60 * 60 * 24 * 3);
+        if (signed?.signedUrl) {
+          fileUrl = signed.signedUrl;
+        } else {
+          const { data: pub } = ctx.supabase.storage
+            .from("hasil-karya")
+            .getPublicUrl(docPath);
+          fileUrl = pub?.publicUrl;
+        }
+      }
+
+      const namaFile = docPath.split("/").pop() || docPath || "karya.jpg";
+      const isPdf = namaFile.toLowerCase().endsWith(".pdf");
+      const tanggalLabel = row.tanggal_unggah
+        ? new Date(row.tanggal_unggah).toLocaleDateString("id-ID", {
+            timeZone: "Asia/Jakarta",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : getWibIsoDate();
+
+      return {
+        id: `sb-kry-${row.id_karya}`,
+        anakId,
+        judulKarya: row.judul_karya,
+        namaFile,
+        isPdf,
+        fileUrl,
+        keterangan: row.keterangan ?? "",
+        tanggalLabel,
+        judulKegiatan: kegObj?.judul_kegiatan ?? "Kegiatan Kreatif PAUD",
+        temaKegiatan: kegObj?.tema ?? "Hasil Karya Anak",
+        semester: perObj?.semester === "2" ? "2" : "1",
+        tahunAjaran: perObj?.tahun_ajaran ?? "2026/2027",
+      };
+    })
+  );
+
+  return items;
+}
+
+export interface PublicPortofolioHeader {
+  found: boolean;
+  namaPanggilan: string;
+  namaKelas: string;
+  totalKarya: number;
+  sqlNotInstalledYet?: boolean;
+}
+
+export async function fetchPublicPortofolioHeader(
+  anakId: number
+): Promise<PublicPortofolioHeader> {
+  if (!isSupabaseConfigured()) {
+    return {
+      found: false,
+      namaPanggilan: "Siswa",
+      namaKelas: "PAUD Gembira",
+      totalKarya: 0,
+    };
+  }
+  const supabase = createClient();
+  if (!supabase) {
+    return {
+      found: false,
+      namaPanggilan: "Siswa",
+      namaKelas: "PAUD Gembira",
+      totalKarya: 0,
+    };
+  }
+
+  const { data, error } = await supabase.rpc("get_portofolio_anak_header", {
+    p_id_anak: anakId,
+  });
+
+  if (!error && data && typeof data === "object") {
+    const parsed = data as {
+      found?: boolean;
+      nama_panggilan?: string;
+      nama_kelas?: string;
+      total_karya?: number;
+    };
+    if (!parsed.found) {
+      return {
+        found: false,
+        namaPanggilan: "",
+        namaKelas: "",
+        totalKarya: 0,
+      };
+    }
+    return {
+      found: true,
+      namaPanggilan: parsed.nama_panggilan ?? "Ananda",
+      namaKelas: parsed.nama_kelas ?? "PAUD Gembira RW 06",
+      totalKarya: parsed.total_karya ?? 0,
+    };
+  }
+
+  // Fallback apabila diakses dari sesi aktif (Guru/Operator/Kepala) sebelum SQL RPC dijalankan
+  const { data: authAnak } = await supabase
+    .from("anak")
+    .select("nama_anak, kelas(nama_kelas)")
+    .eq("id_anak", anakId)
+    .maybeSingle();
+
+  if (authAnak) {
+    const kObj = authAnak.kelas as unknown as { nama_kelas?: string } | null;
+    return {
+      found: true,
+      namaPanggilan: authAnak.nama_anak.trim().split(/\s+/)[0] || authAnak.nama_anak,
+      namaKelas: kObj?.nama_kelas ?? "PAUD Gembira RW 06",
+      totalKarya: 0,
+      sqlNotInstalledYet: Boolean(error),
+    };
+  }
+
+  return {
+    found: true,
+    namaPanggilan: "Ananda",
+    namaKelas: "PAUD Gembira RW 06",
+    totalKarya: 0,
+    sqlNotInstalledYet: Boolean(error),
+  };
+}
+
+export interface VerifiedParentPortofolioResult {
+  valid: boolean;
+  errorMessage?: string;
+  anak?: {
+    idAnak: number;
+    namaAnak: string;
+    nomorInduk: string;
+    jenisKelamin: string;
+    namaKelas: string;
+  };
+  karyaList: PortofolioKaryaDetailItem[];
+}
+
+export async function verifyPublicPortofolioOrtu(
+  anakId: number,
+  tanggalLahirIso: string
+): Promise<VerifiedParentPortofolioResult> {
+  if (!isSupabaseConfigured()) {
+    return {
+      valid: false,
+      errorMessage: "Koneksi server Supabase belum dikonfigurasi.",
+      karyaList: [],
+    };
+  }
+  const supabase = createClient();
+  if (!supabase) {
+    return {
+      valid: false,
+      errorMessage: "Gagal menginisialisasi koneksi server.",
+      karyaList: [],
+    };
+  }
+
+  const { data, error } = await supabase.rpc("verify_portofolio_ortu", {
+    p_id_anak: anakId,
+    p_tanggal_lahir: tanggalLahirIso,
+  });
+
+  if (!error && data && typeof data === "object") {
+    const payload = data as {
+      valid?: boolean;
+      anak?: {
+        id_anak: number;
+        nama_anak: string;
+        nomor_induk: string;
+        jenis_kelamin: string;
+        nama_kelas: string;
+      };
+      karya?: {
+        id_karya: number;
+        judul_karya: string;
+        file_dokumentasi: string;
+        keterangan: string;
+        tanggal_unggah?: string;
+        judul_kegiatan: string;
+        tema: string;
+        semester: string;
+        tahun_ajaran: string;
+      }[];
+    };
+
+    if (!payload.valid || !payload.anak) {
+      return {
+        valid: false,
+        errorMessage:
+          "Tanggal lahir belum sesuai dengan data sekolah. Pastikan tanggal, bulan, dan tahun lahir anak sudah benar.",
+        karyaList: [],
+      };
+    }
+
+    const karyaList = await Promise.all(
+      (payload.karya ?? []).map(
+        async (row): Promise<PortofolioKaryaDetailItem> => {
+          const docPath = row.file_dokumentasi ?? "";
+          let fileUrl: string | undefined;
+          if (docPath.includes("/")) {
+            const { data: signed } = await supabase.storage
+              .from("hasil-karya")
+              .createSignedUrl(docPath, 60 * 60 * 24);
+            if (signed?.signedUrl) {
+              fileUrl = signed.signedUrl;
+            } else {
+              const { data: pub } = supabase.storage
+                .from("hasil-karya")
+                .getPublicUrl(docPath);
+              fileUrl = pub?.publicUrl;
+            }
+          }
+          const namaFile = docPath.split("/").pop() || docPath || "karya.jpg";
+          return {
+            id: `sb-kry-${row.id_karya}`,
+            anakId,
+            judulKarya: row.judul_karya,
+            namaFile,
+            isPdf: namaFile.toLowerCase().endsWith(".pdf"),
+            fileUrl,
+            keterangan: row.keterangan ?? "",
+            tanggalLabel: row.tanggal_unggah
+              ? new Date(row.tanggal_unggah).toLocaleDateString("id-ID", {
+                  timeZone: "Asia/Jakarta",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })
+              : "-",
+            judulKegiatan: row.judul_kegiatan,
+            temaKegiatan: row.tema,
+            semester: row.semester === "2" ? "2" : "1",
+            tahunAjaran: row.tahun_ajaran,
+          };
+        }
+      )
+    );
+
+    return {
+      valid: true,
+      anak: {
+        idAnak: payload.anak.id_anak,
+        namaAnak: payload.anak.nama_anak,
+        nomorInduk: payload.anak.nomor_induk,
+        jenisKelamin: normalizeJenisKelamin(payload.anak.jenis_kelamin),
+        namaKelas: payload.anak.nama_kelas,
+      },
+      karyaList,
+    };
+  }
+
+  // Fallback jika staf sekolah menguji dari sesi login aktif sebelum menjalankan enable_portofolio_ortu.sql
+  const { data: authAnak } = await supabase
+    .from("anak")
+    .select(
+      "id_anak, nama_anak, nomor_induk, jenis_kelamin, tanggal_lahir, kelas(nama_kelas)"
+    )
+    .eq("id_anak", anakId)
+    .maybeSingle();
+
+  if (authAnak) {
+    if (authAnak.tanggal_lahir !== tanggalLahirIso) {
+      return {
+        valid: false,
+        errorMessage:
+          "Tanggal lahir belum sesuai dengan data sekolah. Pastikan tanggal, bulan, dan tahun lahir anak sudah benar.",
+        karyaList: [],
+      };
+    }
+    const kObj = authAnak.kelas as unknown as { nama_kelas?: string } | null;
+    const karyaList = await fetchPortofolioKaryaAnakFromSupabase(anakId);
+    return {
+      valid: true,
+      anak: {
+        idAnak: authAnak.id_anak,
+        namaAnak: authAnak.nama_anak,
+        nomorInduk: authAnak.nomor_induk,
+        jenisKelamin: normalizeJenisKelamin(authAnak.jenis_kelamin),
+        namaKelas: kObj?.nama_kelas ?? "PAUD Gembira RW 06",
+      },
+      karyaList,
+    };
+  }
+
+  return {
+    valid: false,
+    errorMessage:
+      "Akses portofolio orang tua memerlukan aktivasi fungsi RPC di Supabase (jalankan file supabase/enable_portofolio_ortu.sql di SQL Editor).",
+    karyaList: [],
+  };
+}
+

@@ -3,10 +3,11 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download, Printer } from "lucide-react";
+import { ArrowLeft, Download, MessageCircle, Printer } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Alert } from "@/components/ui/Alert";
+import { QrCodeSvg } from "@/components/ui/QrCodeSvg";
 import {
   findAnakById,
   loadRaporList,
@@ -21,6 +22,10 @@ import {
   hydrateGuruDataFromSupabase,
 } from "@/lib/supabase/syncService";
 import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
+import {
+  buildPortofolioUrl,
+  buildWhatsAppPortofolioUrl,
+} from "@/lib/utils/portofolioLink";
 
 function PdfPreviewContent() {
   const params = useParams<{ anakId: string }>();
@@ -49,7 +54,16 @@ function PdfPreviewContent() {
     useState<string>("Kepala PAUD RW 06");
   const [downloadError, setDownloadError] = useState(false);
 
+  // Gunakan origin live secara konsisten saat SSR lalu perbarui di client agar QR selalu valid
+  const [originUrl, setOriginUrl] = useState("https://paud-gembira06.netlify.app");
+
   useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (typeof window !== "undefined" && window.location?.origin) {
+        setOriginUrl(window.location.origin);
+      }
+    }, 0);
+
     const loadAll = async () => {
       const requestedPeriodeId = periodeParam ? Number(periodeParam) : null;
       const [, kelasList, penggunaList, periodeRapor] = await Promise.all([
@@ -96,6 +110,7 @@ function PdfPreviewContent() {
     };
 
     loadAll().catch(() => {});
+    return () => window.clearTimeout(t);
   }, [anakId, periodeParam]);
 
   const handleDownloadPdf = () => {
@@ -121,8 +136,19 @@ function PdfPreviewContent() {
         ? "Kembali ke Dasbor Kepala"
         : "Kembali";
 
-  const semesterLabel = rapor?.semester ?? "1";
+  const semesterLabel: "1" | "2" = rapor?.semester === "2" ? "2" : "1";
   const detailAspek = rapor?.detailAspek ?? [];
+  const portofolioUrl = buildPortofolioUrl(anak.id || anakId, {
+    origin: originUrl,
+    semester: semesterLabel,
+  });
+  const waShareUrl = buildWhatsAppPortofolioUrl({
+    phone: anak.noTeleponOrtu,
+    namaOrangTua: anak.namaOrangTua,
+    namaAnak: anak.nama,
+    kelas: anak.kelas,
+    portofolioUrl,
+  });
 
   const documentPaper = (
     <article className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] md:p-[40px] shadow-[0_4px_20px_rgba(14,16,32,0.05)] print:shadow-none print:border-none flex flex-col gap-[18px] max-w-[780px] w-full mx-auto">
@@ -211,7 +237,7 @@ function PdfPreviewContent() {
                 <p className="text-[13px] md:text-[14px] font-bold text-[#1E2235]">
                   {aspek.aspek}
                 </p>
-                <span className="h-[22px] px-[8px] rounded-[6px] bg-[#EEF0FE] text-[#4E61F6] text-[11px] font-semibold inline-flex items-center">
+                <span className="h-[22px] px-[8px] rounded-[6px] bg-[#EEF0FE] text-[#4E61F6] print:border print:border-[#1E2235] print:text-[#1E2235] text-[11px] font-semibold inline-flex items-center">
                   {aspek.capaian}
                 </span>
               </div>
@@ -223,8 +249,34 @@ function PdfPreviewContent() {
         )}
       </div>
 
+      {/* Pita Ringkas Hemat Kertas: QR Code + Tautan Klik Portofolio Hasil Karya untuk Orang Tua */}
+      <div className="rounded-[12px] border border-[#D4D8E2] px-[14px] py-[10px] flex items-center gap-[14px] break-inside-avoid">
+        <div className="p-[4px] rounded-[8px] border border-[#E6E8EE] bg-white shrink-0">
+          <QrCodeSvg value={portofolioUrl} size={60} />
+        </div>
+        <div className="min-w-0 flex-1 text-[11.5px] leading-[17px] text-[#1E2235]">
+          <p className="font-bold text-[12.5px] text-[#0E0E0E]">
+            Portofolio Digital Hasil Karya Anak (Hemat Kertas)
+          </p>
+          <p className="text-[#4A4E5A] mt-[1px]">
+            Scan QR Code di samping (untuk rapor cetak) atau ketuk tautan di bawah
+            (untuk PDF digital), lalu masukkan{" "}
+            <strong className="text-[#0E0E0E]">Tanggal Lahir Anak</strong> guna
+            melihat &amp; menyimpan foto karya HD:
+          </p>
+          <a
+            href={portofolioUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-[11px] font-semibold text-[#4E61F6] print:text-[#0E0E0E] underline break-all inline-block mt-[2px]"
+          >
+            {portofolioUrl}
+          </a>
+        </div>
+      </div>
+
       {/* Kolom Tanda Tangan */}
-      <div className="grid grid-cols-2 gap-[24px] pt-[24px] mt-[8px] border-t border-[#E6E8EE] text-center text-[13px] text-[#6B7085]">
+      <div className="grid grid-cols-2 gap-[24px] pt-[20px] mt-[4px] border-t border-[#E6E8EE] text-center text-[13px] text-[#6B7085] break-inside-avoid">
         <div className="flex flex-col gap-[44px]">
           <p className="font-semibold text-[#1E2235]">Kepala PAUD</p>
           <p className="font-medium text-[#1E2235]">({kepalaPaudName})</p>
@@ -253,6 +305,15 @@ function PdfPreviewContent() {
               <ArrowLeft className="size-[15px]" />
               <span>{backLabel}</span>
             </Link>
+            <a
+              href={waShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-[38px] px-[13px] rounded-[10px] border border-[#2B8A44]/40 bg-[#E7F6EE] text-[13px] font-semibold text-[#2B8A44] hover:bg-[#D5F0E1] inline-flex items-center gap-[6px]"
+            >
+              <MessageCircle className="size-[15px]" />
+              <span>WA Portofolio Ortu</span>
+            </a>
             <button
               type="button"
               onClick={() => window.print()}
@@ -322,7 +383,16 @@ function PdfPreviewContent() {
         {documentPaper}
       </div>
 
-      <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex items-center gap-[12px] print:hidden">
+      <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex items-center gap-[10px] print:hidden">
+        <a
+          href={waShareUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="h-[40px] px-[12px] rounded-[12px] border border-[#2B8A44]/40 bg-[#E7F6EE] text-[13px] font-semibold text-[#2B8A44] inline-flex items-center justify-center gap-[5px] shrink-0"
+        >
+          <MessageCircle className="size-[15px]" />
+          <span>WA Ortu</span>
+        </a>
         <button
           type="button"
           onClick={() => window.print()}

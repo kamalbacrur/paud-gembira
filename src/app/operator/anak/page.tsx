@@ -10,6 +10,7 @@ import {
   FileSpreadsheet,
   FileText,
   History,
+  Image as ImageIcon,
   Pencil,
   Plus,
   Trash2,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { PortofolioKaryaModal } from "@/components/desktop/PortofolioKaryaModal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Alert } from "@/components/ui/Alert";
@@ -38,6 +40,7 @@ import {
   deleteAnakInSupabase,
   deleteHistoricalRaporInSupabase,
   fetchAnakCmsFromSupabase,
+  fetchKaryaCountsByAnakFromSupabase,
   fetchKelasCmsFromSupabase,
   fetchSemesterHistoryFromSupabase,
   hydrateGuruDataFromSupabase,
@@ -132,19 +135,34 @@ export default function OperatorDataAnakPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
-  // Modal Hapus & ZIP / Excel
+  // Modal Hapus & ZIP / Excel / Portofolio Karya
   const [deleteTarget, setDeleteTarget] = useState<AnakCmsItem | null>(null);
+  const [karyaCounts, setKaryaCounts] = useState<Record<number, number>>({});
+  const [portofolioTarget, setPortofolioTarget] = useState<{
+    anak: {
+      id: number;
+      nama: string;
+      nomorInduk?: string;
+      kelas: string;
+      tanggalLahir?: string;
+      namaOrangTua?: string;
+      noTeleponOrtu?: string;
+    };
+    defaultSemester: "Semua" | "1" | "2";
+  } | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [isZipping, setIsZipping] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const reloadData = async () => {
-    const [anakRes, kelasRes, histRes] = await Promise.all([
+    const [anakRes, kelasRes, histRes, kryCounts] = await Promise.all([
       fetchAnakCmsFromSupabase(),
       fetchKelasCmsFromSupabase(),
       fetchSemesterHistoryFromSupabase(selectedPastPeriodeId ?? undefined),
+      fetchKaryaCountsByAnakFromSupabase(),
       hydrateGuruDataFromSupabase(),
     ]);
+    setKaryaCounts(kryCounts);
     if (anakRes.errorMessage) {
       setDbError(anakRes.errorMessage);
     } else {
@@ -869,6 +887,36 @@ export default function OperatorDataAnakPage() {
                             <div className="inline-flex items-center gap-[6px]">
                               <button
                                 type="button"
+                                onClick={() =>
+                                  setPortofolioTarget({
+                                    anak: {
+                                      id: anak.id,
+                                      nama: anak.namaAnak,
+                                      nomorInduk: anak.nomorInduk,
+                                      kelas: anak.kelas,
+                                      tanggalLahir: anak.tanggalLahir,
+                                      namaOrangTua: anak.namaOrangTua,
+                                      noTeleponOrtu: anak.noTeleponOrtu,
+                                    },
+                                    defaultSemester: "Semua",
+                                  })
+                                }
+                                title={`Lihat Hasil Karya & QR Portofolio ${anak.namaAnak}`}
+                                className="h-[30px] px-[10px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[5px] cursor-pointer"
+                              >
+                                <ImageIcon className="size-[13px]" />
+                                <span>Karya ({karyaCounts[anak.id] ?? 0})</span>
+                              </button>
+                              <Link
+                                href={`/rapor/${anak.id}/pdf?from=operator`}
+                                title={`Pratinjau PDF Rapor ${anak.namaAnak}`}
+                                className="h-[30px] px-[9px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[4px]"
+                              >
+                                <FileText className="size-[13px]" />
+                                <span>PDF</span>
+                              </Link>
+                              <button
+                                type="button"
                                 onClick={() => openEditModal(anak)}
                                 aria-label={`Ubah ${anak.namaAnak}`}
                                 className="p-[6px] text-[#6B7085] hover:text-[#4E61F6] cursor-pointer"
@@ -1125,6 +1173,28 @@ export default function OperatorDataAnakPage() {
                         </td>
                         <td className="py-[14px] px-[20px] text-right">
                           <div className="inline-flex items-center justify-end gap-[6px]">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPortofolioTarget({
+                                  anak: {
+                                    id: row.idAnak,
+                                    nama: row.namaAnak,
+                                    nomorInduk: row.nomorInduk,
+                                    kelas: row.kelas,
+                                    tanggalLahir: row.tanggalLahir,
+                                    namaOrangTua: row.namaOrangTua,
+                                    noTeleponOrtu: row.noTeleponOrtu,
+                                  },
+                                  defaultSemester: row.semester,
+                                })
+                              }
+                              title="Lihat Hasil Karya Semester Ini"
+                              className="h-[30px] px-[10px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[5px] cursor-pointer"
+                            >
+                              <ImageIcon className="size-[13px]" />
+                              <span>Karya ({row.karyaCount})</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => setDetailHistoryRow(row)}
@@ -1752,6 +1822,15 @@ export default function OperatorDataAnakPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {/* Modal Portofolio Hasil Karya Anak + QR & Share WA Orang Tua */}
+      {portofolioTarget ? (
+        <PortofolioKaryaModal
+          anak={portofolioTarget.anak}
+          defaultSemester={portofolioTarget.defaultSemester}
+          onClose={() => setPortofolioTarget(null)}
+        />
       ) : null}
     </DesktopShell>
   );
