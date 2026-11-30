@@ -240,6 +240,15 @@ CREATE TABLE IF NOT EXISTS detail_rapor (
   UNIQUE (id_rapor, id_aspek)
 );
 
+-- 5.3 notifikasi_dibaca (status baca notifikasi per akun lintas peran)
+CREATE TABLE IF NOT EXISTS notifikasi_dibaca (
+  id_baca      SERIAL PRIMARY KEY,
+  id_pengguna  INT NOT NULL REFERENCES pengguna(id_pengguna) ON DELETE CASCADE,
+  notif_key    VARCHAR(180) NOT NULL,
+  dibaca_pada  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (id_pengguna, notif_key)
+);
+
 -- ============================================================================
 -- 6. INDEXES UNTUK PERFORMA QUERY
 -- ============================================================================

@@ -2,112 +2,74 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import {
-  findAnakById,
-  loadAnakList,
-  loadObservasiList,
-  loadRaporList,
-} from "@/lib/data/guruStore";
-import { offlineDb } from "@/lib/offline/db";
-import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
-
-interface NotifItem {
-  id: string;
-  group: "Hari ini" | "Minggu ini";
-  title: string;
-  subtitle: string;
-  icon: string;
-  href: string;
-  unread: boolean;
-}
+  fetchRoleNotificationsFromSupabase,
+  hydrateGuruDataFromSupabase,
+  markNotificationsReadInSupabase,
+  type AppNotificationItem,
+} from "@/lib/supabase/syncService";
 
 export default function NotifikasiPage() {
-  const [items, setItems] = useState<NotifItem[]>([]);
+  const [items, setItems] = useState<AppNotificationItem[]>([]);
+  const [scopeLabel, setScopeLabel] = useState<string>("");
+  const [filterMode, setFilterMode] = useState<"semua" | "belum">("semua");
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const buildDynamicNotifs = async () => {
-      await hydrateGuruDataFromSupabase();
-      const raporList = loadRaporList();
-      const anakList = loadAnakList();
-      const observedIds = new Set(loadObservasiList().map((o) => o.anakId));
-      const pendingSync = await offlineDb.syncQueue
-        .where("status")
-        .anyOf("pending", "failed")
-        .count()
-        .catch(() => 0);
+    let cancelled = false;
 
-      const generated: NotifItem[] = [];
-
-      for (const r of raporList) {
-        const anak = findAnakById(r.anakId);
-        if (r.status === "revisi") {
-          generated.push({
-            id: `rev-${r.anakId}`,
-            group: "Hari ini",
-            title: `Catatan revisi rapor ${anak.nama}`,
-            subtitle: "Kepala PAUD · Perlu diperbaiki",
-            icon: "/icons/chat-bubble.svg",
-            href: `/rapor/${r.anakId}`,
-            unread: true,
-          });
-        } else if (r.status === "disetujui") {
-          generated.push({
-            id: `app-${r.anakId}`,
-            group: "Hari ini",
-            title: `Rapor ${anak.nama} telah disetujui`,
-            subtitle: `Kepala PAUD · ${r.tanggalDisetujui ?? "Siap diunduh"}`,
-            icon: "/icons/check-circle.svg",
-            href: `/rapor/${r.anakId}`,
-            unread: true,
-          });
+    const loadNotifs = async () => {
+      try {
+        const [, res] = await Promise.all([
+          hydrateGuruDataFromSupabase(),
+          fetchRoleNotificationsFromSupabase("guru"),
+        ]);
+        if (!cancelled) {
+          setItems(res.items);
+          setScopeLabel(res.scopeLabel);
         }
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
-
-      const belumCount = anakList.filter((a) => !observedIds.has(a.id)).length;
-      if (belumCount > 0) {
-        generated.push({
-          id: "obs-reminder",
-          group: "Minggu ini",
-          title: `${belumCount} anak belum diobservasi`,
-          subtitle: "Pengingat observasi kelas",
-          icon: "/icons/clock.svg",
-          href: "/anak",
-          unread: false,
-        });
-      }
-
-      if (pendingSync > 0) {
-        generated.push({
-          id: "sync-pending",
-          group: "Hari ini",
-          title: `${pendingSync} catatan menunggu sinkronisasi`,
-          subtitle: "Ketuk untuk kirim ke server",
-          icon: "/icons/cloud-upload.svg",
-          href: "/akun/offline",
-          unread: true,
-        });
-      }
-
-      setItems(generated);
     };
 
-    buildDynamicNotifs().catch(() => {});
+    loadNotifs().catch(() => {
+      if (!cancelled) setIsLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const hasUnread = items.some((n) => n.unread);
+  const unreadItems = items.filter((n) => n.unread);
+  const hasUnread = unreadItems.length > 0;
 
-  const markAllRead = () => {
+  const handleMarkAllRead = async () => {
+    const unreadKeys = unreadItems.map((n) => n.id);
     setItems((prev) => prev.map((n) => ({ ...n, unread: false })));
+    await markNotificationsReadInSupabase(unreadKeys, "guru");
   };
 
-  const todayItems = items.filter((n) => n.group === "Hari ini");
-  const weekItems = items.filter((n) => n.group === "Minggu ini");
+  const handleMarkOneRead = (id: string) => {
+    setItems((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, unread: false } : n))
+    );
+    markNotificationsReadInSupabase([id], "guru").catch(() => {});
+  };
+
+  const visibleItems =
+    filterMode === "belum" ? items.filter((n) => n.unread) : items;
+
+  const todayItems = visibleItems.filter((n) => n.group === "Hari ini");
+  const weekItems = visibleItems.filter((n) => n.group === "Minggu ini");
 
   return (
     <MobileShell>
       {/* Header 6.1 */}
-      <header className="flex items-center gap-[12px] px-[20px] pt-[16px] pb-[12px]">
+      <header className="flex items-center gap-[12px] px-[20px] pt-[16px] pb-[10px]">
         <Link
           href="/beranda"
           aria-label="Kembali"
@@ -115,32 +77,77 @@ export default function NotifikasiPage() {
         >
           <img src="/icons/nav-arrow-left.svg" alt="" width={24} height={24} />
         </Link>
-        <h1 className="flex-1 text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-          Notifikasi
-        </h1>
+        <div className="flex-1 min-w-0">
+          <h1 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
+            Notifikasi
+          </h1>
+          {scopeLabel ? (
+            <p className="text-[12px] text-[#6B7085] truncate">
+               Lingkup: {scopeLabel}
+            </p>
+          ) : null}
+        </div>
         {hasUnread ? (
           <button
             type="button"
-            onClick={markAllRead}
-            className="text-[14px] font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+            onClick={handleMarkAllRead}
+            className="text-[13px] font-semibold text-[#4E61F6] hover:underline cursor-pointer shrink-0"
           >
             Tandai dibaca
           </button>
         ) : null}
       </header>
 
+      {/* Filter Semua vs Belum Dibaca */}
+      {!isLoading && items.length > 0 ? (
+        <div className="px-[20px] pb-[8px] flex items-center gap-[8px]">
+          <button
+            type="button"
+            onClick={() => setFilterMode("semua")}
+            className={`h-[34px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer transition-colors ${
+              filterMode === "semua"
+                ? "bg-[#4E61F6] text-white"
+                : "bg-white border border-[#E6E8EE] text-[#646464]"
+            }`}
+          >
+            Semua ({items.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterMode("belum")}
+            className={`h-[34px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer transition-colors ${
+              filterMode === "belum"
+                ? "bg-[#4E61F6] text-white"
+                : "bg-white border border-[#E6E8EE] text-[#646464]"
+            }`}
+          >
+            Belum dibaca ({unreadItems.length})
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[28px] flex flex-col gap-[16px]">
-        {items.length === 0 ? (
+        {isLoading ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-[10px] py-[56px]">
+            <Loader2 className="size-[26px] text-[#4E61F6] animate-spin" />
+            <p className="text-[14px] text-[#6B7085]">
+              Menyinkronkan notifikasi dari database...
+            </p>
+          </div>
+        ) : visibleItems.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center gap-[12px] py-[48px]">
             <div className="size-[80px] rounded-full bg-[#EEF0FE] flex items-center justify-center">
               <img src="/icons/bell.svg" alt="" width={32} height={32} />
             </div>
             <h2 className="text-[18px] font-semibold text-[#1E2235]">
-              Belum ada notifikasi
+              {filterMode === "belum"
+                ? "Semua notifikasi sudah dibaca"
+                : "Belum ada notifikasi"}
             </h2>
             <p className="text-[14px] leading-[20px] text-[#6B7085] max-w-[290px]">
-              Kabar persetujuan rapor, catatan revisi Kepala PAUD, dan pengingat
-              observasi akan muncul otomatis di sini.
+              {filterMode === "belum"
+                ? "Tidak ada notifikasi baru yang belum Anda baca saat ini."
+                : "Kabar persetujuan rapor, catatan revisi Kepala PAUD, dan pengingat observasi kelas akan muncul otomatis di sini."}
             </p>
           </div>
         ) : (
@@ -160,23 +167,29 @@ export default function NotifikasiPage() {
                     <Link
                       key={notif.id}
                       href={notif.href}
-                      onClick={() =>
-                        setItems((prev) =>
-                          prev.map((n) =>
-                            n.id === notif.id ? { ...n, unread: false } : n
-                          )
-                        )
-                      }
-                      className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50 transition-colors"
+                      onClick={() => handleMarkOneRead(notif.id)}
+                      className={`border rounded-[14px] p-[14px] flex items-center gap-[12px] transition-colors ${
+                        notif.unread
+                          ? "bg-[#EEF0FE]/40 border-[#4E61F6]/35 hover:border-[#4E61F6]"
+                          : "bg-white border-[#E6E8EE] hover:border-[#4E61F6]/50"
+                      }`}
                     >
-                      <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
+                      <div
+                        className={`size-[40px] rounded-[12px] flex items-center justify-center shrink-0 ${
+                          notif.category === "revisi"
+                            ? "bg-[#FDECEC]"
+                            : notif.category === "disetujui"
+                              ? "bg-[#E7F6EE]"
+                              : "bg-[#EEF0FE]"
+                        }`}
+                      >
                         <img src={notif.icon} alt="" width={20} height={20} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235]">
                           {notif.title}
                         </p>
-                        <p className="text-[12px] leading-[16px] text-[#6B7085]">
+                        <p className="text-[12px] leading-[17px] text-[#6B7085] line-clamp-2 mt-[1px]">
                           {notif.subtitle}
                         </p>
                       </div>

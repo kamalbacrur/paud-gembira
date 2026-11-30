@@ -17,6 +17,7 @@ import {
 } from "@/lib/data/guruStore";
 import {
   fetchActivePeriodeFromSupabase,
+  fetchRoleNotificationsFromSupabase,
   hydrateGuruDataFromSupabase,
 } from "@/lib/supabase/syncService";
 import {
@@ -43,6 +44,7 @@ export default function BerandaPage() {
   const [activeSemesterLabel, setActiveSemesterLabel] = useState("Semester 1");
   const [activeDeadlineLabel, setActiveDeadlineLabel] =
     useState("20 Desember 2026");
+  const [unreadNotifCount, setUnreadNotifCount] = useState<number>(0);
   const { greeting: wibGreeting, dateLong: wibDate } = useWibClock();
 
   useEffect(() => {
@@ -63,6 +65,15 @@ export default function BerandaPage() {
       })
       .catch(() => {});
 
+    const syncUnreadCount = () => {
+      fetchRoleNotificationsFromSupabase("guru")
+        .then((res) => setUnreadNotifCount(res.unreadCount))
+        .catch(() => {});
+    };
+
+    syncUnreadCount();
+    window.addEventListener("pg-notifikasi-updated", syncUnreadCount);
+
     hydrateGuruDataFromSupabase()
       .then((hydrated) => {
         if (hydrated) {
@@ -73,6 +84,10 @@ export default function BerandaPage() {
         }
       })
       .catch(() => {});
+
+    return () => {
+      window.removeEventListener("pg-notifikasi-updated", syncUnreadCount);
+    };
   }, []);
   const [showInstallSheet, setShowInstallSheet] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
@@ -116,7 +131,11 @@ export default function BerandaPage() {
           className="relative size-[40px] rounded-full bg-white border border-[#E6E8EE] flex items-center justify-center shrink-0 hover:bg-[#F7F8FA]"
         >
           <img src="/icons/bell.svg" alt="" width={20} height={20} />
-          <span className="absolute top-[8px] right-[9px] size-[8px] rounded-full bg-[#EE443F]" />
+          {unreadNotifCount > 0 ? (
+            <span className="absolute -top-[3px] -right-[3px] min-w-[18px] h-[18px] px-[4px] rounded-full bg-[#EE443F] text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
+              {unreadNotifCount > 9 ? "9+" : unreadNotifCount}
+            </span>
+          ) : null}
         </Link>
       </header>
 

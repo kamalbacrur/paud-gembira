@@ -110,7 +110,13 @@ export default function DasborKepalaPage() {
     );
     saveRaporList(next);
     setRaporList(next);
-    syncRaporToSupabase(updated).catch(() => {});
+    syncRaporToSupabase(updated)
+      .then(() => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("pg-notifikasi-updated"));
+        }
+      })
+      .catch(() => {});
     setSelectedRapor(null);
     setShowApproveConfirm(false);
     setRevisiNote("");

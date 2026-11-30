@@ -4015,3 +4015,491 @@ export async function verifyPublicPortofolioOrtu(
   };
 }
 
+// ============================================================================
+// SISTEM NOTIFIKASI TERPADU LINTAS PERAN (GURU, KEPALA PAUD, OPERATOR) + DB SYNC
+// ============================================================================
+
+export type AppNotificationCategory =
+  | "revisi"
+  | "disetujui"
+  | "diajukan"
+  | "karya"
+  | "pengingat"
+  | "offline";
+
+export interface AppNotificationItem {
+  id: string;
+  group: "Hari ini" | "Minggu ini";
+  title: string;
+  subtitle: string;
+  detail?: string;
+  category: AppNotificationCategory;
+  icon: string;
+  href: string;
+  unread: boolean;
+  timeLabel?: string;
+}
+
+function shortKeyHash(raw: string): string {
+  let h = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    h = (h * 31 + raw.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h).toString(36);
+}
+
+function loadLocalReadNotifKeys(userScope: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(`pg_notif_read_v1_${userScope}`);
+    const arr = raw ? (JSON.parse(raw) as string[]) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveLocalReadNotifKeys(userScope: string, keys: Set<string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed = Array.from(keys).slice(-300);
+    window.localStorage.setItem(
+      `pg_notif_read_v1_${userScope}`,
+      JSON.stringify(trimmed)
+    );
+  } catch {
+    // Abaikan jika storage penuh
+  }
+}
+
+async function resolveCurrentPenggunaForNotif(ctx: ActiveContext): Promise<{
+  idPengguna: number | null;
+  peran: "guru" | "kepala_paud" | "operator";
+  idGuru: number | null;
+}> {
+  let { data: row } = await ctx.supabase
+    .from("pengguna")
+    .select("id_pengguna, peran")
+    .eq("auth_user_id", ctx.userId)
+    .maybeSingle();
+
+  if (!row && ctx.userEmail) {
+    const byEmail = await ctx.supabase
+      .from("pengguna")
+      .select("id_pengguna, peran")
+      .ilike("email", ctx.userEmail)
+      .maybeSingle();
+    row = byEmail.data;
+  }
+
+  const peran =
+    row?.peran === "kepala_paud" || row?.peran === "operator"
+      ? row.peran
+      : "guru";
+
+  let idGuru: number | null = null;
+  if (row?.id_pengguna && peran === "guru") {
+    const { data: gRow } = await ctx.supabase
+      .from("guru")
+      .select("id_guru")
+      .eq("id_pengguna", row.id_pengguna)
+      .maybeSingle();
+    idGuru = gRow?.id_guru ?? null;
+  }
+
+  return {
+    idPengguna: row?.id_pengguna ?? null,
+    peran,
+    idGuru,
+  };
+}
+
+export async function markNotificationsReadInSupabase(
+  notifKeys: string[],
+  roleHint: "guru" | "kepala_paud" | "operator" = "guru"
+): Promise<void> {
+  const cleanKeys = Array.from(new Set(notifKeys.filter(Boolean)));
+  if (cleanKeys.length === 0) return;
+
+  const ctx = await getActiveContext();
+  const userScope = ctx?.userEmail || roleHint;
+  const localSet = loadLocalReadNotifKeys(userScope);
+  for (const k of cleanKeys) {
+    localSet.add(k);
+  }
+  saveLocalReadNotifKeys(userScope, localSet);
+
+  if (ctx) {
+    const { idPengguna } = await resolveCurrentPenggunaForNotif(ctx);
+    if (idPengguna) {
+      const rows = cleanKeys.map((notif_key) => ({
+        id_pengguna: idPengguna,
+        notif_key,
+      }));
+      await ctx.supabase
+        .from("notifikasi_dibaca")
+        .upsert(rows, { onConflict: "id_pengguna,notif_key" });
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("pg-notifikasi-updated"));
+  }
+}
+
+export async function fetchRoleNotificationsFromSupabase(
+  roleOverride?: "guru" | "kepala_paud" | "operator"
+): Promise<{
+  items: AppNotificationItem[];
+  unreadCount: number;
+  scopeLabel: string;
+}> {
+  const ctx = await getActiveContext();
+  const todayIso = getWibIsoDate();
+
+  // Jika offline / belum terhubung ke sesi Supabase, fallback untuk Guru dari cache lokal
+  if (!ctx) {
+    const role = roleOverride ?? "guru";
+    const readSet = loadLocalReadNotifKeys(role);
+    const pendingSync =
+      role === "guru"
+        ? await offlineDb.syncQueue
+            .where("status")
+            .anyOf("pending", "failed")
+            .count()
+            .catch(() => 0)
+        : 0;
+
+    const fallbackItems: AppNotificationItem[] = [];
+    if (pendingSync > 0) {
+      const key = `guru-offline-${pendingSync}`;
+      fallbackItems.push({
+        id: key,
+        group: "Hari ini",
+        title: `${pendingSync} catatan menunggu sinkronisasi`,
+        subtitle: "Ketuk untuk mengirim ke server Supabase",
+        category: "offline",
+        icon: "/icons/cloud-upload.svg",
+        href: "/akun/offline",
+        unread: !readSet.has(key),
+      });
+    }
+    return {
+      items: fallbackItems,
+      unreadCount: fallbackItems.filter((i) => i.unread).length,
+      scopeLabel: "Mode Lokal",
+    };
+  }
+
+  const userMeta = await resolveCurrentPenggunaForNotif(ctx);
+  const targetRole = roleOverride ?? userMeta.peran;
+  const userScope = ctx.userEmail || targetRole;
+  const readSet = loadLocalReadNotifKeys(userScope);
+
+  // Tarik daftar notifikasi yang sudah dibaca dari tabel Supabase `notifikasi_dibaca`
+  if (userMeta.idPengguna) {
+    const { data: dbReadRows, error: dbReadErr } = await ctx.supabase
+      .from("notifikasi_dibaca")
+      .select("notif_key")
+      .eq("id_pengguna", userMeta.idPengguna);
+
+    if (!dbReadErr && dbReadRows) {
+      const dbSet = new Set(dbReadRows.map((r) => r.notif_key));
+      // Sinkronkan juga key lokal yang belum masuk ke DB
+      const unsyncedLocal = Array.from(readSet).filter((k) => !dbSet.has(k));
+      if (unsyncedLocal.length > 0) {
+        await ctx.supabase.from("notifikasi_dibaca").upsert(
+          unsyncedLocal.map((notif_key) => ({
+            id_pengguna: userMeta.idPengguna!,
+            notif_key,
+          })),
+          { onConflict: "id_pengguna,notif_key" }
+        );
+      }
+      for (const k of dbSet) {
+        readSet.add(k);
+      }
+      saveLocalReadNotifKeys(userScope, readSet);
+    }
+  }
+
+  const [periodeRes, kelasRes, anakRes, raporRes] = await Promise.all([
+    ctx.supabase
+      .from("periode_penilaian")
+      .select("id_periode, semester, tahun_ajaran")
+      .eq("id_periode", ctx.idPeriode)
+      .maybeSingle(),
+    ctx.supabase
+      .from("kelas")
+      .select("id_kelas, nama_kelas, id_guru, guru(nama_guru)")
+      .order("nama_kelas", { ascending: true }),
+    ctx.supabase
+      .from("anak")
+      .select("id_anak, nama_anak, id_kelas, kelas(nama_kelas)")
+      .order("nama_anak", { ascending: true }),
+    ctx.supabase
+      .from("rapor_naratif")
+      .select(
+        "id_rapor, id_anak, status, catatan_kepala, tanggal_disetujui, updated_at"
+      )
+      .eq("id_periode", ctx.idPeriode)
+      .order("updated_at", { ascending: false }),
+  ]);
+
+  const semLabel = periodeRes.data?.semester ?? "1";
+  const tahunLabel = periodeRes.data?.tahun_ajaran ?? "2026/2027";
+  const allKelas = kelasRes.data ?? [];
+  const allAnak = anakRes.data ?? [];
+  const allRapor = raporRes.data ?? [];
+
+  const anakById = new Map<
+    number,
+    { nama: string; idKelas: number; namaKelas: string }
+  >();
+  for (const a of allAnak) {
+    const kObj = a.kelas as unknown as { nama_kelas?: string } | null;
+    anakById.set(a.id_anak, {
+      nama: a.nama_anak,
+      idKelas: a.id_kelas,
+      namaKelas: kObj?.nama_kelas ?? "Kelas PAUD",
+    });
+  }
+
+  const waliByKelasId = new Map<number, string>();
+  for (const k of allKelas) {
+    const gObj = k.guru as unknown as { nama_guru?: string } | null;
+    if (gObj?.nama_guru) {
+      waliByKelasId.set(k.id_kelas, gObj.nama_guru);
+    }
+  }
+
+  const items: AppNotificationItem[] = [];
+
+  // ========================================================================
+  // 1. NOTIFIKASI GURU (Difilter sesuai kelas yang diampu Wali Kelas)
+  // ========================================================================
+  if (targetRole === "guru") {
+    const ownKelasRows = userMeta.idGuru
+      ? allKelas.filter((k) => k.id_guru === userMeta.idGuru)
+      : [];
+    const ownKelasIdSet = new Set(ownKelasRows.map((k) => k.id_kelas));
+    const hasSpecificKelas = ownKelasIdSet.size > 0;
+    const scopeLabel = hasSpecificKelas
+      ? ownKelasRows.map((k) => k.nama_kelas).join(", ")
+      : "Semua Kelas";
+
+    const scopedAnak = hasSpecificKelas
+      ? allAnak.filter((a) => ownKelasIdSet.has(a.id_kelas))
+      : allAnak;
+    const scopedAnakIds = new Set(scopedAnak.map((a) => a.id_anak));
+
+    for (const r of allRapor) {
+      if (!scopedAnakIds.has(r.id_anak)) continue;
+      const anakInfo = anakById.get(r.id_anak);
+      if (!anakInfo) continue;
+
+      const updatedDate = r.updated_at ? r.updated_at.slice(0, 10) : todayIso;
+      const isToday = updatedDate === todayIso;
+
+      if (r.status === "draf" && r.catatan_kepala) {
+        const key = `guru-rev-${r.id_rapor}-${shortKeyHash(r.catatan_kepala)}`;
+        items.push({
+          id: key,
+          group: isToday ? "Hari ini" : "Minggu ini",
+          title: `Catatan revisi rapor ${anakInfo.nama}`,
+          subtitle: `Kepala PAUD: "${r.catatan_kepala}"`,
+          category: "revisi",
+          icon: "/icons/chat-bubble.svg",
+          href: `/rapor/${r.id_anak}`,
+          unread: !readSet.has(key),
+          timeLabel: formatIsoDateToId(updatedDate) || updatedDate,
+        });
+      } else if (r.status === "disetujui") {
+        const tglSetuju = r.tanggal_disetujui
+          ? r.tanggal_disetujui.slice(0, 10)
+          : updatedDate;
+        const key = `guru-app-${r.id_rapor}-${tglSetuju}`;
+        items.push({
+          id: key,
+          group: tglSetuju === todayIso ? "Hari ini" : "Minggu ini",
+          title: `Rapor ${anakInfo.nama} telah disetujui`,
+          subtitle: `Kepala PAUD · ${
+            formatIsoDateToId(tglSetuju) || "Siap diunduh PDF"
+          }`,
+          category: "disetujui",
+          icon: "/icons/check-circle.svg",
+          href: `/rapor/${r.id_anak}`,
+          unread: !readSet.has(key),
+          timeLabel: formatIsoDateToId(tglSetuju) || tglSetuju,
+        });
+      }
+    }
+
+    // Cek anak di kelas guru ini yang belum diobservasi pada periode aktif
+    const { data: obsRows } = await ctx.supabase
+      .from("observasi")
+      .select("id_observasi, peserta_kegiatan!inner(id_anak, kegiatan_pembelajaran!inner(id_periode))")
+      .eq("peserta_kegiatan.kegiatan_pembelajaran.id_periode", ctx.idPeriode);
+
+    const observedIds = new Set<number>();
+    for (const o of obsRows ?? []) {
+      const pk = o.peserta_kegiatan as unknown as { id_anak?: number } | null;
+      if (pk?.id_anak) observedIds.add(pk.id_anak);
+    }
+
+    const belumCount = scopedAnak.filter(
+      (a) => !observedIds.has(a.id_anak)
+    ).length;
+
+    if (belumCount > 0) {
+      const key = `guru-obs-rem-${ctx.idPeriode}-${scopeLabel}-${belumCount}`;
+      items.push({
+        id: key,
+        group: "Minggu ini",
+        title: `${belumCount} anak di ${scopeLabel} belum diobservasi`,
+        subtitle: `Semester ${semLabel} (${tahunLabel}) · Ketuk untuk mencatat observasi`,
+        category: "pengingat",
+        icon: "/icons/clock.svg",
+        href: "/observasi/catat",
+        unread: !readSet.has(key),
+      });
+    }
+
+    const pendingSync = await offlineDb.syncQueue
+      .where("status")
+      .anyOf("pending", "failed")
+      .count()
+      .catch(() => 0);
+
+    if (pendingSync > 0) {
+      const key = `guru-sync-${pendingSync}`;
+      items.unshift({
+        id: key,
+        group: "Hari ini",
+        title: `${pendingSync} catatan offline menunggu sinkronisasi`,
+        subtitle: "Ketuk untuk kirim ke database Supabase",
+        category: "offline",
+        icon: "/icons/cloud-upload.svg",
+        href: "/akun/offline",
+        unread: !readSet.has(key),
+      });
+    }
+
+    return {
+      items,
+      unreadCount: items.filter((i) => i.unread).length,
+      scopeLabel,
+    };
+  }
+
+  // ========================================================================
+  // 2. NOTIFIKASI KEPALA PAUD (Rapor Diajukan & Hasil Karya Terbaru)
+  // ========================================================================
+  if (targetRole === "kepala_paud") {
+    for (const r of allRapor) {
+      if (r.status !== "diajukan") continue;
+      const anakInfo = anakById.get(r.id_anak);
+      if (!anakInfo) continue;
+      const wali = waliByKelasId.get(anakInfo.idKelas) ?? "Wali Kelas";
+      const updatedDate = r.updated_at ? r.updated_at.slice(0, 10) : todayIso;
+      const key = `kepala-diajukan-${r.id_rapor}-${updatedDate}`;
+
+      items.push({
+        id: key,
+        group: updatedDate === todayIso ? "Hari ini" : "Minggu ini",
+        title: `Rapor ${anakInfo.nama} menunggu tinjauan`,
+        subtitle: `${anakInfo.namaKelas} (${wali}) · Klik untuk tinjau & setujui`,
+        category: "diajukan",
+        icon: "/icons/clipboard-check.svg",
+        href: "/kepala",
+        unread: !readSet.has(key),
+        timeLabel: formatIsoDateToId(updatedDate) || updatedDate,
+      });
+    }
+
+    const { data: recentKarya } = await ctx.supabase
+      .from("hasil_karya")
+      .select(
+        "id_karya, judul_karya, tanggal_unggah, peserta_kegiatan!inner(id_anak, kegiatan_pembelajaran!inner(id_periode))"
+      )
+      .eq("peserta_kegiatan.kegiatan_pembelajaran.id_periode", ctx.idPeriode)
+      .order("id_karya", { ascending: false })
+      .limit(5);
+
+    for (const kry of recentKarya ?? []) {
+      const pk = kry.peserta_kegiatan as unknown as { id_anak?: number } | null;
+      const anakInfo = pk?.id_anak ? anakById.get(pk.id_anak) : undefined;
+      if (!anakInfo) continue;
+      const tglStr = kry.tanggal_unggah
+        ? kry.tanggal_unggah.slice(0, 10)
+        : todayIso;
+      const key = `kepala-karya-${kry.id_karya}`;
+
+      items.push({
+        id: key,
+        group: tglStr === todayIso ? "Hari ini" : "Minggu ini",
+        title: `Karya baru: "${kry.judul_karya}"`,
+        subtitle: `${anakInfo.nama} (${anakInfo.namaKelas}) · Dokumentasi terunggah`,
+        category: "karya",
+        icon: "/icons/media-image.svg",
+        href: "/kepala",
+        unread: !readSet.has(key),
+        timeLabel: formatIsoDateToId(tglStr) || tglStr,
+      });
+    }
+
+    return {
+      items,
+      unreadCount: items.filter((i) => i.unread).length,
+      scopeLabel: `Semester ${semLabel} · ${tahunLabel}`,
+    };
+  }
+
+  // ========================================================================
+  // 3. NOTIFIKASI OPERATOR CMS (Rapor Siap Cetak/WA & Kelengkapan Master)
+  // ========================================================================
+  for (const r of allRapor) {
+    if (r.status !== "disetujui") continue;
+    const anakInfo = anakById.get(r.id_anak);
+    if (!anakInfo) continue;
+    const tglSetuju = r.tanggal_disetujui
+      ? r.tanggal_disetujui.slice(0, 10)
+      : r.updated_at?.slice(0, 10) ?? todayIso;
+    const key = `op-disetujui-${r.id_rapor}-${tglSetuju}`;
+
+    items.push({
+      id: key,
+      group: tglSetuju === todayIso ? "Hari ini" : "Minggu ini",
+      title: `Rapor ${anakInfo.nama} siap dicetak PDF`,
+      subtitle: `${anakInfo.namaKelas} · Telah disetujui Kepala PAUD`,
+      category: "disetujui",
+      icon: "/icons/check-circle.svg",
+      href: `/rapor/${r.id_anak}/pdf?from=operator`,
+      unread: !readSet.has(key),
+      timeLabel: formatIsoDateToId(tglSetuju) || tglSetuju,
+    });
+  }
+
+  const kelasTanpaWali = allKelas.filter((k) => !k.id_guru);
+  for (const k of kelasTanpaWali) {
+    const key = `op-nowali-${k.id_kelas}`;
+    items.push({
+      id: key,
+      group: "Minggu ini",
+      title: `${k.nama_kelas} belum memiliki Wali Kelas`,
+      subtitle: "Tetapkan guru wali kelas di menu Guru & Kelas",
+      category: "pengingat",
+      icon: "/icons/clock.svg",
+      href: "/operator/guru-kelas",
+      unread: !readSet.has(key),
+    });
+  }
+
+  return {
+    items,
+    unreadCount: items.filter((i) => i.unread).length,
+    scopeLabel: `Operator · Semester ${semLabel}`,
+  };
+}
+
+
