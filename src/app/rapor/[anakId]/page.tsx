@@ -488,7 +488,7 @@ function DetailRaporContent() {
                     time: rapor.tanggalDisetujui ?? "Selesai",
                   },
                   {
-                    title: "Draf rapor disusun wali kelas",
+                    title: "Draf rapor disusun guru mengajar",
                     time: `Semester ${rapor.semester}`,
                   },
                 ].map((step) => (

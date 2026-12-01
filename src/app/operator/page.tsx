@@ -69,7 +69,7 @@ export default function DasborOperatorPage() {
             },
             {
               title: "Data Guru & Manajemen Kelas",
-              desc: "Atur profil guru, penugasan wali kelas, dan daftar kelas per tahun ajaran.",
+              desc: "Atur profil guru, penugasan guru mengajar per kelas, dan daftar kelas per tahun ajaran.",
               href: "/operator/guru-kelas",
               icon: <Users className="size-[22px] text-[#4E61F6]" />,
             },

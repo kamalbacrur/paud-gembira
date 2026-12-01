@@ -22,7 +22,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "marsuli@gmail.com",
     username: "marsuli",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas A",
+    roleLabel: "Guru Mengajar · Kelas A",
     kelas: "Kelas A",
   },
   "fitri@gmail.com": {
@@ -31,7 +31,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "fitri@gmail.com",
     username: "fitri",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas B",
+    roleLabel: "Guru Mengajar · Kelas B",
     kelas: "Kelas B",
   },
   "eka@gmail.com": {
@@ -40,7 +40,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "eka@gmail.com",
     username: "eka",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas C",
+    roleLabel: "Guru Mengajar · Kelas C",
     kelas: "Kelas C",
   },
   "ade@gmail.com": {
@@ -49,7 +49,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "ade@gmail.com",
     username: "ade",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas A",
+    roleLabel: "Guru Mengajar · Kelas A",
     kelas: "Kelas A",
   },
   "handarti@gmail.com": {
@@ -58,7 +58,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "handarti@gmail.com",
     username: "handarti",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas B",
+    roleLabel: "Guru Mengajar · Kelas B",
     kelas: "Kelas B",
   },
   "adminpaud@gmail.com": {
@@ -85,7 +85,7 @@ const KNOWN_PROFILES: Record<string, Omit<ActiveUserProfile, "authMode">> = {
     email: "rina.pratiwi@paudgembira.sch.id",
     username: "bu.rina",
     peran: "guru",
-    roleLabel: "Guru · Wali Kelas A",
+    roleLabel: "Guru Mengajar · Kelas A",
     kelas: "Kelas A",
   },
   "sari.wulandari@paudgembira.sch.id": {
@@ -144,13 +144,13 @@ export function buildProfileFromEmail(
         ? "Operator PAUD"
         : `Bu ${username.charAt(0).toUpperCase()}${username.slice(1)}`);
 
-  const kelas = kelasOverride?.trim() || known?.kelas || "Kelas A";
+  const kelas = kelasOverride?.trim() || known?.kelas || "Belum ditentukan";
   const roleLabel =
     peran === "kepala_paud"
       ? "Kepala PAUD"
       : peran === "operator"
         ? "Operator PAUD"
-        : `Guru · Wali ${kelas}`;
+        : `Guru Mengajar · ${kelas}`;
 
   return {
     nama: defaultName,
@@ -259,17 +259,36 @@ export async function refreshActiveUserProfileFromSupabase(): Promise<ActiveUser
 
       if (guruRow?.nama_guru) {
         namaPenggunaAtauGuru = guruRow.nama_guru;
-        const { data: kelasRow } = await supabase
-          .from("kelas")
-          .select("nama_kelas")
-          .eq("id_guru", guruRow.id_guru)
-          .limit(1)
-          .maybeSingle();
-        if (kelasRow?.nama_kelas) {
-          namaKelas = kelasRow.nama_kelas;
-        } else {
-          namaKelas = "Belum ditentukan";
+
+        const [{ data: relRows, error: relErr }, { data: legacyKelasRows }] =
+          await Promise.all([
+            supabase
+              .from("guru_kelas")
+              .select("id_kelas, kelas(nama_kelas)")
+              .eq("id_guru", guruRow.id_guru),
+            supabase
+              .from("kelas")
+              .select("id_kelas, nama_kelas")
+              .eq("id_guru", guruRow.id_guru),
+          ]);
+
+        const classNames: string[] = [];
+        if (!relErr && relRows) {
+          for (const r of relRows) {
+            const kObj = r.kelas as unknown as { nama_kelas?: string } | null;
+            if (kObj?.nama_kelas && !classNames.includes(kObj.nama_kelas)) {
+              classNames.push(kObj.nama_kelas);
+            }
+          }
         }
+        for (const lk of legacyKelasRows ?? []) {
+          if (lk.nama_kelas && !classNames.includes(lk.nama_kelas)) {
+            classNames.push(lk.nama_kelas);
+          }
+        }
+
+        namaKelas =
+          classNames.length > 0 ? classNames.join(", ") : "Belum ditentukan";
       }
     }
 

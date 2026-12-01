@@ -12,7 +12,15 @@ import {
   type RaporItem,
   type RaporStatus,
 } from "@/lib/data/guruStore";
-import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
+import {
+  fetchActivePeriodeFromSupabase,
+  hydrateGuruDataFromSupabase,
+} from "@/lib/supabase/syncService";
+import {
+  loadActiveUserProfile,
+  refreshActiveUserProfileFromSupabase,
+} from "@/lib/auth/sessionProfile";
+import { formatIsoDateToId } from "@/lib/utils/wibDate";
 
 const STATUS_BADGE: Record<
   RaporStatus,
@@ -50,8 +58,29 @@ export default function RaporPage() {
   const [raporList, setRaporList] = useState<RaporItem[]>(() => loadRaporList());
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [kelasLabel, setKelasLabel] = useState(
+    () => loadActiveUserProfile("guru").kelas
+  );
+  const [deadlineLabel, setDeadlineLabel] = useState("20 Desember 2026");
 
   useEffect(() => {
+    refreshActiveUserProfileFromSupabase()
+      .then((fresh) => {
+        if (fresh?.kelas) setKelasLabel(fresh.kelas);
+      })
+      .catch(() => {});
+
+    fetchActivePeriodeFromSupabase()
+      .then((per) => {
+        if (per) {
+          setSemester(per.semester);
+          setDeadlineLabel(
+            formatIsoDateToId(per.tanggalSelesai) || per.tanggalSelesai
+          );
+        }
+      })
+      .catch(() => {});
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -170,11 +199,11 @@ export default function RaporPage() {
           })}
         </div>
 
-        {/* Kartu Progres Rapor Kelas A */}
+        {/* Kartu Progres Rapor Kelas */}
         <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px]">
           <div className="flex items-center justify-between">
             <h2 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
-              Progres rapor Kelas A
+              Progres rapor {kelasLabel}
             </h2>
             <span className="text-[16px] font-bold leading-[24px] text-[#4E61F6]">
               {selesaiCount}/{totalCount}
@@ -187,7 +216,7 @@ export default function RaporPage() {
             />
           </div>
           <p className="text-[14px] leading-[20px] text-[#646464]">
-            Batas pengumpulan: 20 Desember 2026
+            Batas pengumpulan: {deadlineLabel}
           </p>
         </section>
 

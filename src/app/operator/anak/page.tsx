@@ -1118,7 +1118,7 @@ export default function OperatorDataAnakPage() {
                       <th className="py-[12px] px-[20px]">No. Induk</th>
                       <th className="py-[12px] px-[16px]">Nama Anak</th>
                       <th className="py-[12px] px-[16px]">Jenis Kelamin</th>
-                      <th className="py-[12px] px-[16px]">Kelas &amp; Wali</th>
+                      <th className="py-[12px] px-[16px]">Kelas &amp; Guru Mengajar</th>
                       <th className="py-[12px] px-[16px]">Rekam Aktivitas</th>
                       <th className="py-[12px] px-[16px]">Status Rapor Arsip</th>
                       <th className="py-[12px] px-[20px] text-right">
@@ -1261,7 +1261,7 @@ export default function OperatorDataAnakPage() {
                 </h3>
                 <p className="text-[13px] text-[#6B7085]">
                   {normalizeJenisKelamin(detailHistoryRow.jenisKelamin)} ·{" "}
-                  {detailHistoryRow.kelas} · Wali Kelas:{" "}
+                  {detailHistoryRow.kelas} · Guru Mengajar:{" "}
                   {detailHistoryRow.waliKelas} · Status Rapor:{" "}
                   <strong>{detailHistoryRow.statusRapor}</strong>
                 </p>

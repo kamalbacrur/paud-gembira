@@ -40,16 +40,16 @@ export default function KepalaDataGuruPage() {
     <DesktopShell
       role="kepala"
       title="Data Guru & Progres Pengumpulan"
-      subtitle="Pantau kelengkapan observasi, status akun, dan pengajuan rapor dari setiap wali kelas."
+      subtitle="Pantau kelengkapan observasi, kelas mengajar, status akun, dan pengajuan rapor setiap guru."
     >
       <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
               <th className="py-[12px] px-[20px]">Nama Guru</th>
-              <th className="py-[12px] px-[16px]">Wali Kelas</th>
+              <th className="py-[12px] px-[16px]">Guru Mengajar (Kelas)</th>
               <th className="py-[12px] px-[16px]">Status Akun</th>
-              <th className="py-[12px] px-[16px]">Progres Observasi</th>
+              <th className="py-[12px] px-[16px]">Progres Observasi Kelas</th>
               <th className="py-[12px] px-[16px]">Rapor Diajukan</th>
               <th className="py-[12px] px-[20px] text-right">Aksi</th>
             </tr>
@@ -57,7 +57,10 @@ export default function KepalaDataGuruPage() {
           <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
             {guruList.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-[40px] px-[20px] text-center text-[#6B7085]">
+                <td
+                  colSpan={6}
+                  className="py-[40px] px-[20px] text-center text-[#6B7085]"
+                >
                   Belum ada data guru tersinkron. Pastikan Operator sudah menambahkan guru.
                 </td>
               </tr>
@@ -70,8 +73,23 @@ export default function KepalaDataGuruPage() {
                       <p className="font-semibold text-[#1E2235]">{guru.nama}</p>
                       <p className="text-[12px] text-[#6B7085]">{guru.email}</p>
                     </td>
-                    <td className="py-[14px] px-[16px] text-[#1E2235] font-medium">
-                      {guru.kelas}
+                    <td className="py-[14px] px-[16px]">
+                      {guru.kelasNames.length === 0 ? (
+                        <span className="text-[13px] text-[#6B7085]">
+                          Belum ditentukan
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-[6px]">
+                          {guru.kelasNames.map((namaKls) => (
+                            <span
+                              key={namaKls}
+                              className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center"
+                            >
+                              {namaKls}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td className="py-[14px] px-[16px]">
                       <span

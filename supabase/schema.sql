@@ -83,6 +83,15 @@ CREATE TABLE IF NOT EXISTS kelas (
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 3.3b guru_kelas (relasi banyak-ke-banyak: 1 kelas bisa diajar >1 guru mengajar)
+CREATE TABLE IF NOT EXISTS guru_kelas (
+  id_guru_kelas SERIAL PRIMARY KEY,
+  id_kelas      INT NOT NULL REFERENCES kelas(id_kelas) ON DELETE CASCADE,
+  id_guru       INT NOT NULL REFERENCES guru(id_guru) ON DELETE CASCADE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (id_kelas, id_guru)
+);
+
 -- 3.4 anak
 CREATE TABLE IF NOT EXISTS anak (
   id_anak               SERIAL PRIMARY KEY,

@@ -13,7 +13,10 @@ import {
   type AnakItem,
 } from "@/lib/data/guruStore";
 import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
-import { loadActiveUserProfile } from "@/lib/auth/sessionProfile";
+import {
+  loadActiveUserProfile,
+  refreshActiveUserProfileFromSupabase,
+} from "@/lib/auth/sessionProfile";
 
 export default function DaftarAnakPage() {
   const router = useRouter();
@@ -23,9 +26,15 @@ export default function DaftarAnakPage() {
   const [observedIds, setObservedIds] = useState<Set<number>>(
     () => new Set(loadObservasiList().map((o) => o.anakId))
   );
-  const [profile] = useState(() => loadActiveUserProfile("guru"));
+  const [profile, setProfile] = useState(() => loadActiveUserProfile("guru"));
 
   useEffect(() => {
+    refreshActiveUserProfileFromSupabase()
+      .then((fresh) => {
+        if (fresh) setProfile(fresh);
+      })
+      .catch(() => {});
+
     hydrateGuruDataFromSupabase()
       .then((ok) => {
         if (ok) {
@@ -60,7 +69,7 @@ export default function DaftarAnakPage() {
             Anak di {profile.kelas}
           </h1>
           <p className="text-[12px] leading-[16px] text-[#6B7085]">
-            {anakList.length} anak · Wali kelas {profile.nama}
+            {anakList.length} anak · Guru mengajar: {profile.nama}
           </p>
         </div>
       </header>

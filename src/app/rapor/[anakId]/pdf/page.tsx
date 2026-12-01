@@ -49,7 +49,8 @@ function PdfPreviewContent() {
     return list.find((r) => r.anakId === anakId) ?? null;
   });
   const [tahunAjaranLabel, setTahunAjaranLabel] = useState("2026/2027");
-  const [waliKelasName, setWaliKelasName] = useState<string>("Wali Kelas");
+  const [guruMengajarName, setGuruMengajarName] =
+    useState<string>("Guru Mengajar");
   const [kepalaPaudName, setKepalaPaudName] =
     useState<string>("Kepala PAUD RW 06");
   const [downloadError, setDownloadError] = useState(false);
@@ -99,8 +100,8 @@ function PdfPreviewContent() {
       const matchedKelas = kelasList.find(
         (k) => k.namaKelas.toLowerCase() === freshAnak.kelas.toLowerCase()
       );
-      if (matchedKelas && matchedKelas.waliKelas !== "Belum ditentukan") {
-        setWaliKelasName(matchedKelas.waliKelas);
+      if (matchedKelas && matchedKelas.guruMengajar !== "Belum ditentukan") {
+        setGuruMengajarName(matchedKelas.guruMengajar);
       }
 
       const matchedKepala = penggunaList.find((u) => u.peran === "kepala_paud");
@@ -194,7 +195,7 @@ function PdfPreviewContent() {
           },
           { label: "Kelompok / Kelas", value: `${anak.kelas} (${anak.usia})` },
           { label: "Orang Tua / Wali", value: anak.namaOrangTua ?? "-" },
-          { label: "Wali Kelas", value: waliKelasName },
+          { label: "Guru Mengajar", value: guruMengajarName },
           {
             label: "Tanggal Disetujui",
             value: rapor?.tanggalDisetujui ?? "Belum disetujui",
@@ -220,10 +221,10 @@ function PdfPreviewContent() {
         {detailAspek.length === 0 ? (
           <div className="rounded-[12px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] p-[20px] text-center">
             <p className="text-[14px] font-semibold text-[#1E2235]">
-              Narasi rapor belum disusun oleh Wali Kelas
+              Narasi rapor belum disusun oleh Guru Mengajar
             </p>
             <p className="text-[13px] text-[#6B7085] mt-[4px]">
-              Dokumen ini akan terisi penuh setelah wali kelas menyusun draf narasi
+              Dokumen ini akan terisi penuh setelah guru mengajar menyusun draf narasi
               dari hasil observasi, anekdot, dan karya anak.
             </p>
           </div>
@@ -282,8 +283,8 @@ function PdfPreviewContent() {
           <p className="font-medium text-[#1E2235]">({kepalaPaudName})</p>
         </div>
         <div className="flex flex-col gap-[44px]">
-          <p className="font-semibold text-[#1E2235]">Wali Kelas</p>
-          <p className="font-medium text-[#1E2235]">({waliKelasName})</p>
+          <p className="font-semibold text-[#1E2235]">Guru Mengajar</p>
+          <p className="font-medium text-[#1E2235]">({guruMengajarName})</p>
         </div>
       </div>
     </article>
@@ -295,7 +296,7 @@ function PdfPreviewContent() {
       <DesktopShell
         role={viewerMode}
         title={`Pratinjau PDF Rapor · ${anak.nama}`}
-        subtitle={`${anak.kelas} · Wali Kelas: ${waliKelasName}`}
+        subtitle={`${anak.kelas} · Guru Mengajar: ${guruMengajarName}`}
         actions={
           <div className="flex items-center gap-[8px]">
             <Link

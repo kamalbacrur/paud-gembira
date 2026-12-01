@@ -82,13 +82,13 @@ export default function DasborKepalaPage() {
       usia: "-",
     };
 
-  const getWaliKelas = (namaKelas: string): string => {
+  const getGuruMengajar = (namaKelas: string): string => {
     const matched = kelasList.find(
       (k) => k.namaKelas.toLowerCase() === namaKelas.toLowerCase()
     );
-    return matched?.waliKelas && matched.waliKelas !== "Belum ditentukan"
-      ? matched.waliKelas
-      : "Wali Kelas";
+    return matched?.guruMengajar && matched.guruMengajar !== "Belum ditentukan"
+      ? matched.guruMengajar
+      : "Guru Mengajar";
   };
 
   const openReviewModal = (item: RaporItem, initialTab: "narasi" | "karya") => {
@@ -128,7 +128,7 @@ export default function DasborKepalaPage() {
     if (!revisiNote.trim()) {
       setReviewTab("narasi");
       setNoteError(
-        "Tulis catatan revisi agar wali kelas tahu bagian mana yang perlu diperbaiki."
+        "Tulis catatan revisi agar guru mengajar tahu bagian mana yang perlu diperbaiki."
       );
       return;
     }
@@ -139,7 +139,7 @@ export default function DasborKepalaPage() {
         status: "revisi",
         catatanKepala: revisiNote.trim(),
       },
-      `Catatan revisi untuk rapor ${anak.nama} berhasil dikirim ke ${getWaliKelas(anak.kelas)}.`
+      `Catatan revisi untuk rapor ${anak.nama} berhasil dikirim ke ${getGuruMengajar(anak.kelas)}.`
     );
   };
 
@@ -274,7 +274,7 @@ export default function DasborKepalaPage() {
               <p className="text-[13px] text-[#6B7085]">
                 {kelasFilter === "Semua"
                   ? "Menampilkan seluruh siswa terdaftar lintas kelas."
-                  : `Wali kelas: ${getWaliKelas(kelasFilter)}`}
+                  : `Guru mengajar: ${getGuruMengajar(kelasFilter)}`}
               </p>
             </div>
 
@@ -353,7 +353,7 @@ export default function DasborKepalaPage() {
                                 {anak.jenisKelamin
                                   ? ` · ${normalizeJenisKelamin(anak.jenisKelamin)}`
                                   : ""}{" "}
-                                · Wali: {getWaliKelas(anak.kelas)}
+                                · Guru: {getGuruMengajar(anak.kelas)}
                               </p>
                             </div>
                           </div>
@@ -430,8 +430,8 @@ export default function DasborKepalaPage() {
                   Tinjau Rapor · {getAnak(selectedRapor.anakId).nama}
                 </h3>
                 <p className="text-[13px] text-[#6B7085]">
-                  {getAnak(selectedRapor.anakId).kelas} · Wali kelas:{" "}
-                  {getWaliKelas(getAnak(selectedRapor.anakId).kelas)} · Semester{" "}
+                  {getAnak(selectedRapor.anakId).kelas} · Guru mengajar:{" "}
+                  {getGuruMengajar(getAnak(selectedRapor.anakId).kelas)} · Semester{" "}
                   {selectedRapor.semester}
                 </p>
               </div>
@@ -483,10 +483,10 @@ export default function DasborKepalaPage() {
                   {selectedRapor.detailAspek.length === 0 ? (
                     <div className="rounded-[12px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] p-[20px]">
                       <p className="text-[14px] font-semibold text-[#1E2235]">
-                        Draf narasi rapor belum disusun oleh Wali Kelas
+                        Draf narasi rapor belum disusun oleh Guru Mengajar
                       </p>
                       <p className="text-[13px] text-[#6B7085] mt-[4px]">
-                        Wali kelas perlu mencatat observasi/anekdot di PWA lalu
+                        Guru mengajar perlu mencatat observasi/anekdot di PWA lalu
                         menekan &ldquo;Susun Draf Rapor&rdquo; &amp; &ldquo;Ajukan ke Kepala
                         PAUD&rdquo;. Anda tetap dapat meninjau tab{" "}
                         <strong>Hasil Karya Anak</strong> atau mengirim catatan
@@ -517,7 +517,7 @@ export default function DasborKepalaPage() {
                   {/* Form Catatan Revisi */}
                   <div className="flex flex-col gap-[8px] pt-[6px]">
                     <label className="text-[14px] font-semibold text-[#1E2235]">
-                      Catatan untuk wali kelas (wajib diisi jika meminta revisi)
+                      Catatan untuk guru mengajar (wajib diisi jika meminta revisi)
                     </label>
                     <textarea
                       rows={3}
@@ -554,7 +554,7 @@ export default function DasborKepalaPage() {
                   </p>
                   <p className="text-[13px] text-[#6B7085] max-w-[400px]">
                     Foto atau dokumen hasil karya akan muncul otomatis setelah
-                    diunggah oleh Wali Kelas melalui aplikasi Guru.
+                    diunggah oleh Guru Mengajar melalui aplikasi Guru.
                   </p>
                 </div>
               ) : (
@@ -647,7 +647,7 @@ export default function DasborKepalaPage() {
                 onClick={() => setShowApproveConfirm(true)}
                 title={
                   selectedRapor.detailAspek.length === 0
-                    ? "Wali kelas belum menyusun draf narasi rapor"
+                    ? "Guru mengajar belum menyusun draf narasi rapor"
                     : undefined
                 }
                 className="h-[42px] px-[18px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white hover:bg-[#3D50E0] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center gap-[6px] cursor-pointer"
@@ -717,7 +717,7 @@ export default function DasborKepalaPage() {
               Setujui rapor {getAnak(selectedRapor.anakId).nama}?
             </h3>
             <p className="text-[14px] leading-[20px] text-[#6B7085]">
-              Setelah disetujui, rapor akan dikunci dan wali kelas maupun operator
+              Setelah disetujui, rapor akan dikunci dan guru mengajar maupun operator
               dapat langsung mengunduh PDF resminya.
             </p>
             <div className="flex items-center justify-end gap-[10px] pt-[6px]">

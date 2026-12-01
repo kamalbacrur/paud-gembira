@@ -190,7 +190,7 @@ function PortofolioOrtuContent() {
             </p>
             <p className="text-[14px] text-[#6B7085] max-w-[420px]">
               Pastikan Anda memindai QR Code terbaru pada lembar rapor resmi atau
-              hubungi Wali Kelas / Operator PAUD Gembira RW 06.
+              hubungi Guru Mengajar / Operator PAUD Gembira RW 06.
             </p>
           </div>
         ) : !verifiedData ? (
@@ -322,7 +322,7 @@ function PortofolioOrtuContent() {
                 </p>
                 <p className="text-[13px] text-[#6B7085] max-w-[380px]">
                   Dokumentasi hasil karya akan otomatis tampil di sini setelah
-                  diunggah oleh Wali Kelas.
+                  diunggah oleh Guru Mengajar.
                 </p>
               </div>
             ) : (

@@ -393,7 +393,7 @@ export async function downloadRiwayatSemesterExcel(
     "Jenis_Kelamin",
     "Tanggal_Lahir",
     "Kelas",
-    "Wali_Kelas",
+    "Guru_Mengajar",
     "Nama_Orang_Tua",
     "No_Telepon_Orang_Tua",
     "Status_Rapor",
@@ -457,7 +457,7 @@ export async function downloadRiwayatSemesterZip(
       "Nomor_Induk",
       "Nama_Anak",
       "Kelas",
-      "Wali_Kelas",
+      "Guru_Mengajar",
       "Status_Rapor",
       "Tanggal_Disetujui",
       "Observasi",
@@ -508,7 +508,7 @@ export async function downloadRiwayatSemesterZip(
     <tr><td style="padding:4px 0;color:#6B7085;width:160px;">Nama Anak</td><td><strong>${escapeXml(r.namaAnak)}</strong></td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Nomor Induk</td><td>${escapeXml(r.nomorInduk)}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Jenis Kelamin</td><td>${escapeXml(normalizeJenisKelamin(r.jenisKelamin))}</td></tr>
-    <tr><td style="padding:4px 0;color:#6B7085;">Kelas / Wali Kelas</td><td>${escapeXml(r.kelas)} (${escapeXml(r.waliKelas)})</td></tr>
+    <tr><td style="padding:4px 0;color:#6B7085;">Kelas / Guru Mengajar</td><td>${escapeXml(r.kelas)} (${escapeXml(r.waliKelas)})</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Orang Tua / Wali</td><td>${escapeXml(r.namaOrangTua)}</td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Status Rapor</td><td><strong>${escapeXml(r.statusRapor)}</strong></td></tr>
     <tr><td style="padding:4px 0;color:#6B7085;">Tanggal Disetujui</td><td>${escapeXml(r.tanggalDisetujui || "-")}</td></tr>

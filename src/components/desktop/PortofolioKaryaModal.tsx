@@ -253,7 +253,7 @@ export function PortofolioKaryaModal({
                 Belum ada hasil karya anak yang diunggah
               </p>
               <p className="text-[13px] text-[#6B7085] max-w-[420px]">
-                Setelah Wali Kelas mengunggah foto/dokumen hasil karya di aplikasi
+                Setelah Guru Mengajar mengunggah foto/dokumen hasil karya di aplikasi
                 Guru, seluruh karya akan langsung tampil otomatis di sini.
               </p>
             </div>

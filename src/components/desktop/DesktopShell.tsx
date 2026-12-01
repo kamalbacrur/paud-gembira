@@ -379,7 +379,7 @@ export function DesktopShell({
                         </p>
                         <p className="text-[12px] text-[#6B7085]">
                           {role === "kepala"
-                            ? "Pengajuan rapor dari wali kelas dan unggahan karya terbaru akan muncul di sini."
+                            ? "Pengajuan rapor dari guru mengajar dan unggahan karya terbaru akan muncul di sini."
                             : "Rapor yang telah disetujui Kepala PAUD dan pengingat data kelas akan muncul di sini."}
                         </p>
                       </div>

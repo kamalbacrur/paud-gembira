@@ -1,13 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Info, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  Info,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Alert } from "@/components/ui/Alert";
 import type { GuruCmsItem, KelasCmsItem } from "@/lib/data/cmsStore";
 import {
+  checkGuruKelasTableStatus,
   createGuruInSupabase,
   createKelasInSupabase,
   deleteGuruInSupabase,
@@ -22,6 +32,7 @@ export default function OperatorGuruKelasPage() {
   const [tab, setTab] = useState<"guru" | "kelas">("guru");
   const [guruList, setGuruList] = useState<GuruCmsItem[]>([]);
   const [kelasList, setKelasList] = useState<KelasCmsItem[]>([]);
+  const [isTableMigrated, setIsTableMigrated] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
   const [actionAlert, setActionAlert] = useState<string | null>(null);
 
@@ -34,12 +45,15 @@ export default function OperatorGuruKelasPage() {
   const [nipGuru, setNipGuru] = useState("");
   const [noTelpGuru, setNoTelpGuru] = useState("");
   const [statusAktifGuru, setStatusAktifGuru] = useState(true);
-  const [initialKelasGuru, setInitialKelasGuru] = useState("");
+  const [selectedKelasIdsForGuru, setSelectedKelasIdsForGuru] = useState<
+    number[]
+  >([]);
   const [guruError, setGuruError] = useState("");
   const [isSavingGuru, setIsSavingGuru] = useState(false);
 
   // Modal Konfirmasi Hapus Guru
-  const [deleteGuruTarget, setDeleteGuruTarget] = useState<GuruCmsItem | null>(null);
+  const [deleteGuruTarget, setDeleteGuruTarget] =
+    useState<GuruCmsItem | null>(null);
   const [isDeletingGuru, setIsDeletingGuru] = useState(false);
 
   // Modal Tambah / Ubah Kelas
@@ -47,21 +61,29 @@ export default function OperatorGuruKelasPage() {
   const [editingKelas, setEditingKelas] = useState<KelasCmsItem | null>(null);
   const [namaKelasForm, setNamaKelasForm] = useState("");
   const [tahunAjaranForm, setTahunAjaranForm] = useState("2026/2027");
-  const [idGuruWali, setIdGuruWali] = useState<string>("");
+  const [selectedGuruIdsForKelas, setSelectedGuruIdsForKelas] = useState<
+    number[]
+  >([]);
   const [kelasError, setKelasError] = useState("");
   const [isSavingKelas, setIsSavingKelas] = useState(false);
 
   // Modal Konfirmasi Hapus Kelas
-  const [deleteKelasTarget, setDeleteKelasTarget] = useState<KelasCmsItem | null>(null);
+  const [deleteKelasTarget, setDeleteKelasTarget] =
+    useState<KelasCmsItem | null>(null);
   const [isDeletingKelas, setIsDeletingKelas] = useState(false);
 
   const reloadAll = async () => {
-    const [g, k] = await Promise.all([
+    const [g, k, migrated] = await Promise.all([
       fetchGuruCmsFromSupabase(),
       fetchKelasCmsFromSupabase(),
+      checkGuruKelasTableStatus(),
     ]);
     setGuruList(g);
     setKelasList(k);
+    setIsTableMigrated(migrated);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("pg-notifikasi-updated"));
+    }
   };
 
   useEffect(() => {
@@ -71,6 +93,22 @@ export default function OperatorGuruKelasPage() {
     return () => window.clearTimeout(t);
   }, []);
 
+  const toggleKelasForGuru = (idKelas: number) => {
+    setSelectedKelasIdsForGuru((prev) =>
+      prev.includes(idKelas)
+        ? prev.filter((id) => id !== idKelas)
+        : [...prev, idKelas]
+    );
+  };
+
+  const toggleGuruForKelas = (idGuru: number) => {
+    setSelectedGuruIdsForKelas((prev) =>
+      prev.includes(idGuru)
+        ? prev.filter((id) => id !== idGuru)
+        : [...prev, idGuru]
+    );
+  };
+
   const openAddGuru = () => {
     setEditingGuru(null);
     setNamaGuru("");
@@ -79,7 +117,7 @@ export default function OperatorGuruKelasPage() {
     setNipGuru("");
     setNoTelpGuru("");
     setStatusAktifGuru(true);
-    setInitialKelasGuru("");
+    setSelectedKelasIdsForGuru([]);
     setGuruError("");
     setShowGuruModal(true);
   };
@@ -91,7 +129,7 @@ export default function OperatorGuruKelasPage() {
     setNipGuru(guru.nip === "-" ? "" : guru.nip);
     setNoTelpGuru(guru.noTelepon === "-" ? "" : guru.noTelepon);
     setStatusAktifGuru(guru.statusAktif);
-    setInitialKelasGuru("");
+    setSelectedKelasIdsForGuru(guru.kelasIds ?? []);
     setGuruError("");
     setShowGuruModal(true);
   };
@@ -114,6 +152,7 @@ export default function OperatorGuruKelasPage() {
           nip: nipGuru.trim(),
           noTelepon: noTelpGuru.trim(),
           statusAktif: statusAktifGuru,
+          kelasIds: selectedKelasIdsForGuru,
         });
         if (!res.synced) {
           setGuruError(res.errorMessage ?? "Gagal memperbarui data guru.");
@@ -121,7 +160,9 @@ export default function OperatorGuruKelasPage() {
         }
         await reloadAll();
         setShowGuruModal(false);
-        setBanner(`Profil guru "${namaGuru.trim()}" berhasil diperbarui dan disinkronkan.`);
+        setBanner(
+          `Profil & kelas mengajar "${namaGuru.trim()}" berhasil diperbarui dan disinkronkan.`
+        );
       } else {
         const res = await createGuruInSupabase({
           nama: namaGuru.trim(),
@@ -129,16 +170,18 @@ export default function OperatorGuruKelasPage() {
           password: passwordGuru.trim(),
           nip: nipGuru.trim(),
           noTelepon: noTelpGuru.trim(),
-          kelas: initialKelasGuru.trim() || undefined,
+          kelasIds: selectedKelasIdsForGuru,
         });
         if (!res.synced) {
-          setGuruError(res.errorMessage ?? "Gagal menyimpan data guru ke Supabase.");
+          setGuruError(
+            res.errorMessage ?? "Gagal menyimpan data guru ke Supabase."
+          );
           return;
         }
         await reloadAll();
         setShowGuruModal(false);
         setBanner(
-          `Data guru "${namaGuru.trim()}" & akun pengguna berhasil didaftarkan ke Supabase.`
+          `Data guru "${namaGuru.trim()}" & kelas mengajar berhasil didaftarkan ke Supabase.`
         );
       }
     } finally {
@@ -155,7 +198,9 @@ export default function OperatorGuruKelasPage() {
       const res = await deleteGuruInSupabase(deleteGuruTarget.id);
       setDeleteGuruTarget(null);
       if (!res.deleted) {
-        setActionAlert(res.errorMessage ?? "Gagal menghapus data guru di database.");
+        setActionAlert(
+          res.errorMessage ?? "Gagal menghapus data guru di database."
+        );
         return;
       }
       await reloadAll();
@@ -169,7 +214,7 @@ export default function OperatorGuruKelasPage() {
     setEditingKelas(null);
     setNamaKelasForm("");
     setTahunAjaranForm("2026/2027");
-    setIdGuruWali("");
+    setSelectedGuruIdsForKelas([]);
     setKelasError("");
     setShowKelasModal(true);
   };
@@ -178,7 +223,13 @@ export default function OperatorGuruKelasPage() {
     setEditingKelas(k);
     setNamaKelasForm(k.namaKelas);
     setTahunAjaranForm(k.tahunAjaran);
-    setIdGuruWali(k.idGuru ? String(k.idGuru) : "");
+    setSelectedGuruIdsForKelas(
+      k.guruIds && k.guruIds.length > 0
+        ? k.guruIds
+        : k.idGuru
+          ? [k.idGuru]
+          : []
+    );
     setKelasError("");
     setShowKelasModal(true);
   };
@@ -199,7 +250,7 @@ export default function OperatorGuruKelasPage() {
         const res = await updateKelasInSupabase(editingKelas.id, {
           namaKelas: namaKelasForm.trim(),
           tahunAjaran: tahunAjaranForm.trim() || "2026/2027",
-          idGuru: idGuruWali ? Number(idGuruWali) : null,
+          guruIds: selectedGuruIdsForKelas,
         });
         if (!res.synced) {
           setKelasError(res.errorMessage ?? "Gagal memperbarui data kelas.");
@@ -208,21 +259,25 @@ export default function OperatorGuruKelasPage() {
         await reloadAll();
         setShowKelasModal(false);
         setBanner(
-          `Data "${namaKelasForm.trim()}" & penugasan wali kelas berhasil diperbarui.`
+          `Data "${namaKelasForm.trim()}" (${selectedGuruIdsForKelas.length} guru mengajar) berhasil diperbarui.`
         );
       } else {
         const res = await createKelasInSupabase({
           namaKelas: namaKelasForm.trim(),
           tahunAjaran: tahunAjaranForm.trim() || "2026/2027",
-          idGuru: idGuruWali ? Number(idGuruWali) : null,
+          guruIds: selectedGuruIdsForKelas,
         });
         if (!res.synced) {
-          setKelasError(res.errorMessage ?? "Gagal menyimpan kelas ke Supabase.");
+          setKelasError(
+            res.errorMessage ?? "Gagal menyimpan kelas ke Supabase."
+          );
           return;
         }
         await reloadAll();
         setShowKelasModal(false);
-        setBanner(`Kelas "${namaKelasForm.trim()}" berhasil dibuat di Supabase.`);
+        setBanner(
+          `Kelas "${namaKelasForm.trim()}" berhasil dibuat di Supabase.`
+        );
       }
     } finally {
       setIsSavingKelas(false);
@@ -248,15 +303,11 @@ export default function OperatorGuruKelasPage() {
     }
   };
 
-  const unassignedKelasOptions = kelasList.filter(
-    (k) => k.waliKelas === "Belum ditentukan"
-  );
-
   return (
     <DesktopShell
       role="operator"
       title="Data Guru & Manajemen Kelas"
-      subtitle="Kelola profil personal guru serta atur penugasan wali kelas secara terpusat di tab Kelas."
+      subtitle="Kelola profil guru serta atur guru mengajar per kelas (1 kelas dapat diajar oleh lebih dari 1 guru)."
       actions={
         tab === "guru" ? (
           <button
@@ -280,6 +331,13 @@ export default function OperatorGuruKelasPage() {
       }
     >
       <div className="flex flex-col gap-[16px]">
+        {!isTableMigrated ? (
+          <Alert
+            title="Aktifkan Tabel Multi-Guru di Supabase SQL Editor"
+            description="Agar 1 kelas dapat menyimpan lebih dari 1 guru mengajar di database PostgreSQL, jalankan isi file supabase/migrate_guru_mengajar.sql sekali di Supabase SQL Editor."
+          />
+        ) : null}
+
         {actionAlert ? (
           <Alert title="Tindakan belum dapat diproses" description={actionAlert} />
         ) : null}
@@ -335,15 +393,8 @@ export default function OperatorGuruKelasPage() {
           <p className="text-[12px] text-[#6B7085] flex items-center gap-[6px]">
             <Info className="size-[14px] text-[#4E61F6] shrink-0" />
             <span>
-              Penugasan Wali Kelas diatur satu pintu di tab{" "}
-              <button
-                type="button"
-                onClick={() => setTab("kelas")}
-                className="font-semibold text-[#4E61F6] hover:underline cursor-pointer"
-              >
-                Kelas
-              </button>{" "}
-              dan otomatis tersinkron ke Data Guru, Kepala PAUD &amp; PWA Guru.
+              Satu kelas dapat diajar oleh <strong>lebih dari 1 guru</strong>.
+              Perubahan di Data Guru maupun Kelas otomatis saling tersinkron.
             </span>
           </p>
         </div>
@@ -360,7 +411,7 @@ export default function OperatorGuruKelasPage() {
                   <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
                     <th className="py-[12px] px-[20px]">Nama &amp; Email</th>
                     <th className="py-[12px] px-[16px]">NIP &amp; No. Telepon</th>
-                    <th className="py-[12px] px-[16px]">Wali Kelas</th>
+                    <th className="py-[12px] px-[16px]">Guru Mengajar (Kelas)</th>
                     <th className="py-[12px] px-[16px]">Status</th>
                     <th className="py-[12px] px-[20px] text-right">Aksi</th>
                   </tr>
@@ -375,22 +426,31 @@ export default function OperatorGuruKelasPage() {
                       <td className="py-[14px] px-[16px] text-[#646464]">
                         <div>{g.nip}</div>
                         {g.noTelepon && g.noTelepon !== "-" ? (
-                          <div className="text-[12px] text-[#6B7085]">{g.noTelepon}</div>
+                          <div className="text-[12px] text-[#6B7085]">
+                            {g.noTelepon}
+                          </div>
                         ) : null}
                       </td>
                       <td className="py-[14px] px-[16px]">
-                        {g.kelas === "Belum ditentukan" ? (
+                        {g.kelasNames.length === 0 ? (
                           <button
                             type="button"
-                            onClick={() => setTab("kelas")}
+                            onClick={() => openEditGuru(g)}
                             className="text-[13px] font-medium text-[#6B7085] hover:text-[#4E61F6] hover:underline cursor-pointer"
                           >
                             Belum ditentukan · Atur →
                           </button>
                         ) : (
-                          <span className="h-[26px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
-                            {g.kelas}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-[6px]">
+                            {g.kelasNames.map((namaKls) => (
+                              <span
+                                key={namaKls}
+                                className="h-[26px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center"
+                              >
+                                {namaKls}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </td>
                       <td className="py-[14px] px-[16px]">
@@ -410,7 +470,7 @@ export default function OperatorGuruKelasPage() {
                             type="button"
                             onClick={() => openEditGuru(g)}
                             aria-label={`Ubah ${g.nama}`}
-                            title="Ubah profil guru"
+                            title="Ubah profil & kelas mengajar guru"
                             className="p-[7px] rounded-[8px] text-[#6B7085] hover:bg-[#EEF0FE] hover:text-[#4E61F6] cursor-pointer"
                           >
                             <Pencil className="size-[15px]" />
@@ -443,31 +503,50 @@ export default function OperatorGuruKelasPage() {
                 {kelasList.map((k) => (
                   <div
                     key={k.id}
-                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[20px] flex items-center justify-between gap-[12px] hover:border-[#4E61F6]/40 transition-colors"
+                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[20px] flex items-start justify-between gap-[12px] hover:border-[#4E61F6]/40 transition-colors"
                   >
-                    <div className="flex flex-col gap-[4px]">
-                      <div className="flex items-center gap-[8px]">
+                    <div className="flex flex-col gap-[8px] min-w-0">
+                      <div className="flex flex-wrap items-center gap-[8px]">
                         <p className="text-[16px] font-semibold text-[#1E2235]">
                           {k.namaKelas}
                         </p>
                         <span className="h-[22px] px-[8px] rounded-[6px] bg-[#F7F8FA] border border-[#E6E8EE] text-[11px] font-semibold text-[#646464] inline-flex items-center">
                           {k.tahunAjaran}
                         </span>
+                        <span className="text-[12px] font-medium text-[#6B7085]">
+                          · {k.jumlahAnak} anak
+                        </span>
                       </div>
-                      <p className="text-[13px] text-[#6B7085]">
-                        Wali kelas:{" "}
-                        <strong className="font-semibold text-[#1E2235]">
-                          {k.waliKelas}
-                        </strong>{" "}
-                        · {k.jumlahAnak} anak
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-[6px] text-[13px] text-[#6B7085]">
+                        <span>Guru mengajar:</span>
+                        {k.guruNames.length === 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditKelas(k)}
+                            className="font-medium text-[#6B7085] hover:text-[#4E61F6] hover:underline cursor-pointer"
+                          >
+                            Belum ditentukan · Pilih guru →
+                          </button>
+                        ) : (
+                          k.guruNames.map((namaGuruItem) => (
+                            <span
+                              key={namaGuruItem}
+                              className="h-[24px] px-[9px] rounded-[7px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center"
+                            >
+                              {namaGuruItem}
+                            </span>
+                          ))
+                        )}
+                      </div>
                     </div>
+
                     <div className="inline-flex items-center gap-[6px] shrink-0">
                       <button
                         type="button"
                         onClick={() => openEditKelas(k)}
                         aria-label={`Ubah ${k.namaKelas}`}
-                        title="Ubah kelas & wali kelas"
+                        title="Ubah kelas & guru mengajar"
                         className="h-[34px] px-[12px] rounded-[10px] border border-[#E6E8EE] text-[13px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[6px] cursor-pointer"
                       >
                         <Pencil className="size-[14px]" />
@@ -508,10 +587,10 @@ export default function OperatorGuruKelasPage() {
           <form
             onSubmit={handleSaveGuru}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[480px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+            className="w-full max-w-[500px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
             <h3 className="text-[18px] font-bold text-[#1E2235]">
-              {editingGuru ? "Ubah Profil Guru" : "Tambah Guru Baru"}
+              {editingGuru ? "Ubah Profil & Kelas Mengajar Guru" : "Tambah Guru Baru"}
             </h3>
             {guruError ? (
               <Alert title="Tidak dapat menyimpan guru" description={guruError} />
@@ -568,57 +647,78 @@ export default function OperatorGuruKelasPage() {
             </div>
 
             {editingGuru ? (
-              <>
-                <div className="flex flex-col gap-[6px]">
-                  <label className="text-[15px] font-medium text-[#131927]">
-                    Status Akun Guru
-                  </label>
-                  <select
-                    value={statusAktifGuru ? "aktif" : "nonaktif"}
-                    onChange={(e) => setStatusAktifGuru(e.target.value === "aktif")}
-                    className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
-                  >
-                    <option value="aktif">Aktif (Dapat masuk ke PWA Guru)</option>
-                    <option value="nonaktif">Nonaktif (Akses ditangguhkan)</option>
-                  </select>
-                </div>
-
-                <div className="rounded-[12px] bg-[#EEF0FE]/65 border border-[#4E61F6]/20 p-[12px] flex items-center justify-between gap-[12px]">
-                  <div className="text-[12px] leading-[18px] text-[#1E2235]">
-                    <span className="font-semibold">Wali Kelas saat ini:</span>{" "}
-                    {editingGuru.kelas}. Diatur terpusat di tab Kelas agar tidak ganda.
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowGuruModal(false);
-                      setTab("kelas");
-                    }}
-                    className="shrink-0 text-[12px] font-semibold text-[#4E61F6] hover:underline cursor-pointer"
-                  >
-                    Atur di Tab Kelas →
-                  </button>
-                </div>
-              </>
-            ) : (
               <div className="flex flex-col gap-[6px]">
                 <label className="text-[15px] font-medium text-[#131927]">
-                  Penugasan Awal Wali Kelas (Opsional)
+                  Status Akun Guru
                 </label>
                 <select
-                  value={initialKelasGuru}
-                  onChange={(e) => setInitialKelasGuru(e.target.value)}
+                  value={statusAktifGuru ? "aktif" : "nonaktif"}
+                  onChange={(e) => setStatusAktifGuru(e.target.value === "aktif")}
                   className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
                 >
-                  <option value="">— Tentukan nanti melalui Tab Kelas —</option>
-                  {unassignedKelasOptions.map((k) => (
-                    <option key={k.id} value={k.namaKelas}>
-                      {k.namaKelas} ({k.tahunAjaran})
-                    </option>
-                  ))}
+                  <option value="aktif">Aktif (Dapat masuk ke PWA Guru)</option>
+                  <option value="nonaktif">Nonaktif (Akses ditangguhkan)</option>
                 </select>
               </div>
-            )}
+            ) : null}
+
+            {/* Pilihan Kelas yang Diajar (Menambahkan tanpa menghapus rekan guru sekelas) */}
+            <div className="flex flex-col gap-[8px]">
+              <label className="text-[15px] font-medium text-[#131927]">
+                Kelas yang Diajar (Dapat digabung bersama guru lain di kelas yang sama)
+              </label>
+              {kelasList.length === 0 ? (
+                <p className="text-[13px] text-[#6B7085]">
+                  Belum ada kelas dibuat. Tambahkan kelas di tab Kelas terlebih dahulu.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-[8px] max-h-[180px] overflow-y-auto">
+                  {kelasList.map((kls) => {
+                    const checked = selectedKelasIdsForGuru.includes(kls.id);
+                    const rekanLain = kls.guruNames.filter(
+                      (n) => !editingGuru || n !== editingGuru.nama
+                    );
+                    return (
+                      <button
+                        key={kls.id}
+                        type="button"
+                        onClick={() => toggleKelasForGuru(kls.id)}
+                        className={`rounded-[12px] border px-[12px] py-[10px] flex items-center gap-[10px] text-left transition-colors cursor-pointer ${
+                          checked
+                            ? "border-[#4E61F6] bg-[#EEF0FE]/45"
+                            : "border-[#E6E8EE] bg-white hover:bg-[#F7F8FA]"
+                        }`}
+                      >
+                        <span
+                          className={`size-[20px] rounded-[6px] flex items-center justify-center shrink-0 ${
+                            checked
+                              ? "bg-[#4E61F6] text-white"
+                              : "border-[1.5px] border-[#D0D5DD]"
+                          }`}
+                        >
+                          {checked ? (
+                            <Check className="size-[13px] stroke-[2.5]" />
+                          ) : null}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[14px] font-semibold text-[#1E2235]">
+                            {kls.namaKelas}{" "}
+                            <span className="font-normal text-[12px] text-[#6B7085]">
+                              ({kls.tahunAjaran} · {kls.jumlahAnak} anak)
+                            </span>
+                          </p>
+                          <p className="text-[12px] text-[#6B7085] truncate">
+                            {rekanLain.length > 0
+                              ? `Rekan mengajar saat ini: ${rekanLain.join(", ")}`
+                              : "Belum ada guru lain di kelas ini"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button
@@ -652,9 +752,11 @@ export default function OperatorGuruKelasPage() {
             </h3>
             <p className="text-[14px] leading-[21px] text-[#6B7085]">
               Profil <strong>{deleteGuruTarget.nama}</strong> akan dihapus dari daftar
-              guru{deleteGuruTarget.kelas !== "Belum ditentukan"
-                ? ` dan penugasan wali pada ${deleteGuruTarget.kelas} akan dikosongkan`
-                : ""}. Riwayat kegiatan atau catatan anak tetap diamankan.
+              guru
+              {deleteGuruTarget.kelas !== "Belum ditentukan"
+                ? ` dan dilepas dari penugasan mengajar pada ${deleteGuruTarget.kelas}`
+                : ""}
+              . Riwayat kegiatan atau catatan anak tetap diamankan.
             </p>
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button
@@ -678,7 +780,7 @@ export default function OperatorGuruKelasPage() {
         </div>
       ) : null}
 
-      {/* Modal Tambah / Ubah Kelas */}
+      {/* Modal Tambah / Ubah Kelas (Multi-Select Guru Mengajar) */}
       {showKelasModal ? (
         <div
           className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
@@ -687,7 +789,7 @@ export default function OperatorGuruKelasPage() {
           <form
             onSubmit={handleSaveKelas}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
+            className="w-full max-w-[500px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
           >
             <h3 className="text-[18px] font-bold text-[#1E2235]">
               {editingKelas ? `Ubah ${editingKelas.namaKelas}` : "Tambah Kelas Baru"}
@@ -710,31 +812,77 @@ export default function OperatorGuruKelasPage() {
               onChange={(e) => setTahunAjaranForm(e.target.value)}
             />
 
-            <div className="flex flex-col gap-[6px]">
-              <label className="text-[15px] font-medium text-[#131927]">
-                Wali Kelas (Sumber Utama Penugasan)
-              </label>
-              <select
-                value={idGuruWali}
-                onChange={(e) => setIdGuruWali(e.target.value)}
-                className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
-              >
-                <option value="">— Belum ditentukan —</option>
-                {guruList
-                  .filter((g) => g.statusAktif || g.id === editingKelas?.idGuru)
-                  .map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.nama}
-                      {g.kelas !== "Belum ditentukan" &&
-                      g.kelas !== editingKelas?.namaKelas
-                        ? ` (Pindah dari ${g.kelas})`
-                        : ""}
-                    </option>
-                  ))}
-              </select>
+            <div className="flex flex-col gap-[8px]">
+              <div className="flex items-center justify-between gap-[8px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Guru Mengajar di Kelas Ini (Bisa Pilih &gt; 1 Guru)
+                </label>
+                <span className="inline-flex items-center gap-[4px] text-[12px] font-semibold text-[#4E61F6]">
+                  <Users className="size-[14px]" />
+                  {selectedGuruIdsForKelas.length} dipilih
+                </span>
+              </div>
+
+              {guruList.length === 0 ? (
+                <p className="text-[13px] text-[#6B7085]">
+                  Belum ada data guru. Tambahkan guru di tab Data Guru terlebih dahulu.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-[8px] max-h-[220px] overflow-y-auto pr-[2px]">
+                  {guruList
+                    .filter(
+                      (g) =>
+                        g.statusAktif ||
+                        selectedGuruIdsForKelas.includes(g.id)
+                    )
+                    .map((g) => {
+                      const checked = selectedGuruIdsForKelas.includes(g.id);
+                      const kelasLain = g.kelasNames.filter(
+                        (kn) => kn !== editingKelas?.namaKelas
+                      );
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => toggleGuruForKelas(g.id)}
+                          className={`rounded-[12px] border px-[12px] py-[10px] flex items-center gap-[10px] text-left transition-colors cursor-pointer ${
+                            checked
+                              ? "border-[#4E61F6] bg-[#EEF0FE]/45"
+                              : "border-[#E6E8EE] bg-white hover:bg-[#F7F8FA]"
+                          }`}
+                        >
+                          <span
+                            className={`size-[20px] rounded-[6px] flex items-center justify-center shrink-0 ${
+                              checked
+                                ? "bg-[#4E61F6] text-white"
+                                : "border-[1.5px] border-[#D0D5DD]"
+                            }`}
+                          >
+                            {checked ? (
+                              <Check className="size-[13px] stroke-[2.5]" />
+                            ) : null}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[14px] font-semibold text-[#1E2235]">
+                              {g.nama}
+                            </p>
+                            <p className="text-[12px] text-[#6B7085] truncate">
+                              {g.email}
+                              {kelasLain.length > 0
+                                ? ` · Mengajar juga di: ${kelasLain.join(", ")}`
+                                : ""}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+
               <p className="text-[12px] text-[#6B7085]">
-                Perubahan wali kelas di sini langsung memperbarui tabel Data Guru,
-                Dasbor Kepala PAUD, Rapor PDF, dan PWA Guru.
+                Seluruh guru yang dicentang akan otomatis berbagi akses data anak,
+                observasi, karya, dan penyusunan rapor kelas ini di PWA Guru,
+                Kepala PAUD, serta Rapor PDF.
               </p>
             </div>
 
@@ -769,8 +917,9 @@ export default function OperatorGuruKelasPage() {
               Hapus {deleteKelasTarget.namaKelas}?
             </h3>
             <p className="text-[14px] leading-[21px] text-[#6B7085]">
-              Kelas <strong>{deleteKelasTarget.namaKelas}</strong> ({deleteKelasTarget.tahunAjaran})
-              tidak berisi siswa dan akan dihapus permanen dari database.
+              Kelas <strong>{deleteKelasTarget.namaKelas}</strong> (
+              {deleteKelasTarget.tahunAjaran}) tidak berisi siswa dan akan dihapus
+              permanen dari database.
             </p>
             <div className="flex justify-end gap-[10px] pt-[6px]">
               <Button

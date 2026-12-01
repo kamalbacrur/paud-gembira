@@ -92,7 +92,7 @@ export default function KepalaRekapitulasiPage() {
             </h2>
             <p className="text-[14px] text-[#6B7085] max-w-[440px]">
               Rekapitulasi perkembangan {kelas} untuk Semester {semester} akan
-              terisi otomatis setelah wali kelas mencatat kegiatan dan observasi
+              terisi otomatis setelah guru mengajar mencatat kegiatan dan observasi
               harian pada semester ini.
             </p>
           </div>

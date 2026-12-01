@@ -282,10 +282,6 @@ export default function OperatorPenggunaPage() {
       : true;
   });
 
-  const unassignedKelas = kelasList.filter(
-    (k) => k.waliKelas === "Belum ditentukan"
-  );
-
   return (
     <DesktopShell
       role="operator"
@@ -575,7 +571,7 @@ export default function OperatorPenggunaPage() {
 
                 <div className="flex flex-col gap-[6px]">
                   <label className="text-[14px] font-medium text-[#131927]">
-                    Penugasan Awal Wali Kelas (Opsional)
+                    Penugasan Awal Kelas Mengajar (Opsional)
                   </label>
                   <select
                     value={newKelasAwal}
@@ -583,9 +579,13 @@ export default function OperatorPenggunaPage() {
                     className="h-[44px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[14px] text-[#131927] bg-white"
                   >
                     <option value="">— Atur nanti lewat menu Guru &amp; Kelas —</option>
-                    {unassignedKelas.map((k) => (
+                    {kelasList.map((k) => (
                       <option key={k.id} value={k.namaKelas}>
-                        {k.namaKelas} ({k.tahunAjaran})
+                        {k.namaKelas} ({k.tahunAjaran}
+                        {k.guruMengajar !== "Belum ditentukan"
+                          ? ` · Bersama: ${k.guruMengajar}`
+                          : ""}
+                        )
                       </option>
                     ))}
                   </select>

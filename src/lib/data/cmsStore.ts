@@ -8,6 +8,8 @@ export interface GuruCmsItem {
   email: string;
   noTelepon: string;
   kelas: string;
+  kelasIds: number[];
+  kelasNames: string[];
   statusAktif: boolean;
   progresObservasi: string;
   raporDiajukan: number;
@@ -17,8 +19,12 @@ export interface GuruCmsItem {
 export interface KelasCmsItem {
   id: number;
   idGuru?: number | null;
+  guruIds: number[];
+  guruNames: string[];
   namaKelas: string;
   tahunAjaran: string;
+  guruMengajar: string;
+  /** Alias kompatibilitas ke guruMengajar */
   waliKelas: string;
   jumlahAnak: number;
 }
