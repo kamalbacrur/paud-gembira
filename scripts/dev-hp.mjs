@@ -1,29 +1,114 @@
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
-const port = process.env.PORT || "3000";
+
+function isPortAvailable(portToCheck) {
+  return new Promise((resolve) => {
+    const tester = net
+      .createServer()
+      .once("error", () => resolve(false))
+      .once("listening", () => {
+        tester.close(() => resolve(true));
+      })
+      .listen(portToCheck, "0.0.0.0");
+  });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function stopStaleNextServerOnPort(targetPort) {
+  if (process.platform === "win32") return;
+  try {
+    const rawPids = execSync(`lsof -ti tcp:${targetPort}`, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!rawPids) return;
+
+    const pids = rawPids
+      .split(/\s+/)
+      .map((s) => Number(s))
+      .filter((n) => Number.isFinite(n) && n > 0 && n !== process.pid);
+
+    let stoppedAny = false;
+    for (const pid of pids) {
+      try {
+        const cmd = execSync(`ps -p ${pid} -o command=`, {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "ignore"],
+        }).toLowerCase();
+
+        if (
+          cmd.includes("next-server") ||
+          cmd.includes("next dev") ||
+          cmd.includes("paud_gembira")
+        ) {
+          process.kill(pid, "SIGTERM");
+          stoppedAny = true;
+        }
+      } catch {
+        // Abaikan jika proses sudah berhenti
+      }
+    }
+
+    if (stoppedAny) {
+      console.log(
+        `\n[Info] Menutup server Next.js lama di port ${targetPort} agar sesi baru berjalan bersih...`
+      );
+      await sleep(700);
+    }
+  } catch {
+    // Abaikan jika tidak ada proses di port tersebut
+  }
+}
+
+async function resolveOpenPort(preferredPort) {
+  if (await isPortAvailable(preferredPort)) {
+    return preferredPort;
+  }
+
+  // Jika tertahan oleh sesi `npm run dev` sebelumnya, hentikan otomatis terlebih dahulu
+  await stopStaleNextServerOnPort(preferredPort);
+  if (await isPortAvailable(preferredPort)) {
+    return preferredPort;
+  }
+
+  // Jika port 3000 dipakai aplikasi lain, cari port kosong berikutnya secara otomatis
+  for (let candidate = preferredPort + 1; candidate <= preferredPort + 15; candidate += 1) {
+    if (await isPortAvailable(candidate)) {
+      console.log(
+        `\n[Info] Port ${preferredPort} sedang dipakai aplikasi lain, otomatis beralih ke port ${candidate}.`
+      );
+      return candidate;
+    }
+  }
+  return preferredPort;
+}
 
 function detectPreferredLanIp() {
   const nets = os.networkInterfaces();
   const preferredIfaces = ["en0", "en1", "wlan0", "eth0"];
 
   for (const name of preferredIfaces) {
-    for (const net of nets[name] ?? []) {
-      if (net.family === "IPv4" && !net.internal && net.address) {
-        return net.address;
+    for (const netItem of nets[name] ?? []) {
+      if (netItem.family === "IPv4" && !netItem.internal && netItem.address) {
+        return netItem.address;
       }
     }
   }
 
   for (const entries of Object.values(nets)) {
-    for (const net of entries ?? []) {
-      if (net.family === "IPv4" && !net.internal && net.address) {
-        return net.address;
+    for (const netItem of entries ?? []) {
+      if (netItem.family === "IPv4" && !netItem.internal && netItem.address) {
+        return netItem.address;
       }
     }
   }
@@ -31,9 +116,13 @@ function detectPreferredLanIp() {
   return null;
 }
 
+const preferredPort = Number(process.env.PORT || "3000");
+const activePort = await resolveOpenPort(preferredPort);
+const portStr = String(activePort);
+
 const lanIp = detectPreferredLanIp();
-const desktopUrl = `http://localhost:${port}`;
-const mobileUrl = lanIp ? `http://${lanIp}:${port}` : null;
+const desktopUrl = `http://localhost:${portStr}`;
+const mobileUrl = lanIp ? `http://${lanIp}:${portStr}` : null;
 
 console.log("\n============================================================");
 console.log("  PAUD Gembira RW 06 — Mode Cek Lokal Realtime (0 Token Netlify)");
@@ -67,7 +156,7 @@ const nextBin = path.join(
   process.platform === "win32" ? "next.cmd" : "next"
 );
 
-const child = spawn(nextBin, ["dev", "-H", "0.0.0.0", "-p", port], {
+const child = spawn(nextBin, ["dev", "-H", "0.0.0.0", "-p", portStr], {
   cwd: projectRoot,
   stdio: "inherit",
 });
