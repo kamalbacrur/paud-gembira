@@ -1,12 +1,13 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Alert } from "@/components/ui/Alert";
 import {
   loadAnakList,
   loadKegiatanList,
@@ -36,6 +37,7 @@ function TambahKegiatanContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
+  const scrollAreaRef = useRef<HTMLDivElement | null>(null);
 
   const existingTarget = editId
     ? loadKegiatanList().find((k) => k.id === editId) ?? null
@@ -56,6 +58,12 @@ function TambahKegiatanContent() {
     existingTarget ? existingTarget.pesertaIds : loadAnakList().map((a) => a.id)
   );
   const [showAllAnak, setShowAllAnak] = useState(false);
+
+  const [judulError, setJudulError] = useState("");
+  const [temaError, setTemaError] = useState("");
+  const [pesertaError, setPesertaError] = useState("");
+  const [submitAlert, setSubmitAlert] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -94,10 +102,6 @@ function TambahKegiatanContent() {
     return () => window.clearTimeout(t);
   }, [editId]);
 
-  const [judulError, setJudulError] = useState("");
-  const [temaError, setTemaError] = useState("");
-  const [pesertaError, setPesertaError] = useState("");
-
   const allSelected =
     anakList.length > 0 && selectedIds.length === anakList.length;
 
@@ -119,9 +123,12 @@ function TambahKegiatanContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     setJudulError("");
     setTemaError("");
     setPesertaError("");
+    setSubmitAlert(null);
 
     let hasError = false;
     if (!judul.trim()) {
@@ -136,57 +143,74 @@ function TambahKegiatanContent() {
       setPesertaError("Pilih minimal satu anak peserta kegiatan");
       hasError = true;
     }
-    if (hasError) return;
+    if (hasError) {
+      if (!judul.trim() || !tema.trim()) {
+        scrollAreaRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      return;
+    }
 
-    const waktuLabel = `${waktuMulai.replace(":", ".")}–${waktuSelesai.replace(
-      ":",
-      "."
-    )}`;
+    setIsSubmitting(true);
+    try {
+      const waktuLabel = `${waktuMulai.replace(":", ".")}–${waktuSelesai.replace(
+        ":",
+        "."
+      )}`;
 
-    if (editId) {
-      const updatedItem: KegiatanItem = {
-        id: editId,
+      if (editId) {
+        const updatedItem: KegiatanItem = {
+          id: editId,
+          judul: judul.trim(),
+          tema: tema.trim(),
+          tanggal: tanggal.trim() || getWibIsoDate(),
+          waktu: waktuLabel,
+          aspek: existingTarget?.aspek ?? "Seni & Motorik Halus",
+          tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()} (${waktuLabel}).`,
+          status: existingTarget?.status ?? "Berlangsung",
+          isToday: tanggal === getWibIsoDate(),
+          pesertaIds: selectedIds,
+        };
+        await updateKegiatanInSupabase(editId, updatedItem);
+        const nextList = loadKegiatanList().map((k) =>
+          k.id === editId ? updatedItem : k
+        );
+        saveKegiatanList(nextList);
+        router.push(`/kegiatan/${editId}`);
+        return;
+      }
+
+      const newItem: KegiatanItem = {
+        id: `keg-${Date.now()}`,
         judul: judul.trim(),
         tema: tema.trim(),
         tanggal: tanggal.trim() || getWibIsoDate(),
         waktu: waktuLabel,
-        aspek: existingTarget?.aspek ?? "Seni & Motorik Halus",
+        aspek: "Seni & Motorik Halus",
         tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()} (${waktuLabel}).`,
-        status: existingTarget?.status ?? "Berlangsung",
+        status: "Berlangsung",
         isToday: tanggal === getWibIsoDate(),
         pesertaIds: selectedIds,
       };
-      await updateKegiatanInSupabase(editId, updatedItem);
-      const nextList = loadKegiatanList().map((k) =>
-        k.id === editId ? updatedItem : k
+
+      const res = await syncKegiatanToSupabase(newItem);
+      const savedItem: KegiatanItem = {
+        ...newItem,
+        id: res.id ?? newItem.id,
+      };
+      const existing = loadKegiatanList();
+      saveKegiatanList([savedItem, ...existing]);
+
+      router.push("/kegiatan?tersimpan=1");
+    } catch (err) {
+      setSubmitAlert(
+        err instanceof Error && err.message
+          ? err.message
+          : "Terjadi kendala saat menyimpan kegiatan. Silakan coba ketuk Simpan Kegiatan kembali."
       );
-      saveKegiatanList(nextList);
-      router.push(`/kegiatan/${editId}`);
-      return;
+      scrollAreaRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const newItem: KegiatanItem = {
-      id: `keg-${Date.now()}`,
-      judul: judul.trim(),
-      tema: tema.trim(),
-      tanggal: tanggal.trim() || getWibIsoDate(),
-      waktu: waktuLabel,
-      aspek: "Seni & Motorik Halus",
-      tujuan: `Kegiatan ${judul.trim()} pada tema ${tema.trim()} (${waktuLabel}).`,
-      status: "Berlangsung",
-      isToday: tanggal === getWibIsoDate(),
-      pesertaIds: selectedIds,
-    };
-
-    const res = await syncKegiatanToSupabase(newItem);
-    const savedItem: KegiatanItem = {
-      ...newItem,
-      id: res.id ?? newItem.id,
-    };
-    const existing = loadKegiatanList();
-    saveKegiatanList([savedItem, ...existing]);
-
-    router.push("/kegiatan?tersimpan=1");
   };
 
   const visibleAnak = showAllAnak ? anakList : anakList.slice(0, 3);
@@ -208,10 +232,18 @@ function TambahKegiatanContent() {
       </header>
 
       <form onSubmit={handleSubmit} noValidate className="flex-1 flex flex-col min-h-0">
-        <div className="flex-1 overflow-y-auto px-[20px] pt-[8px] pb-[20px] flex flex-col gap-[12px]">
+        <div
+          ref={scrollAreaRef}
+          className="flex-1 overflow-y-auto px-[20px] pt-[8px] pb-[20px] flex flex-col gap-[12px]"
+        >
+          {submitAlert ? (
+            <Alert title="Gagal menyimpan kegiatan" description={submitAlert} />
+          ) : null}
+
           <Input
             label="Judul kegiatan"
             placeholder="Contoh: Lukis Jari Warna Primer"
+            disabled={isSubmitting}
             value={judul}
             onChange={(e) => {
               setJudul(e.target.value);
@@ -223,6 +255,7 @@ function TambahKegiatanContent() {
           <Input
             label="Tema"
             placeholder="Contoh: Warna di Sekitarku"
+            disabled={isSubmitting}
             value={tema}
             onChange={(e) => {
               setTema(e.target.value);
@@ -234,6 +267,7 @@ function TambahKegiatanContent() {
           <Input
             label="Tanggal kegiatan"
             type="date"
+            disabled={isSubmitting}
             value={tanggal}
             onChange={(e) => setTanggal(e.target.value)}
           />
@@ -242,12 +276,14 @@ function TambahKegiatanContent() {
             <Input
               label="Jam mulai"
               type="time"
+              disabled={isSubmitting}
               value={waktuMulai}
               onChange={(e) => setWaktuMulai(e.target.value)}
             />
             <Input
               label="Jam selesai"
               type="time"
+              disabled={isSubmitting}
               value={waktuSelesai}
               onChange={(e) => setWaktuSelesai(e.target.value)}
             />
@@ -259,8 +295,9 @@ function TambahKegiatanContent() {
             </h2>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={toggleSelectAll}
-              className="text-[14px] font-semibold leading-[20px] text-[#4E61F6] hover:underline cursor-pointer"
+              className="text-[14px] font-semibold leading-[20px] text-[#4E61F6] hover:underline cursor-pointer disabled:opacity-50"
             >
               {allSelected ? "Batal semua" : "Pilih semua"}
             </button>
@@ -285,8 +322,9 @@ function TambahKegiatanContent() {
                 <button
                   key={anak.id}
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => toggleAnak(anak.id)}
-                  className="flex items-center gap-[12px] w-full text-left cursor-pointer"
+                  className="flex items-center gap-[12px] w-full text-left cursor-pointer disabled:opacity-60"
                 >
                   <span
                     className={`size-[24px] rounded-[8px] flex items-center justify-center shrink-0 transition-colors ${
@@ -317,8 +355,20 @@ function TambahKegiatanContent() {
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">
-            {editId ? "Simpan Perubahan" : "Simpan Kegiatan"}
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            leftIcon={
+              isSubmitting ? (
+                <Loader2 className="size-[18px] animate-spin" />
+              ) : undefined
+            }
+          >
+            {isSubmitting
+              ? "Menyimpan Kegiatan..."
+              : editId
+                ? "Simpan Perubahan"
+                : "Simpan Kegiatan"}
           </Button>
         </footer>
       </form>

@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Info } from "lucide-react";
+import { Info, Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Alert } from "@/components/ui/Alert";
 import {
   ASPEK_LIST,
   loadAnakList,
@@ -44,6 +45,8 @@ export default function TambahAnekdotPage() {
     "Sosial Emosional",
   ]);
   const [uraianError, setUraianError] = useState("");
+  const [submitAlert, setSubmitAlert] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [showExitDialog, setShowExitDialog] = useState(false);
 
   useEffect(() => {
@@ -99,7 +102,9 @@ export default function TambahAnekdotPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setUraianError("");
+    setSubmitAlert(null);
 
     // Layar 3.10 Isi catatan masih kosong
     if (!uraian.trim()) {
@@ -112,32 +117,47 @@ export default function TambahAnekdotPage() {
       return;
     }
 
-    const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
-    const activeUser = loadActiveUserProfile("guru");
-    const waktuDisplay = (waktu.trim() || "08:00").replace(":", ".");
-    const tanggalIso = tanggal.trim() || getWibIsoDate();
-    const newItem: AnekdotItem = {
-      id: `ank-${Date.now()}`,
-      anakId: selectedAnak.id,
-      tanggal: tanggalIso,
-      waktu: waktuDisplay,
-      waktuLabel: `${formatIsoDateToId(tanggalIso)} · ${waktuDisplay}`,
-      tempat: tempat.trim() || activeUser.kelas,
-      uraianKejadian: uraian.trim(),
-      analisisGuru:
-        tindakLanjut.trim() || "Amati perkembangan perilaku ini pada kegiatan berikutnya.",
-      aspekTags: selectedAspek,
-      updatedBy: activeUser.nama,
-      updatedAtLabel: `${getWibDateShort()}, ${waktuDisplay}`,
-      synced: isOnline,
-    };
+    setIsSubmitting(true);
+    try {
+      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+      const activeUser = loadActiveUserProfile("guru");
+      const waktuDisplay = (waktu.trim() || "08:00").replace(":", ".");
+      const tanggalIso = tanggal.trim() || getWibIsoDate();
+      const newItem: AnekdotItem = {
+        id: `ank-${Date.now()}`,
+        anakId: selectedAnak.id,
+        tanggal: tanggalIso,
+        waktu: waktuDisplay,
+        waktuLabel: `${formatIsoDateToId(tanggalIso)} · ${waktuDisplay}`,
+        tempat: tempat.trim() || activeUser.kelas,
+        uraianKejadian: uraian.trim(),
+        analisisGuru:
+          tindakLanjut.trim() || "Amati perkembangan perilaku ini pada kegiatan berikutnya.",
+        aspekTags: selectedAspek,
+        updatedBy: activeUser.nama,
+        updatedAtLabel: `${getWibDateShort()}, ${waktuDisplay}`,
+        synced: isOnline,
+      };
 
-    const result = await syncAnekdotToSupabase(newItem);
-    const savedItem: AnekdotItem = { ...newItem, synced: result.synced };
-    const existing = loadAnekdotList();
-    saveAnekdotList([savedItem, ...existing]);
+      const result = await syncAnekdotToSupabase(newItem);
+      const savedItem: AnekdotItem = {
+        ...newItem,
+        id: result.id ?? newItem.id,
+        synced: result.synced,
+      };
+      const existing = loadAnekdotList();
+      saveAnekdotList([savedItem, ...existing]);
 
-    router.push("/catatan?tab=anekdot&tersimpan=anekdot");
+      router.push("/catatan?tab=anekdot&tersimpan=anekdot");
+    } catch (err) {
+      setSubmitAlert(
+        err instanceof Error && err.message
+          ? err.message
+          : "Gagal menyimpan catatan anekdot. Silakan coba lagi."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -159,6 +179,9 @@ export default function TambahAnekdotPage() {
 
       <form onSubmit={handleSubmit} noValidate className="flex-1 flex flex-col min-h-0">
         <div className="flex-1 overflow-y-auto px-[20px] pt-[8px] pb-[20px] flex flex-col gap-[12px]">
+          {submitAlert ? (
+            <Alert title="Gagal menyimpan catatan" description={submitAlert} />
+          ) : null}
           <label className="text-[14px] font-semibold leading-[20px] text-[#0E0E0E]">
             Anak
           </label>
@@ -272,7 +295,17 @@ export default function TambahAnekdotPage() {
 
         {/* Sticky Footer */}
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">Simpan Catatan</Button>
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            leftIcon={
+              isSubmitting ? (
+                <Loader2 className="size-[18px] animate-spin" />
+              ) : undefined
+            }
+          >
+            {isSubmitting ? "Menyimpan Catatan..." : "Simpan Catatan"}
+          </Button>
         </footer>
       </form>
 
@@ -290,7 +323,7 @@ export default function TambahAnekdotPage() {
               <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
             </div>
             <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak Kelas A
+              Pilih anak
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
               {anakList.map((anak) => (

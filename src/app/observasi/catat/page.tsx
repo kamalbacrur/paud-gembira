@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
 import { Button } from "@/components/ui/Button";
@@ -92,6 +93,7 @@ function CatatObservasiContent() {
   const [capaian, setCapaian] = useState<CapaianCode | null>("BSH");
   const [catatan, setCatatan] = useState("");
   const [capaianError, setCapaianError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedAnak: AnakItem = anakList.find((a) => a.id === selectedAnakId) ??
     anakList[0] ?? {
@@ -104,6 +106,7 @@ function CatatObservasiContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setCapaianError("");
 
     if (selectedAnak.id === 0) {
@@ -117,29 +120,40 @@ function CatatObservasiContent() {
       return;
     }
 
-    const cleanTanggal = tanggalObs.trim() || getWibIsoDate();
-    const cleanWaktu = waktuObs.trim() || "08:00";
-    const timeLabel = cleanWaktu.replace(":", ".");
-    const tanggalObservasiIso = `${cleanTanggal}T${cleanWaktu}:00+07:00`;
+    setIsSubmitting(true);
+    try {
+      const cleanTanggal = tanggalObs.trim() || getWibIsoDate();
+      const cleanWaktu = waktuObs.trim() || "08:00";
+      const timeLabel = cleanWaktu.replace(":", ".");
+      const tanggalObservasiIso = `${cleanTanggal}T${cleanWaktu}:00+07:00`;
 
-    const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
-    const newObs: ObservasiItem = {
-      id: `obs-${Date.now()}`,
-      kegiatanId: kegiatan?.id ?? "keg-1",
-      anakId: selectedAnak.id,
-      indikatorId,
-      capaian,
-      catatan: catatan.trim(),
-      createdAt: timeLabel,
-      synced: isOnline,
-    };
+      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+      const newObs: ObservasiItem = {
+        id: `obs-${Date.now()}`,
+        kegiatanId: kegiatan?.id ?? "keg-1",
+        anakId: selectedAnak.id,
+        indikatorId,
+        capaian,
+        catatan: catatan.trim(),
+        createdAt: timeLabel,
+        synced: isOnline,
+      };
 
-    const result = await syncObservasiToSupabase(newObs, tanggalObservasiIso);
-    const savedObs: ObservasiItem = { ...newObs, synced: result.synced };
-    const existing = loadObservasiList();
-    saveObservasiList([savedObs, ...existing]);
+      const result = await syncObservasiToSupabase(newObs, tanggalObservasiIso);
+      const savedObs: ObservasiItem = { ...newObs, synced: result.synced };
+      const existing = loadObservasiList();
+      saveObservasiList([savedObs, ...existing]);
 
-    router.push("/kegiatan?tersimpan=observasi");
+      router.push("/kegiatan?tersimpan=observasi");
+    } catch (err) {
+      setCapaianError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Gagal menyimpan observasi. Silakan coba lagi."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -305,7 +319,17 @@ function CatatObservasiContent() {
 
         {/* Sticky White Footer */}
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
-          <Button type="submit">Simpan Observasi</Button>
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            leftIcon={
+              isSubmitting ? (
+                <Loader2 className="size-[18px] animate-spin" />
+              ) : undefined
+            }
+          >
+            {isSubmitting ? "Menyimpan Observasi..." : "Simpan Observasi"}
+          </Button>
         </footer>
       </form>
 
@@ -323,7 +347,7 @@ function CatatObservasiContent() {
               <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
             </div>
             <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak Kelas A
+              Pilih anak
             </h3>
             <div className="overflow-y-auto flex flex-col gap-[8px]">
               {anakList.map((anak) => (

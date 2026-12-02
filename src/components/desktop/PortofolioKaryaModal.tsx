@@ -82,7 +82,18 @@ export function PortofolioKaryaModal({
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(portofolioUrl);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(portofolioUrl);
+      } else {
+        const temp = document.createElement("textarea");
+        temp.value = portofolioUrl;
+        temp.style.position = "fixed";
+        temp.style.opacity = "0";
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+      }
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
