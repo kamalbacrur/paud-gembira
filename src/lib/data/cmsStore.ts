@@ -81,6 +81,20 @@ export interface TemplatNarasiItem {
   kalimat: string;
 }
 
+export type SifatKejadianAnekdot = "positif" | "pendampingan";
+
+export interface TemplatAnekdotItem {
+  id: number;
+  idAspek: number;
+  aspek: string;
+  labelSingkat: string;
+  sifatKejadian: SifatKejadianAnekdot;
+  templatUraian: string;
+  templatTindakLanjut: string;
+  statusAktif: boolean;
+  urutan: number;
+}
+
 export interface PenggunaCmsItem {
   id: number;
   username: string;

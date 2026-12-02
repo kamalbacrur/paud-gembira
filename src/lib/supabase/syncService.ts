@@ -39,8 +39,15 @@ import type {
   PenggunaCmsItem,
   PeriodeCmsItem,
   SemesterHistoryRow,
+  SifatKejadianAnekdot,
+  TemplatAnekdotItem,
   TemplatNarasiItem,
 } from "@/lib/data/cmsStore";
+import {
+  DEFAULT_TEMPLAT_ANEKDOT,
+  inferAspekFromUraian,
+  saveTemplatAnekdotCache,
+} from "@/lib/data/defaultTemplatAnekdot";
 
 interface ActiveContext {
   supabase: NonNullable<ReturnType<typeof createClient>>;
@@ -480,23 +487,43 @@ export async function syncAnekdotToSupabase(
   }
 
   const clientId = safeRandomUuid();
-  const { data, error } = await ctx.supabase
+  const basePayload = {
+    client_id: clientId,
+    id_anak: item.anakId,
+    id_guru: ctx.idGuru,
+    tanggal: toIsoDate(item.tanggal),
+    waktu: toSqlTime(item.waktu),
+    tempat: item.tempat,
+    uraian_kejadian: item.uraianKejadian,
+    analisis_guru: item.analisisGuru,
+  };
+
+  let { data, error } = await ctx.supabase
     .from("catatan_anekdot")
     .upsert(
       {
-        client_id: clientId,
-        id_anak: item.anakId,
-        id_guru: ctx.idGuru,
-        tanggal: toIsoDate(item.tanggal),
-        waktu: toSqlTime(item.waktu),
-        tempat: item.tempat,
-        uraian_kejadian: item.uraianKejadian,
-        analisis_guru: item.analisisGuru,
+        ...basePayload,
+        aspek_tags: item.aspekTags,
       },
       { onConflict: "client_id" }
     )
     .select("id_anekdot")
     .maybeSingle();
+
+  // Fallback apabila kolom opsional `aspek_tags` belum dimigrasikan di Supabase
+  if (
+    error &&
+    (error.message.toLowerCase().includes("aspek_tags") ||
+      error.message.toLowerCase().includes("schema cache"))
+  ) {
+    const retry = await ctx.supabase
+      .from("catatan_anekdot")
+      .upsert(basePayload, { onConflict: "client_id" })
+      .select("id_anekdot")
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     await enqueueOffline("catatan_anekdot", "insert", {
@@ -1320,12 +1347,19 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
     });
     saveObservasiList(observasiItems);
 
+    const prevLocalAnekdots = loadAnekdotList();
     const anekdotItems: AnekdotItem[] = (ankRes.data ?? []).map((row) => {
       const waktuShort = String(row.waktu ?? "09:00").slice(0, 5).replace(":", ".");
       const gObj = row.guru as unknown as { nama_guru?: string } | null;
       const tanggalFormatted = formatIsoDateToId(row.tanggal) || row.tanggal;
+      const itemId = `sb-ank-${row.id_anekdot}`;
+      const prevMatched = prevLocalAnekdots.find((p) => p.id === itemId);
+      const resolvedTags =
+        prevMatched && prevMatched.aspekTags.length > 0
+          ? prevMatched.aspekTags
+          : [inferAspekFromUraian(row.uraian_kejadian)];
       return {
-        id: `sb-ank-${row.id_anekdot}`,
+        id: itemId,
         anakId: row.id_anak,
         tanggal: row.tanggal,
         waktu: waktuShort,
@@ -1333,7 +1367,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         tempat: row.tempat ?? "Kelas",
         uraianKejadian: row.uraian_kejadian,
         analisisGuru: row.analisis_guru ?? "",
-        aspekTags: ["Sosial Emosional"],
+        aspekTags: resolvedTags,
         updatedBy: gObj?.nama_guru ?? "Guru",
         updatedAtLabel: `${tanggalFormatted}, ${waktuShort}`,
         synced: true,
@@ -3042,6 +3076,189 @@ export async function updateTemplatNarasiInSupabase(
     .update({ kalimat_templat: kalimat })
     .eq("id_templat", idTemplat);
   return !error;
+}
+
+export async function fetchTemplatAnekdotFromSupabase(options?: {
+  onlyActive?: boolean;
+}): Promise<{ rows: TemplatAnekdotItem[]; migrated: boolean }> {
+  const ctx = await getActiveContext();
+  if (!ctx) {
+    return {
+      rows: options?.onlyActive
+        ? DEFAULT_TEMPLAT_ANEKDOT.filter((t) => t.statusAktif)
+        : DEFAULT_TEMPLAT_ANEKDOT,
+      migrated: false,
+    };
+  }
+
+  let query = ctx.supabase
+    .from("templat_anekdot")
+    .select(
+      "id_templat_anekdot, id_aspek, label_singkat, sifat_kejadian, templat_uraian, templat_tindak_lanjut, status_aktif, urutan, aspek_perkembangan(nama_aspek)"
+    )
+    .order("urutan", { ascending: true })
+    .order("id_templat_anekdot", { ascending: true });
+
+  if (options?.onlyActive) {
+    query = query.eq("status_aktif", true);
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    const msg = (error.message ?? "").toLowerCase();
+    const tableMissing =
+      msg.includes("does not exist") ||
+      msg.includes("relation") ||
+      msg.includes("schema cache");
+    return {
+      rows: options?.onlyActive
+        ? DEFAULT_TEMPLAT_ANEKDOT.filter((t) => t.statusAktif)
+        : DEFAULT_TEMPLAT_ANEKDOT,
+      migrated: !tableMissing,
+    };
+  }
+
+  const mapped: TemplatAnekdotItem[] = (data ?? []).map((row) => {
+    const aObj = row.aspek_perkembangan as unknown as {
+      nama_aspek?: string;
+    } | null;
+    return {
+      id: row.id_templat_anekdot,
+      idAspek: row.id_aspek,
+      aspek: aObj?.nama_aspek ?? "Sosial Emosional",
+      labelSingkat: row.label_singkat,
+      sifatKejadian:
+        row.sifat_kejadian === "pendampingan" ? "pendampingan" : "positif",
+      templatUraian: row.templat_uraian,
+      templatTindakLanjut: row.templat_tindak_lanjut,
+      statusAktif: row.status_aktif !== false,
+      urutan: row.urutan ?? 0,
+    };
+  });
+
+  if (mapped.length > 0) {
+    saveTemplatAnekdotCache(mapped);
+  }
+
+  return { rows: mapped, migrated: true };
+}
+
+export async function createTemplatAnekdotInSupabase(payload: {
+  idAspek: number;
+  labelSingkat: string;
+  sifatKejadian: SifatKejadianAnekdot;
+  templatUraian: string;
+  templatTindakLanjut: string;
+  statusAktif?: boolean;
+}): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanLabel = payload.labelSingkat.trim();
+  const cleanUraian = payload.templatUraian.trim();
+  const cleanTindak = payload.templatTindakLanjut.trim();
+
+  if (!cleanLabel || !cleanUraian || !cleanTindak) {
+    return {
+      synced: false,
+      errorMessage:
+        "Label singkat, templat uraian kejadian, dan templat tindak lanjut wajib diisi.",
+    };
+  }
+
+  const { error } = await ctx.supabase.from("templat_anekdot").insert({
+    id_aspek: payload.idAspek,
+    label_singkat: cleanLabel,
+    sifat_kejadian: payload.sifatKejadian,
+    templat_uraian: cleanUraian,
+    templat_tindak_lanjut: cleanTindak,
+    status_aktif: payload.statusAktif ?? true,
+  });
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function updateTemplatAnekdotInSupabase(
+  idTemplat: number,
+  payload: {
+    idAspek: number;
+    labelSingkat: string;
+    sifatKejadian: SifatKejadianAnekdot;
+    templatUraian: string;
+    templatTindakLanjut: string;
+    statusAktif: boolean;
+  }
+): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const cleanLabel = payload.labelSingkat.trim();
+  const cleanUraian = payload.templatUraian.trim();
+  const cleanTindak = payload.templatTindakLanjut.trim();
+
+  if (!cleanLabel || !cleanUraian || !cleanTindak) {
+    return {
+      synced: false,
+      errorMessage:
+        "Label singkat, templat uraian kejadian, dan templat tindak lanjut wajib diisi.",
+    };
+  }
+
+  const { error } = await ctx.supabase
+    .from("templat_anekdot")
+    .update({
+      id_aspek: payload.idAspek,
+      label_singkat: cleanLabel,
+      sifat_kejadian: payload.sifatKejadian,
+      templat_uraian: cleanUraian,
+      templat_tindak_lanjut: cleanTindak,
+      status_aktif: payload.statusAktif,
+    })
+    .eq("id_templat_anekdot", idTemplat);
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function toggleTemplatAnekdotStatusInSupabase(
+  idTemplat: number,
+  statusAktif: boolean
+): Promise<{ synced: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { error } = await ctx.supabase
+    .from("templat_anekdot")
+    .update({ status_aktif: statusAktif })
+    .eq("id_templat_anekdot", idTemplat);
+
+  if (error) {
+    return { synced: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { synced: true };
+}
+
+export async function deleteTemplatAnekdotInSupabase(
+  idTemplat: number
+): Promise<{ deleted: boolean; errorMessage?: string }> {
+  const ctx = await getActiveContext();
+  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+
+  const { error } = await ctx.supabase
+    .from("templat_anekdot")
+    .delete()
+    .eq("id_templat_anekdot", idTemplat);
+
+  if (error) {
+    return { deleted: false, errorMessage: friendlyDbError(error.message) };
+  }
+  return { deleted: true };
 }
 
 export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]> {
