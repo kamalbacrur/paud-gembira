@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BarChart3, CheckCircle2, Search, SlidersHorizontal, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { Alert } from "@/components/ui/alert";
@@ -267,10 +267,6 @@ function CatatanContent() {
                 );
               })
             )}
-
-            <Button asChild fullWidth className="mt-1">
-              <Link href="/catatan/anekdot/tambah">Tulis Catatan Anekdot</Link>
-            </Button>
           </div>
         ) : null}
 
@@ -323,10 +319,6 @@ function CatatanContent() {
                 })}
               </div>
             )}
-
-            <Button asChild fullWidth className="mt-1">
-              <Link href="/catatan/karya/unggah">Unggah Hasil Karya</Link>
-            </Button>
           </div>
         ) : null}
 
@@ -380,12 +372,34 @@ function CatatanContent() {
                 );
               })
             )}
-
-            <Button asChild fullWidth className="mt-1">
-              <Link href="/observasi/catat">Catat Observasi Baru</Link>
-            </Button>
           </div>
         ) : null}
+      </div>
+
+      {/* Fixed Action Bar di atas BottomNav agar guru tidak perlu scroll ke bawah */}
+      <div className="shrink-0 bg-card border-t border-border px-5 py-2.5 shadow-[0_-4px_14px_rgba(14,16,32,0.03)]">
+        {activeTab === "anekdot" ? (
+          <Button asChild fullWidth size="default">
+            <Link href="/catatan/anekdot/tambah">
+              <Plus className="size-4" />
+              <span>Tulis Catatan Anekdot</span>
+            </Link>
+          </Button>
+        ) : activeTab === "karya" ? (
+          <Button asChild fullWidth size="default">
+            <Link href="/catatan/karya/unggah">
+              <Plus className="size-4" />
+              <span>Unggah Hasil Karya</span>
+            </Link>
+          </Button>
+        ) : (
+          <Button asChild fullWidth size="default">
+            <Link href="/observasi/catat">
+              <Plus className="size-4" />
+              <span>Catat Observasi Baru</span>
+            </Link>
+          </Button>
+        )}
       </div>
 
       <BottomNav />

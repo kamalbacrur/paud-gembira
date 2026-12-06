@@ -293,6 +293,16 @@ function KegiatanContent() {
         </section>
       </div>
 
+      {/* Fixed Action Bar di atas BottomNav agar tombol Tambah Kegiatan selalu siap ketuk */}
+      <div className="shrink-0 bg-card border-t border-border px-5 py-2.5 shadow-[0_-4px_14px_rgba(14,16,32,0.03)]">
+        <Button asChild fullWidth size="default">
+          <Link href="/kegiatan/tambah">
+            <Plus className="size-4" />
+            <span>Tambah Kegiatan</span>
+          </Link>
+        </Button>
+      </div>
+
       <BottomNav />
     </MobileShell>
   );

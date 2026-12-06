@@ -45,7 +45,7 @@ export function BottomNav() {
     <nav
       data-slot="bottom-nav"
       aria-label="Navigasi utama"
-      className="sticky bottom-0 z-30 w-full bg-card border-t border-border pt-2 pb-3 px-2"
+      className="shrink-0 z-30 w-full bg-card border-t border-border pt-2 pb-[max(12px,env(safe-area-inset-bottom))] px-2 shadow-[0_-4px_16px_rgba(14,16,32,0.04)]"
     >
       <div className="flex items-center justify-between w-full">
         {NAV_ITEMS.map((item) => {

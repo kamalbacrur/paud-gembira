@@ -87,6 +87,24 @@
   }
 }
 
+/* Kunci header, footer aksi, dan scroll momentum khusus PWA Guru (MobileShell) */
+[data-slot="mobile-shell"] > header,
+[data-slot="mobile-shell"] > footer,
+[data-slot="mobile-shell"] form > footer {
+  flex-shrink: 0;
+}
+
+[data-slot="mobile-shell"] > footer,
+[data-slot="mobile-shell"] form > footer {
+  box-shadow: 0 -4px 16px rgba(14, 16, 32, 0.04);
+  padding-bottom: max(16px, calc(12px + env(safe-area-inset-bottom)));
+}
+
+[data-slot="mobile-shell"] .overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 /* Hapus header/footer bawaan browser (tanggal, judul tab, URL, nomor halaman) saat cetak PDF A4 */
 @page {
   size: A4 portrait;

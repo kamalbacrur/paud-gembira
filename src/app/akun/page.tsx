@@ -209,18 +209,20 @@ function AkunContent() {
             <p className="text-[12px] text-muted-foreground">Versi 1.0.0</p>
           </div>
         </Card>
+      </div>
 
-        {/* Tombol Keluar dari Akun */}
+      {/* Fixed Footer Tombol Keluar dari Akun */}
+      <footer className="bg-card border-t border-border px-5 pt-3.5 pb-6">
         <Button
           type="button"
           variant="outline"
           fullWidth
           onClick={() => setShowLogoutModal(true)}
-          className="mt-1.5 h-11 border-destructive text-destructive hover:bg-[#FDECEC] hover:border-destructive"
+          className="h-11 border-destructive text-destructive hover:bg-[#FDECEC] hover:border-destructive"
         >
           Keluar dari Akun
         </Button>
-      </div>
+      </footer>
 
       {/* Layar 6.6 Snackbar Kata sandi berhasil diubah */}
       {showPasswordToast ? (
