@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Check, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -28,8 +37,6 @@ export function PwaInstallSheet({ open, onClose }: PwaInstallSheetProps) {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  if (!open) return null;
-
   const handleInstall = async () => {
     if (deferredPrompt) {
       await deferredPrompt.prompt();
@@ -47,47 +54,40 @@ export function PwaInstallSheet({ open, onClose }: PwaInstallSheetProps) {
   };
 
   return (
-    <div
-      className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pwa-install-title"
-    >
-      <div className="w-full rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[28px] flex flex-col gap-[16px]">
+    <Sheet open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <SheetContent
+        side="bottom"
+        className="px-5 pt-3 pb-7 gap-4"
+        showCloseButton={false}
+      >
         <div className="flex justify-center w-full">
-          <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
+          <div className="h-1 w-10 rounded-full bg-border" />
         </div>
 
-        <div className="size-[56px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
+        <div className="size-14 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
           <img src="/icons/home.svg" alt="" width={28} height={28} />
         </div>
 
-        <h2
-          id="pwa-install-title"
-          className="text-[18px] font-semibold leading-[26px] text-[#1E2235]"
-        >
-          Pasang PAUD Gembira di layar utama
-        </h2>
+        <SheetHeader className="gap-1.5 text-left">
+          <SheetTitle className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
+            Pasang PAUD Gembira di layar utama
+          </SheetTitle>
+          <SheetDescription className="text-[14px] leading-[20px] text-[#6B7085]">
+            Aplikasi terbuka lebih cepat tanpa lewat browser, dan tetap bisa dipakai
+            mencatat saat sinyal lemah.
+          </SheetDescription>
+        </SheetHeader>
 
-        <p className="text-[14px] leading-[20px] text-[#6B7085]">
-          Aplikasi terbuka lebih cepat tanpa lewat browser, dan tetap bisa dipakai
-          mencatat saat sinyal lemah.
-        </p>
-
-        <ul className="flex flex-col gap-[10px]">
+        <ul className="flex flex-col gap-2.5">
           {[
             "Hemat kuota, hanya 2 MB",
             "Catatan tersimpan saat offline",
             "Notifikasi saat rapor ditinjau",
           ].map((item) => (
-            <li key={item} className="flex items-center gap-[8px]">
-              <img
-                src="/icons/check-small.svg"
-                alt=""
-                width={18}
-                height={18}
-                className="shrink-0"
-              />
+            <li key={item} className="flex items-center gap-2">
+              <span className="size-5 rounded-full bg-secondary text-primary flex items-center justify-center shrink-0">
+                <Check className="size-3.5 stroke-[2.5]" />
+              </span>
               <span className="text-[14px] leading-[20px] text-[#1E2235]">
                 {item}
               </span>
@@ -96,12 +96,15 @@ export function PwaInstallSheet({ open, onClose }: PwaInstallSheetProps) {
         </ul>
 
         {installInfo ? (
-          <p className="rounded-[12px] bg-[#EEF0FE] px-[12px] py-[10px] text-[13px] leading-[18px] text-[#1E2235]">
-            {installInfo}
-          </p>
+          <Alert variant="info" className="py-2.5 px-3">
+            <Info className="size-4" />
+            <AlertDescription className="text-[13px] leading-[18px]">
+              {installInfo}
+            </AlertDescription>
+          </Alert>
         ) : null}
 
-        <div className="flex flex-col gap-[12px] pt-[4px]">
+        <div className="flex flex-col gap-3 pt-1">
           <Button type="button" variant="primary" onClick={handleInstall}>
             Pasang Aplikasi
           </Button>
@@ -109,7 +112,7 @@ export function PwaInstallSheet({ open, onClose }: PwaInstallSheetProps) {
             Nanti Saja
           </Button>
         </div>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 }

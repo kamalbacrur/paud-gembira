@@ -12,12 +12,21 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
-  X,
   ZoomIn,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   fetchPublicPortofolioHeader,
   verifyPublicPortofolioOrtu,
@@ -146,16 +155,16 @@ function PortofolioOrtuContent() {
   );
 
   return (
-    <div className="min-h-dvh w-full bg-[#F7F8FA] flex flex-col items-center px-[16px] py-[24px] md:py-[40px]">
-      <div className="w-full max-w-[680px] flex flex-col gap-[18px]">
+    <div className="min-h-dvh w-full bg-background flex flex-col items-center px-4 py-6 md:py-10">
+      <div className="w-full max-w-[680px] flex flex-col gap-4.5">
         {/* Header Identitas Sekolah */}
-        <header className="bg-white border border-[#E6E8EE] rounded-[20px] p-[18px] md:p-[22px] flex items-center justify-between gap-[12px] shadow-[0_2px_12px_rgba(14,16,32,0.03)]">
-          <div className="flex items-center gap-[12px] min-w-0">
-            <div className="size-[44px] rounded-[14px] bg-[#4E61F6] flex items-center justify-center shrink-0">
+        <Card className="rounded-[20px] p-4.5 md:p-5.5 flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="size-11 rounded-[14px] bg-primary flex items-center justify-center shrink-0">
               <img src="/icons/book.svg" alt="" width={24} height={24} />
             </div>
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#4E61F6]">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 PORTOFOLIO DIGITAL HASIL KARYA
               </p>
               <h1 className="text-[17px] md:text-[19px] font-bold text-[#1E2235] truncate">
@@ -165,46 +174,48 @@ function PortofolioOrtuContent() {
           </div>
 
           {verifiedData ? (
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant="outline"
               onClick={handleLockAgain}
-              className="h-[34px] px-[12px] rounded-[10px] border border-[#E6E8EE] text-[12px] font-semibold text-[#646464] hover:text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[6px] shrink-0 cursor-pointer"
+              className="shrink-0"
             >
-              <Lock className="size-[13px]" />
+              <Lock className="size-3.5" />
               <span>Kunci</span>
-            </button>
+            </Button>
           ) : null}
-        </header>
+        </Card>
 
         {isLoadingHeader ? (
-          <div className="bg-white border border-[#E6E8EE] rounded-[20px] py-[56px] px-[24px] flex flex-col items-center justify-center gap-[10px]">
-            <Loader2 className="size-[28px] text-[#4E61F6] animate-spin" />
-            <p className="text-[14px] font-medium text-[#6B7085]">
+          <Card className="rounded-[20px] py-14 px-6 items-center justify-center gap-2.5">
+            <Loader2 className="size-7 text-primary animate-spin" />
+            <p className="text-[14px] font-medium text-muted-foreground">
               Menyiapkan halaman portofolio anak...
             </p>
-          </div>
+          </Card>
         ) : !headerInfo?.found ? (
-          <div className="bg-white border border-[#E6E8EE] rounded-[20px] py-[48px] px-[24px] text-center flex flex-col items-center gap-[8px]">
+          <Card className="rounded-[20px] py-12 px-6 text-center items-center gap-2">
             <p className="text-[17px] font-bold text-[#1E2235]">
               Tautan Portofolio Tidak Ditemukan
             </p>
-            <p className="text-[14px] text-[#6B7085] max-w-[420px]">
+            <p className="text-[14px] text-muted-foreground max-w-[420px]">
               Pastikan Anda memindai QR Code terbaru pada lembar rapor resmi atau
               hubungi Guru Mengajar / Operator PAUD Gembira RW 06.
             </p>
-          </div>
+          </Card>
         ) : !verifiedData ? (
           /* GATE KEAMANAN ORANG TUA: VERIFIKASI TANGGAL LAHIR */
-          <section className="bg-white border border-[#E6E8EE] rounded-[20px] p-[22px] md:p-[28px] flex flex-col gap-[18px] shadow-[0_4px_20px_rgba(14,16,32,0.04)]">
-            <div className="flex items-start gap-[12px]">
-              <div className="size-[42px] rounded-[12px] bg-[#EEF0FE] text-[#4E61F6] flex items-center justify-center shrink-0">
+          <Card className="rounded-[20px] p-5.5 md:p-7 gap-4.5 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="size-[42px] rounded-[12px] bg-secondary text-primary flex items-center justify-center shrink-0">
                 <ShieldCheck className="size-[22px]" />
               </div>
-              <div className="flex flex-col gap-[4px]">
+              <div className="flex flex-col gap-1">
                 <h2 className="text-[17px] font-bold text-[#1E2235]">
                   Portofolio Ananda {headerInfo.namaPanggilan}
                 </h2>
-                <p className="text-[13px] leading-[20px] text-[#6B7085]">
+                <p className="text-[13px] leading-[20px] text-muted-foreground">
                   {headerInfo.namaKelas} · Demi menjaga privasi dokumentasi foto
                   anak, masukkan <strong>Tanggal Lahir Ananda</strong> untuk
                   membuka galeri hasil karya.
@@ -219,7 +230,7 @@ function PortofolioOrtuContent() {
               />
             ) : null}
 
-            <form onSubmit={handleVerifySubmit} className="flex flex-col gap-[16px]">
+            <form onSubmit={handleVerifySubmit} className="flex flex-col gap-4">
               <Input
                 label="Tanggal Lahir Anak"
                 type="date"
@@ -246,42 +257,44 @@ function PortofolioOrtuContent() {
               </Button>
             </form>
 
-            <p className="text-[12px] text-[#6B7085] text-center">
+            <p className="text-[12px] text-muted-foreground text-center">
               Halaman ini bebas kertas &amp; menampilkan dokumentasi karya asli
               berkualitas HD langsung dari arsip sekolah.
             </p>
-          </section>
+          </Card>
         ) : (
           /* GALERI PORTOFOLIO TERBUKA SETELAH VERIFIKASI BERHASIL */
           <>
-            <section className="bg-white border border-[#E6E8EE] rounded-[20px] p-[20px] flex flex-wrap items-center justify-between gap-[12px]">
-              <div className="flex items-center gap-[12px]">
-                <div className="size-[46px] rounded-full bg-[#4E61F6] text-white text-[16px] font-bold flex items-center justify-center shrink-0">
-                  {verifiedData.namaAnak
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((w) => w[0]?.toUpperCase() ?? "")
-                    .join("")}
-                </div>
+            <Card className="rounded-[20px] p-5 flex-row flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <Avatar className="size-[46px] shrink-0">
+                  <AvatarFallback className="bg-primary text-primary-foreground text-[16px] font-bold">
+                    {verifiedData.namaAnak
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase() ?? "")
+                      .join("")}
+                  </AvatarFallback>
+                </Avatar>
                 <div>
                   <h2 className="text-[17px] font-bold text-[#1E2235]">
                     {verifiedData.namaAnak}
                   </h2>
-                  <p className="text-[13px] text-[#6B7085]">
-                    No. Induk {verifiedData.nomorInduk} · {verifiedData.namaKelas} ·{" "}
+                  <p className="text-[13px] text-muted-foreground">
+                    NISN {verifiedData.nomorInduk} · {verifiedData.namaKelas} ·{" "}
                     {verifiedData.jenisKelamin}
                   </p>
                 </div>
               </div>
 
-              <span className="inline-flex items-center gap-[6px] h-[32px] px-[12px] rounded-full bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold">
-                <Sparkles className="size-[14px]" />
+              <Badge variant="secondary" className="h-8 px-3 text-[12px] gap-1.5">
+                <Sparkles className="size-3.5" />
                 {karyaList.length} Dokumentasi Karya
-              </span>
-            </section>
+              </Badge>
+            </Card>
 
             {/* Filter Semester */}
-            <div className="flex items-center gap-[8px] overflow-x-auto pb-[2px]">
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
               {(
                 [
                   { id: "Semua", label: `Semua Semester (${karyaList.length})` },
@@ -299,38 +312,36 @@ function PortofolioOrtuContent() {
                   },
                 ] as const
               ).map((tab) => (
-                <button
+                <Button
                   key={tab.id}
                   type="button"
+                  size="sm"
+                  variant={semesterFilter === tab.id ? "default" : "outline"}
                   onClick={() => setSemesterFilter(tab.id)}
-                  className={`h-[38px] px-[14px] rounded-[12px] text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                    semesterFilter === tab.id
-                      ? "bg-[#4E61F6] text-white"
-                      : "bg-white border border-[#E6E8EE] text-[#646464] hover:text-[#1E2235]"
-                  }`}
+                  className="rounded-[12px] h-[38px] px-3.5"
                 >
                   {tab.label}
-                </button>
+                </Button>
               ))}
             </div>
 
             {filteredKarya.length === 0 ? (
-              <div className="bg-white border border-[#E6E8EE] rounded-[20px] py-[52px] px-[24px] text-center flex flex-col items-center gap-[8px]">
-                <ImageIcon className="size-[32px] text-[#9EA2AE]" />
+              <Card className="rounded-[20px] py-13 px-6 text-center items-center gap-2">
+                <ImageIcon className="size-8 text-[#9EA2AE]" />
                 <p className="text-[15px] font-semibold text-[#1E2235]">
                   Belum ada hasil karya pada filter ini
                 </p>
-                <p className="text-[13px] text-[#6B7085] max-w-[380px]">
+                <p className="text-[13px] text-muted-foreground max-w-[380px]">
                   Dokumentasi hasil karya akan otomatis tampil di sini setelah
                   diunggah oleh Guru Mengajar.
                 </p>
-              </div>
+              </Card>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-[16px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {filteredKarya.map((karya) => (
-                  <article
+                  <Card
                     key={karya.id}
-                    className="bg-white border border-[#E6E8EE] rounded-[18px] overflow-hidden flex flex-col shadow-[0_2px_10px_rgba(14,16,32,0.03)]"
+                    className="rounded-[18px] p-0 gap-0 overflow-hidden"
                   >
                     <div className="relative aspect-[4/3] w-full bg-[#F1F3F9] flex items-center justify-center overflow-hidden">
                       {karya.fileUrl && !karya.isPdf ? (
@@ -344,66 +355,70 @@ function PortofolioOrtuContent() {
                             alt={karya.judulKarya}
                             className="size-full object-cover group-hover:scale-[1.02] transition-transform"
                           />
-                          <span className="absolute bottom-[10px] right-[10px] h-[30px] px-[10px] rounded-full bg-black/60 text-white text-[11px] font-semibold inline-flex items-center gap-[4px]">
+                          <span className="absolute bottom-2.5 right-2.5 h-[30px] px-2.5 rounded-full bg-black/60 text-white text-[11px] font-semibold inline-flex items-center gap-1">
                             <ZoomIn className="size-[13px]" />
                             Perbesar
                           </span>
                         </button>
                       ) : (
-                        <div className="flex flex-col items-center gap-[6px] text-[#4E61F6]">
-                          <FileText className="size-[36px]" />
+                        <div className="flex flex-col items-center gap-1.5 text-primary">
+                          <FileText className="size-9" />
                           <span className="text-[12px] font-semibold">
                             {karya.isPdf ? "Dokumen PDF Karya" : karya.namaFile}
                           </span>
                         </div>
                       )}
 
-                      <span className="absolute top-[10px] left-[10px] h-[24px] px-[10px] rounded-full bg-white/95 text-[#1E2235] text-[11px] font-semibold inline-flex items-center shadow-sm">
+                      <Badge
+                        variant="outline"
+                        className="absolute top-2.5 left-2.5 bg-white/95 text-[#1E2235] border-0 shadow-xs"
+                      >
                         Sem {karya.semester} · {karya.tahunAjaran}
-                      </span>
+                      </Badge>
                     </div>
 
-                    <div className="p-[16px] flex-1 flex flex-col justify-between gap-[12px]">
-                      <div className="flex flex-col gap-[6px]">
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="flex flex-col gap-1.5">
                         <h3 className="text-[15px] font-bold text-[#1E2235]">
                           {karya.judulKarya}
                         </h3>
-                        <p className="text-[12px] font-medium text-[#4E61F6] flex items-center gap-[5px]">
+                        <p className="text-[12px] font-medium text-primary flex items-center gap-1.5">
                           <Calendar className="size-[13px]" />
                           <span>
                             {karya.tanggalLabel} · {karya.judulKegiatan}
                           </span>
                         </p>
                         {karya.keterangan ? (
-                          <p className="text-[13px] leading-[20px] text-[#4A4E5A] mt-[2px]">
+                          <p className="text-[13px] leading-[20px] text-[#4A4E5A] mt-0.5">
                             &ldquo;{karya.keterangan}&rdquo;
                           </p>
                         ) : null}
                       </div>
 
                       {karya.fileUrl ? (
-                        <a
-                          href={karya.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download={karya.namaFile}
-                          className="h-[38px] px-[14px] rounded-[10px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center justify-center gap-[6px]"
-                        >
-                          {karya.isPdf ? (
-                            <>
-                              <ExternalLink className="size-[14px]" />
-                              <span>Buka Dokumen PDF</span>
-                            </>
-                          ) : (
-                            <>
-                              <Download className="size-[14px]" />
-                              <span>Lihat / Simpan Foto HD</span>
-                            </>
-                          )}
-                        </a>
+                        <Button asChild variant="secondary" size="sm" fullWidth>
+                          <a
+                            href={karya.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={karya.namaFile}
+                          >
+                            {karya.isPdf ? (
+                              <>
+                                <ExternalLink className="size-3.5" />
+                                <span>Buka Dokumen PDF</span>
+                              </>
+                            ) : (
+                              <>
+                                <Download className="size-3.5" />
+                                <span>Lihat / Simpan Foto HD</span>
+                              </>
+                            )}
+                          </a>
+                        </Button>
                       ) : null}
                     </div>
-                  </article>
+                  </Card>
                 ))}
               </div>
             )}
@@ -411,49 +426,39 @@ function PortofolioOrtuContent() {
         )}
       </div>
 
-      {/* Lightbox Zoom Foto HD */}
-      {lightboxItem && lightboxItem.fileUrl ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-[16px]"
-          onClick={() => setLightboxItem(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[820px] max-h-[90dvh] bg-white rounded-[20px] overflow-hidden flex flex-col"
-          >
-            <div className="px-[18px] py-[12px] border-b border-[#E6E8EE] flex items-center justify-between gap-[12px]">
-              <div className="min-w-0">
-                <p className="text-[15px] font-bold text-[#1E2235] truncate">
+      {/* Lightbox Zoom Foto HD berbasis Dialog shadcn/ui */}
+      <Dialog
+        open={Boolean(lightboxItem && lightboxItem.fileUrl)}
+        onOpenChange={(nextOpen) => !nextOpen && setLightboxItem(null)}
+      >
+        <DialogContent className="sm:max-w-[820px] p-0 gap-0 overflow-hidden">
+          {lightboxItem && lightboxItem.fileUrl ? (
+            <>
+              <DialogHeader className="px-5 py-3.5 border-b border-border">
+                <DialogTitle className="text-[15px] truncate">
                   {lightboxItem.judulKarya}
-                </p>
-                <p className="text-[12px] text-[#6B7085] truncate">
+                </DialogTitle>
+                <DialogDescription className="text-[12px] truncate">
                   {lightboxItem.tanggalLabel} · Semester {lightboxItem.semester} (
                   {lightboxItem.tahunAjaran})
-                </p>
+                </DialogDescription>
+              </DialogHeader>
+              <div className="bg-[#0E1020] flex items-center justify-center overflow-auto p-3">
+                <img
+                  src={lightboxItem.fileUrl}
+                  alt={lightboxItem.judulKarya}
+                  className="max-h-[68dvh] w-auto object-contain rounded-[8px]"
+                />
               </div>
-              <button
-                type="button"
-                onClick={() => setLightboxItem(null)}
-                className="size-[34px] rounded-full bg-[#F7F8FA] flex items-center justify-center text-[#1E2235] cursor-pointer"
-              >
-                <X className="size-[18px]" />
-              </button>
-            </div>
-            <div className="flex-1 bg-[#0E1020] flex items-center justify-center overflow-auto p-[12px]">
-              <img
-                src={lightboxItem.fileUrl}
-                alt={lightboxItem.judulKarya}
-                className="max-h-[70dvh] w-auto object-contain rounded-[8px]"
-              />
-            </div>
-            {lightboxItem.keterangan ? (
-              <div className="px-[18px] py-[12px] bg-white border-t border-[#E6E8EE] text-[13px] text-[#4A4E5A]">
-                <strong>Catatan Guru:</strong> {lightboxItem.keterangan}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+              {lightboxItem.keterangan ? (
+                <div className="px-5 py-3 bg-card border-t border-border text-[13px] text-[#4A4E5A]">
+                  <strong>Catatan Guru:</strong> {lightboxItem.keterangan}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -3,6 +3,17 @@
 import { useEffect, useState } from "react";
 import { BellRing, CheckCircle2 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { GuruCmsItem } from "@/lib/data/cmsStore";
 import { fetchGuruCmsFromSupabase } from "@/lib/supabase/syncService";
 import { getWibTime } from "@/lib/utils/wibDate";
@@ -42,97 +53,103 @@ export default function KepalaDataGuruPage() {
       title="Data Guru & Progres Pengumpulan"
       subtitle="Pantau kelengkapan observasi, kelas mengajar, status akun, dan pengajuan rapor setiap guru."
     >
-      <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
-              <th className="py-[12px] px-[20px]">Nama Guru</th>
-              <th className="py-[12px] px-[16px]">Guru Mengajar (Kelas)</th>
-              <th className="py-[12px] px-[16px]">Status Akun</th>
-              <th className="py-[12px] px-[16px]">Progres Observasi Kelas</th>
-              <th className="py-[12px] px-[16px]">Rapor Diajukan</th>
-              <th className="py-[12px] px-[20px] text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
+      <Card className="rounded-[16px] p-0 gap-0 overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nama Guru</TableHead>
+              <TableHead>Guru Mengajar (Kelas)</TableHead>
+              <TableHead>Status Akun</TableHead>
+              <TableHead>Progres Observasi Kelas</TableHead>
+              <TableHead>Rapor Diajukan</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {guruList.length === 0 ? (
-              <tr>
-                <td
+              <TableRow>
+                <TableCell
                   colSpan={6}
-                  className="py-[40px] px-[20px] text-center text-[#6B7085]"
+                  className="py-10 px-5 text-center text-muted-foreground"
                 >
                   Belum ada data guru tersinkron. Pastikan Operator sudah menambahkan guru.
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ) : (
               guruList.map((guru) => {
                 const remindedAt = remindedMap[guru.id];
                 return (
-                  <tr key={guru.id} className="hover:bg-[#F7F8FA]/60">
-                    <td className="py-[14px] px-[20px]">
+                  <TableRow key={guru.id}>
+                    <TableCell>
                       <p className="font-semibold text-[#1E2235]">{guru.nama}</p>
-                      <p className="text-[12px] text-[#6B7085]">{guru.email}</p>
-                    </td>
-                    <td className="py-[14px] px-[16px]">
+                      <p className="text-[12px] text-muted-foreground">
+                        {guru.nip && guru.nip !== "-"
+                          ? `No. UKG: ${guru.nip}`
+                          : guru.noTelepon !== "-"
+                            ? guru.noTelepon
+                            : "Guru PAUD"}
+                      </p>
+                    </TableCell>
+                    <TableCell>
                       {guru.kelasNames.length === 0 ? (
-                        <span className="text-[13px] text-[#6B7085]">
+                        <span className="text-[13px] text-muted-foreground">
                           Belum ditentukan
                         </span>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-[6px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {guru.kelasNames.map((namaKls) => (
-                            <span
+                            <Badge
                               key={namaKls}
-                              className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center"
+                              variant="secondary"
+                              className="rounded-[8px]"
                             >
                               {namaKls}
-                            </span>
+                            </Badge>
                           ))}
                         </div>
                       )}
-                    </td>
-                    <td className="py-[14px] px-[16px]">
-                      <span
-                        className={`h-[24px] px-[10px] rounded-[8px] text-[12px] font-semibold inline-flex items-center ${
-                          guru.statusAktif
-                            ? "bg-[#E7F6EE] text-[#2B8A44]"
-                            : "bg-[#FDECEC] text-[#EE443F]"
-                        }`}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={guru.statusAktif ? "success" : "destructive"}
+                        className="rounded-[8px]"
                       >
                         {guru.statusAktif ? "Aktif" : "Nonaktif"}
-                      </span>
-                    </td>
-                    <td className="py-[14px] px-[16px] text-[#646464]">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-[#646464]">
                       {guru.progresObservasi}
-                    </td>
-                    <td className="py-[14px] px-[16px] font-semibold text-[#4E61F6]">
+                    </TableCell>
+                    <TableCell className="font-semibold text-primary">
                       {guru.raporDiajukan}/{guru.totalAnak} rapor
-                    </td>
-                    <td className="py-[14px] px-[20px] text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {remindedAt ? (
-                        <span className="inline-flex items-center gap-[6px] text-[12px] font-semibold text-[#2B8A44]">
-                          <CheckCircle2 className="size-[15px]" />
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2B8A44]">
+                          <CheckCircle2 className="size-3.5" />
                           Terkirim ({remindedAt})
                         </span>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          size="sm"
+                          variant="outline"
                           disabled={!guru.statusAktif}
                           onClick={() => handleRemind(guru)}
-                          className="h-[34px] px-[12px] rounded-[8px] border border-[#4E61F6] text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] disabled:opacity-40 inline-flex items-center gap-[6px] cursor-pointer"
+                          className="border-primary text-primary hover:bg-secondary/60"
                         >
-                          <BellRing className="size-[14px]" />
+                          <BellRing className="size-3.5" />
                           <span>Kirim Pengingat</span>
-                        </button>
+                        </Button>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })
             )}
-          </tbody>
-        </table>
-      </section>
+          </TableBody>
+        </Table>
+      </Card>
     </DesktopShell>
   );
 }

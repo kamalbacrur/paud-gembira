@@ -13,9 +13,18 @@ import {
 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   loadAnakList,
   loadKaryaList,
@@ -495,17 +504,17 @@ export default function UnggahHasilKaryaPage() {
             className="hidden"
           />
 
-          {/* Loading State: Proses Kompresi Gambar + Estimasi Waktu */}
+          {/* Loading State: Proses Kompresi Gambar + Estimasi Waktu berbasis Card & Progress shadcn/ui */}
           {isCompressing && compressProgress ? (
-            <div
+            <Card
               role="status"
               aria-live="polite"
-              className="rounded-[14px] border border-[#4E61F6]/35 bg-[#EEF0FE]/55 p-[14px] flex flex-col gap-[10px]"
+              className="rounded-[14px] border-primary/35 bg-secondary/55 p-3.5 gap-2.5 shadow-none"
             >
-              <div className="flex items-start justify-between gap-[8px]">
-                <div className="flex items-center gap-[10px] min-w-0">
-                  <div className="size-[36px] rounded-[10px] bg-white border border-[#4E61F6]/20 flex items-center justify-center shrink-0">
-                    <Loader2 className="size-[18px] text-[#4E61F6] animate-spin" />
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="size-9 rounded-[10px] bg-card border border-primary/20 flex items-center justify-center shrink-0">
+                    <Loader2 className="size-4.5 text-primary animate-spin" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-[#1E2235] truncate">
@@ -513,7 +522,7 @@ export default function UnggahHasilKaryaPage() {
                         ? `Mengompres ${compressProgress.fileName}`
                         : `Memproses ${compressProgress.fileName}`}
                     </p>
-                    <p className="text-[11px] text-[#6B7085]">
+                    <p className="text-[11px] text-muted-foreground">
                       Ukuran awal {compressProgress.originalSizeLabel}
                       {compressProgress.willCompress
                         ? " → target 500 KB–2 MB (HD)"
@@ -521,66 +530,56 @@ export default function UnggahHasilKaryaPage() {
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-[4px] rounded-full bg-white px-[10px] py-[4px] text-[11px] font-semibold text-[#4E61F6] border border-[#4E61F6]/25 shrink-0">
-                  <Clock className="size-[12px]" />
+                <Badge variant="outline" className="bg-card text-primary border-primary/25 shrink-0">
+                  <Clock className="size-3" />
                   {compressProgress.remainingSec > 0
                     ? `Estimasi ±${compressProgress.remainingSec} dtk`
                     : "Selesai"}
-                </span>
+                </Badge>
               </div>
 
-              <div className="w-full h-[7px] rounded-full bg-white/90 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#4E61F6] transition-all duration-300"
-                  style={{ width: `${compressProgress.percent}%` }}
-                />
-              </div>
+              <Progress value={compressProgress.percent} className="bg-white/90" />
 
               <div className="flex items-center justify-between text-[11px] font-medium text-[#4E5368]">
                 <span className="truncate">{compressProgress.stageLabel}</span>
-                <span className="shrink-0 font-semibold text-[#4E61F6]">
+                <span className="shrink-0 font-semibold text-primary">
                   {compressProgress.percent}%
                 </span>
               </div>
-            </div>
+            </Card>
           ) : null}
 
-          {/* Loading State: Proses Unggah ke Server + Estimasi Waktu */}
+          {/* Loading State: Proses Unggah ke Server + Estimasi Waktu berbasis Card & Progress shadcn/ui */}
           {isUploading && uploadProgress ? (
-            <div
+            <Card
               role="status"
               aria-live="polite"
-              className="rounded-[14px] border border-[#4E61F6]/35 bg-[#EEF0FE]/55 p-[14px] flex flex-col gap-[10px]"
+              className="rounded-[14px] border-primary/35 bg-secondary/55 p-3.5 gap-2.5 shadow-none"
             >
-              <div className="flex items-center justify-between gap-[8px]">
-                <div className="flex items-center gap-[8px] min-w-0">
-                  <Loader2 className="size-[18px] text-[#4E61F6] animate-spin shrink-0" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Loader2 className="size-4.5 text-primary animate-spin shrink-0" />
                   <p className="text-[13px] font-semibold text-[#1E2235] truncate">
                     Mengunggah karya ke server...
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-[4px] rounded-full bg-white px-[10px] py-[4px] text-[11px] font-semibold text-[#4E61F6] border border-[#4E61F6]/25 shrink-0">
-                  <Clock className="size-[12px]" />
+                <Badge variant="outline" className="bg-card text-primary border-primary/25 shrink-0">
+                  <Clock className="size-3" />
                   {uploadProgress.remainingSec > 0
                     ? `Estimasi ±${uploadProgress.remainingSec} dtk`
                     : "Hampir selesai"}
-                </span>
+                </Badge>
               </div>
 
-              <div className="w-full h-[7px] rounded-full bg-white/90 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#4E61F6] transition-all duration-300"
-                  style={{ width: `${uploadProgress.percent}%` }}
-                />
-              </div>
+              <Progress value={uploadProgress.percent} className="bg-white/90" />
 
               <div className="flex items-center justify-between text-[11px] font-medium text-[#4E5368]">
                 <span className="truncate">{uploadProgress.stageLabel}</span>
-                <span className="shrink-0 font-semibold text-[#4E61F6]">
+                <span className="shrink-0 font-semibold text-primary">
                   {uploadProgress.percent}%
                 </span>
               </div>
-            </div>
+            </Card>
           ) : null}
 
           {/* File terpilih / status (Ready atau Error Kompresi / Format / Ukuran) */}
@@ -721,39 +720,31 @@ export default function UnggahHasilKaryaPage() {
         </footer>
       </form>
 
-      {/* Picker Anak */}
-      {showAnakPicker ? (
-        <div
-          className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-          onClick={() => setShowAnakPicker(false)}
-        >
-          <div
-            className="w-full max-h-[70%] rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[24px] flex flex-col gap-[12px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
-            </div>
-            <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak
-            </h3>
-            <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {anakList.map((anak) => (
-                <KartuAnak
-                  key={anak.id}
-                  inisial={anak.inisial}
-                  nama={anak.nama}
-                  keterangan={`${anak.kelas} · ${anak.usia}`}
-                  onClick={() => {
-                    setSelectedAnakId(anak.id);
-                    setShowAnakPicker(false);
-                  }}
-                />
-              ))}
-            </div>
+      {/* Picker Anak berbasis Sheet shadcn/ui */}
+      <Sheet open={showAnakPicker} onOpenChange={setShowAnakPicker}>
+        <SheetContent side="bottom" className="max-h-[75dvh] px-5 pt-3 pb-6 gap-3">
+          <div className="flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-border" />
           </div>
-        </div>
-      ) : null}
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-[16px]">Pilih anak</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto flex flex-col gap-2">
+            {anakList.map((anak) => (
+              <KartuAnak
+                key={anak.id}
+                inisial={anak.inisial}
+                nama={anak.nama}
+                keterangan={`${anak.kelas} · ${anak.usia}`}
+                onClick={() => {
+                  setSelectedAnakId(anak.id);
+                  setShowAnakPicker(false);
+                }}
+              />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
     </MobileShell>
   );
 }

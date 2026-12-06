@@ -6,8 +6,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
 import {
   CAPAIAN_OPTIONS,
   loadAnakList,
@@ -208,34 +217,25 @@ function CatatObservasiContent() {
             />
           </div>
 
-          {/* Indikator */}
-          <label
+          {/* Indikator berbasis NativeSelect shadcn/ui */}
+          <Label
             htmlFor="indikator-select"
-            className="text-[14px] font-semibold leading-[20px] text-[#0E0E0E] pt-[2px]"
+            className="text-[14px] font-semibold leading-[20px] text-foreground pt-0.5"
           >
             Indikator
-          </label>
-          <div className="relative">
-            <select
-              id="indikator-select"
-              value={indikatorId}
-              onChange={(e) => setIndikatorId(Number(e.target.value))}
-              className="w-full appearance-none rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[12px] pr-[40px] text-[16px] leading-[24px] text-[#131927] focus:border-[#4E61F6] focus:outline-none"
-            >
-              {indikatorList.map((ind) => (
-                <option key={ind.id} value={ind.id}>
-                  {ind.label}
-                </option>
-              ))}
-            </select>
-            <img
-              src="/icons/nav-arrow-down.svg"
-              alt=""
-              width={24}
-              height={24}
-              className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2 size-[24px]"
-            />
-          </div>
+          </Label>
+          <NativeSelect
+            id="indikator-select"
+            value={indikatorId}
+            onChange={(e) => setIndikatorId(Number(e.target.value))}
+            className="h-12 text-[15px]"
+          >
+            {indikatorList.map((ind) => (
+              <option key={ind.id} value={ind.id}>
+                {ind.label}
+              </option>
+            ))}
+          </NativeSelect>
 
           {/* Capaian */}
           <div className="flex items-center justify-between pt-[4px]">
@@ -298,27 +298,27 @@ function CatatObservasiContent() {
             })}
           </div>
 
-          {/* Catatan (opsional) */}
-          <div className="flex flex-col gap-[8px] pt-[4px]">
-            <label
+          {/* Catatan (opsional) berbasis Textarea shadcn/ui */}
+          <div className="flex flex-col gap-2 pt-1">
+            <Label
               htmlFor="catatan-observasi"
               className="text-[16px] font-medium leading-[24px] text-[#131927]"
             >
               Catatan (opsional)
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               id="catatan-observasi"
               rows={3}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
               placeholder="Contoh: Alya menyebut merah, kuning, dan biru tanpa bantuan."
-              className="w-full rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-transparent p-[12px] text-[16px] leading-[24px] text-[#131927] placeholder:text-[#9EA2AE] focus:border-[#4E61F6] focus:bg-white focus:outline-none resize-none"
+              className="text-[15px] resize-none"
             />
           </div>
         </div>
 
         {/* Sticky White Footer */}
-        <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
+        <footer className="bg-card border-t border-border px-5 pt-4 pb-7">
           <Button
             type="submit"
             disabled={isSubmitting}
@@ -333,39 +333,31 @@ function CatatObservasiContent() {
         </footer>
       </form>
 
-      {/* Bottom Sheet Pilih Anak */}
-      {showAnakPicker ? (
-        <div
-          className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-          onClick={() => setShowAnakPicker(false)}
-        >
-          <div
-            className="w-full max-h-[70%] rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[24px] flex flex-col gap-[12px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
-            </div>
-            <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak
-            </h3>
-            <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {anakList.map((anak) => (
-                <KartuAnak
-                  key={anak.id}
-                  inisial={anak.inisial}
-                  nama={anak.nama}
-                  keterangan={`${anak.kelas} · ${anak.usia}`}
-                  onClick={() => {
-                    setSelectedAnakId(anak.id);
-                    setShowAnakPicker(false);
-                  }}
-                />
-              ))}
-            </div>
+      {/* Bottom Sheet Pilih Anak berbasis Sheet shadcn/ui */}
+      <Sheet open={showAnakPicker} onOpenChange={setShowAnakPicker}>
+        <SheetContent side="bottom" className="max-h-[75dvh] px-5 pt-3 pb-6 gap-3">
+          <div className="flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-border" />
           </div>
-        </div>
-      ) : null}
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-[16px]">Pilih anak</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto flex flex-col gap-2">
+            {anakList.map((anak) => (
+              <KartuAnak
+                key={anak.id}
+                inisial={anak.inisial}
+                nama={anak.nama}
+                keterangan={`${anak.kelas} · ${anak.usia}`}
+                onClick={() => {
+                  setSelectedAnakId(anak.id);
+                  setShowAnakPicker(false);
+                }}
+              />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
     </MobileShell>
   );
 }

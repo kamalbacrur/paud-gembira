@@ -3,10 +3,22 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BarChart3, SlidersHorizontal, X } from "lucide-react";
+import { BarChart3, CheckCircle2, Search, SlidersHorizontal, X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
-import { Button } from "@/components/ui/Button";
+import { Alert } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   findAnakById,
   loadAnakList,
@@ -160,149 +172,131 @@ function CatatanContent() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[24px] flex flex-col gap-[16px]">
-        {/* Search Input */}
+        {/* Search Input berbasis shadcn/ui */}
         {searchOpen ? (
-          <div className="flex items-center gap-[10px] rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[10px]">
-            <img src="/icons/search.svg" alt="" width={18} height={18} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama anak atau isi catatan..."
-              className="flex-1 text-[15px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-            />
-          </div>
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama anak atau isi catatan..."
+            leftIcon={<Search className="size-4.5 text-[#9EA2AE]" />}
+          />
         ) : null}
 
         {/* Toast Sukses 3.2 */}
         {toastMessage ? (
-          <div
-            role="status"
-            className="flex items-center justify-between gap-[12px] rounded-[12px] border-[1.5px] border-[#43B75D] bg-[#E7F6EE] px-[14px] py-[12px]"
-          >
-            <div className="flex items-center gap-[10px]">
-              <img src="/icons/check-circle.svg" alt="" width={20} height={20} />
+          <Alert variant="success" className="py-3 px-3.5">
+            <CheckCircle2 className="size-5" />
+            <div className="flex items-center justify-between gap-2 col-start-2">
               <p className="text-[14px] font-semibold text-[#131927]">{toastMessage}</p>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                aria-label="Tutup notifikasi"
+                className="text-[#646464] cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              aria-label="Tutup notifikasi"
-              className="text-[#646464] cursor-pointer"
-            >
-              <X className="size-[16px]" />
-            </button>
-          </div>
+          </Alert>
         ) : null}
 
-        {/* Tab Bar (Observasi | Anekdot | Hasil Karya) */}
-        <div className="grid grid-cols-3 gap-[6px] p-[4px] rounded-[12px] bg-[#ECEEF4]">
-          {(
-            [
-              { id: "observasi", label: "Observasi" },
-              { id: "anekdot", label: "Anekdot" },
-              { id: "karya", label: "Hasil Karya" },
-            ] as const
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`h-[36px] rounded-[9px] text-[13px] font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "bg-white text-[#4E61F6] shadow-[0_1px_3px_rgba(14,16,32,0.08)]"
-                    : "text-[#6B7085] hover:text-[#1E2235]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Tab Bar berbasis Tabs shadcn/ui */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as CatatanTab)}
+        >
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="observasi">Observasi</TabsTrigger>
+            <TabsTrigger value="anekdot">Anekdot</TabsTrigger>
+            <TabsTrigger value="karya">Hasil Karya</TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {/* TAB 1: ANEKDOT (3.0 & 3.2) */}
         {activeTab === "anekdot" ? (
-          <div className="flex flex-col gap-[14px]">
+          <div className="flex flex-col gap-3.5">
             {filteredAnekdot.length === 0 ? (
-              <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[32px] text-center flex flex-col items-center gap-[8px]">
+              <Card className="rounded-[16px] px-5 py-8 text-center items-center gap-2">
                 <p className="text-[15px] font-semibold text-[#1E2235]">
                   Belum ada catatan anekdot
                 </p>
-                <p className="text-[14px] text-[#6B7085]">
+                <p className="text-[14px] text-muted-foreground">
                   Catat momen penting perilaku atau ucapan anak hari ini.
                 </p>
-              </div>
+              </Card>
             ) : (
               filteredAnekdot.map((item) => {
                 const anak = getAnak(item.anakId);
                 return (
-                  <Link
+                  <Card
                     key={item.id}
-                    href={`/catatan/anekdot/${item.id}`}
-                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px] hover:border-[#4E61F6]/50 transition-colors"
+                    className="p-0 gap-0 rounded-[16px] hover:border-primary/50 transition-colors"
                   >
-                    <div className="flex items-center gap-[12px]">
-                      <div className="size-[32px] rounded-full bg-[#4E61F6] text-white text-[13px] font-semibold flex items-center justify-center shrink-0">
-                        {anak.inisial}
+                    <Link
+                      href={`/catatan/anekdot/${item.id}`}
+                      className="p-4 flex flex-col gap-2.5"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarFallback className="bg-primary text-primary-foreground text-[12px] font-semibold">
+                            {anak.inisial}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] font-semibold leading-[20px] text-foreground truncate">
+                            {anak.nama}
+                          </p>
+                          <p className="text-[12px] leading-[16px] text-muted-foreground">
+                            {item.waktuLabel}
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-semibold leading-[20px] text-[#0E0E0E] truncate">
-                          {anak.nama}
-                        </p>
-                        <p className="text-[12px] leading-[16px] text-[#6B7085]">
-                          {item.waktuLabel}
-                        </p>
+                      <p className="text-[14px] leading-[20px] text-[#1E2235] line-clamp-3">
+                        {item.uraianKejadian}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.aspekTags.map((tag) => (
+                          <Badge key={tag} variant="secondary" className="rounded-[8px]">
+                            {tag}
+                          </Badge>
+                        ))}
                       </div>
-                    </div>
-                    <p className="text-[14px] leading-[20px] text-[#1E2235] line-clamp-3">
-                      {item.uraianKejadian}
-                    </p>
-                    <div className="flex flex-wrap gap-[6px]">
-                      {item.aspekTags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[11px] font-semibold inline-flex items-center"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </Link>
+                    </Link>
+                  </Card>
                 );
               })
             )}
 
-            <Link href="/catatan/anekdot/tambah" className="block w-full pt-[4px]">
-              <Button type="button">Tulis Catatan Anekdot</Button>
-            </Link>
+            <Button asChild fullWidth className="mt-1">
+              <Link href="/catatan/anekdot/tambah">Tulis Catatan Anekdot</Link>
+            </Button>
           </div>
         ) : null}
 
         {/* TAB 2: HASIL KARYA (3.12 Galeri Hasil Karya) */}
         {activeTab === "karya" ? (
-          <div className="flex flex-col gap-[14px]">
+          <div className="flex flex-col gap-3.5">
             {filteredKarya.length === 0 ? (
-              <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[32px] text-center flex flex-col items-center gap-[8px]">
+              <Card className="rounded-[16px] px-5 py-8 text-center items-center gap-2">
                 <p className="text-[15px] font-semibold text-[#1E2235]">
                   Belum ada hasil karya
                 </p>
-                <p className="text-[14px] text-[#6B7085]">
+                <p className="text-[14px] text-muted-foreground">
                   Unggah foto lukisan, kolase, atau karya anak lainnya.
                 </p>
-              </div>
+              </Card>
             ) : (
-              <div className="grid grid-cols-2 gap-[12px]">
+              <div className="grid grid-cols-2 gap-3">
                 {filteredKarya.map((karya) => {
                   const anak = getAnak(karya.anakId);
                   return (
                     <Link
                       key={karya.id}
                       href={`/catatan/karya/${karya.id}`}
-                      className="flex flex-col gap-[6px] group"
+                      className="flex flex-col gap-1.5 group"
                     >
-                      <div className="h-[130px] w-full rounded-[14px] bg-[#EEF0FE] border border-[#E6E8EE] overflow-hidden flex items-center justify-center group-hover:border-[#4E61F6]/60 transition-colors">
+                      <div className="h-[130px] w-full rounded-[14px] bg-secondary border border-border overflow-hidden flex items-center justify-center group-hover:border-primary/60 transition-colors">
                         {karya.previewUrl ? (
                           <img
                             src={karya.previewUrl}
@@ -321,7 +315,7 @@ function CatatanContent() {
                       <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235] truncate">
                         {karya.judulKarya}
                       </p>
-                      <p className="text-[12px] leading-[16px] text-[#6B7085] truncate">
+                      <p className="text-[12px] leading-[16px] text-muted-foreground truncate">
                         {anak.nama.split(" ")[0]} · {karya.tanggalLabel.replace(" 2026", "")}
                       </p>
                     </Link>
@@ -330,125 +324,116 @@ function CatatanContent() {
               </div>
             )}
 
-            <Link href="/catatan/karya/unggah" className="block w-full pt-[4px]">
-              <Button type="button">Unggah Hasil Karya</Button>
-            </Link>
+            <Button asChild fullWidth className="mt-1">
+              <Link href="/catatan/karya/unggah">Unggah Hasil Karya</Link>
+            </Button>
           </div>
         ) : null}
 
         {/* TAB 3: OBSERVASI */}
         {activeTab === "observasi" ? (
-          <div className="flex flex-col gap-[12px]">
+          <div className="flex flex-col gap-3">
             {filteredObservasi.length === 0 ? (
-              <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[32px] text-center flex flex-col items-center gap-[8px]">
+              <Card className="rounded-[16px] px-5 py-8 text-center items-center gap-2">
                 <p className="text-[15px] font-semibold text-[#1E2235]">
                   Belum ada catatan observasi
                 </p>
-                <p className="text-[14px] text-[#6B7085]">
+                <p className="text-[14px] text-muted-foreground">
                   Catat capaian perkembangan anak pada kegiatan hari ini.
                 </p>
-              </div>
+              </Card>
             ) : (
               filteredObservasi.map((obs) => {
                 const anak = getAnak(obs.anakId);
                 const ind = indikatorList.find((i) => i.id === obs.indikatorId);
-              return (
-                <div
-                  key={obs.id}
-                  className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[8px]"
-                >
-                  <div className="flex items-center justify-between gap-[8px]">
-                    <div className="flex items-center gap-[10px]">
-                      <div className="size-[32px] rounded-full bg-[#4E61F6] text-white text-[13px] font-semibold flex items-center justify-center">
-                        {anak.inisial}
+                return (
+                  <Card key={obs.id} className="rounded-[16px] p-4 gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarFallback className="bg-primary text-primary-foreground text-[12px] font-semibold">
+                            {anak.inisial}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="text-[14px] font-semibold text-foreground">
+                            {anak.nama}
+                          </p>
+                          <p className="text-[12px] text-muted-foreground">
+                            Hari ini · {obs.createdAt}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[14px] font-semibold text-[#0E0E0E]">
-                          {anak.nama}
-                        </p>
-                        <p className="text-[12px] text-[#6B7085]">
-                          Hari ini · {obs.createdAt}
-                        </p>
-                      </div>
+                      <Badge variant="success" className="rounded-[8px]">
+                        {obs.capaian}
+                      </Badge>
                     </div>
-                    <span className="h-[24px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center">
-                      {obs.capaian}
-                    </span>
-                  </div>
-                  <p className="text-[13px] font-medium text-[#4E61F6]">
-                    {ind?.label ?? "Indikator perkembangan"}
-                  </p>
-                  {obs.catatan ? (
-                    <p className="text-[14px] leading-[20px] text-[#1E2235]">
-                      {obs.catatan}
+                    <p className="text-[13px] font-medium text-primary">
+                      {ind?.label ?? "Indikator perkembangan"}
                     </p>
-                  ) : null}
-                </div>
-              );
-            })
+                    {obs.catatan ? (
+                      <p className="text-[14px] leading-[20px] text-[#1E2235]">
+                        {obs.catatan}
+                      </p>
+                    ) : null}
+                  </Card>
+                );
+              })
             )}
 
-            <Link href="/observasi/catat" className="block w-full pt-[4px]">
-              <Button type="button">Catat Observasi Baru</Button>
-            </Link>
+            <Button asChild fullWidth className="mt-1">
+              <Link href="/observasi/catat">Catat Observasi Baru</Link>
+            </Button>
           </div>
         ) : null}
       </div>
 
       <BottomNav />
 
-      {/* Filter Anak Bottom Sheet */}
-      {filterOpen ? (
-        <div
-          className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-          onClick={() => setFilterOpen(false)}
-        >
-          <div
-            className="w-full max-h-[65%] rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[24px] flex flex-col gap-[12px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
-            </div>
-            <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Filter berdasarkan anak
-            </h3>
-            <div className="overflow-y-auto flex flex-col gap-[6px]">
+      {/* Filter Anak Bottom Sheet berbasis Sheet shadcn/ui */}
+      <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
+        <SheetContent side="bottom" className="max-h-[70dvh] px-5 pt-3 pb-6 gap-3">
+          <div className="flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-border" />
+          </div>
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-[16px]">Filter berdasarkan anak</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedAnakFilter("all");
+                setFilterOpen(false);
+              }}
+              className={`w-full text-left px-3.5 py-2.5 rounded-[10px] text-[14px] font-medium cursor-pointer ${
+                selectedAnakFilter === "all"
+                  ? "bg-secondary text-primary font-semibold"
+                  : "text-[#1E2235] hover:bg-background"
+              }`}
+            >
+              Semua anak di kelas
+            </button>
+            {loadAnakList().map((anak) => (
               <button
+                key={anak.id}
                 type="button"
                 onClick={() => {
-                  setSelectedAnakFilter("all");
+                  setSelectedAnakFilter(anak.id);
                   setFilterOpen(false);
                 }}
-                className={`w-full text-left px-[14px] py-[10px] rounded-[10px] text-[14px] font-medium cursor-pointer ${
-                  selectedAnakFilter === "all"
-                    ? "bg-[#EEF0FE] text-[#4E61F6] font-semibold"
-                    : "text-[#1E2235] hover:bg-[#F7F8FA]"
+                className={`w-full text-left px-3.5 py-2.5 rounded-[10px] text-[14px] font-medium cursor-pointer ${
+                  selectedAnakFilter === anak.id
+                    ? "bg-secondary text-primary font-semibold"
+                    : "text-[#1E2235] hover:bg-background"
                 }`}
               >
-                Semua anak Kelas A
+                {anak.nama}
               </button>
-              {loadAnakList().map((anak) => (
-                <button
-                  key={anak.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedAnakFilter(anak.id);
-                    setFilterOpen(false);
-                  }}
-                  className={`w-full text-left px-[14px] py-[10px] rounded-[10px] text-[14px] font-medium cursor-pointer ${
-                    selectedAnakFilter === anak.id
-                      ? "bg-[#EEF0FE] text-[#4E61F6] font-semibold"
-                      : "text-[#1E2235] hover:bg-[#F7F8FA]"
-                  }`}
-                >
-                  {anak.nama}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
-        </div>
-      ) : null}
+        </SheetContent>
+      </Sheet>
     </MobileShell>
   );
 }

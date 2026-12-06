@@ -2,9 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import {
   loadAnakList,
   loadRaporList,
@@ -159,105 +165,99 @@ export default function RaporPage() {
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[24px] flex flex-col gap-[14px]">
+      <div className="flex-1 overflow-y-auto px-5 pt-1 pb-6 flex flex-col gap-3.5">
         {searchOpen ? (
-          <div className="flex items-center gap-[10px] rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[10px]">
-            <img src="/icons/search.svg" alt="" width={18} height={18} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama anak..."
-              className="flex-1 text-[15px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-            />
-          </div>
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama anak..."
+            leftIcon={<Search className="size-4.5 text-[#9EA2AE]" />}
+          />
         ) : null}
 
         {/* Tab Semester 1 | Semester 2 */}
-        <div className="inline-flex gap-[8px]">
+        <div className="inline-flex gap-2">
           {(
             [
               { id: "1", label: "Semester 1" },
               { id: "2", label: "Semester 2" },
             ] as const
-          ).map((tab) => {
-            const active = semester === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSemester(tab.id)}
-                className={`h-[40px] px-[18px] rounded-[12px] text-[14px] font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? "bg-[#4E61F6] text-white"
-                    : "bg-white border border-[#E6E8EE] text-[#646464]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          ).map((tab) => (
+            <Button
+              key={tab.id}
+              type="button"
+              size="default"
+              variant={semester === tab.id ? "default" : "outline"}
+              onClick={() => setSemester(tab.id)}
+              className="px-4.5 rounded-[12px]"
+            >
+              {tab.label}
+            </Button>
+          ))}
         </div>
 
-        {/* Kartu Progres Rapor Kelas */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px]">
+        {/* Kartu Progres Rapor Kelas berbasis Card & Progress shadcn/ui */}
+        <Card className="rounded-[16px] p-4 gap-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
+            <h2 className="text-[16px] font-semibold leading-[24px] text-foreground">
               Progres rapor {kelasLabel}
             </h2>
-            <span className="text-[16px] font-bold leading-[24px] text-[#4E61F6]">
+            <span className="text-[16px] font-bold leading-[24px] text-primary">
               {selesaiCount}/{totalCount}
             </span>
           </div>
-          <div className="w-full h-[8px] rounded-[8px] bg-[#EDEFFE] overflow-hidden">
-            <div
-              className="h-full bg-[#4E61F6] rounded-[8px] transition-all"
-              style={{ width: `${Math.max(progressPercent, 10)}%` }}
-            />
-          </div>
+          <Progress value={Math.max(progressPercent, selesaiCount > 0 ? 10 : 0)} />
           <p className="text-[14px] leading-[20px] text-[#646464]">
             Batas pengumpulan: {deadlineLabel}
           </p>
-        </section>
+        </Card>
 
         {/* Daftar Rapor per Anak */}
         {visibleList.length === 0 ? (
-          <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[36px] text-center flex flex-col items-center gap-[8px]">
+          <Card className="rounded-[16px] px-5 py-9 text-center items-center gap-2">
             <p className="text-[16px] font-semibold text-[#1E2235]">
               Belum ada rapor di Semester {semester}
             </p>
-            <p className="text-[14px] text-[#6B7085]">
+            <p className="text-[14px] text-muted-foreground">
               Rapor Semester 2 akan dibuka setelah periode penilaian aktif.
             </p>
-          </div>
+          </Card>
         ) : (
-          <div className="flex flex-col gap-[12px]">
+          <div className="flex flex-col gap-3">
             {visibleList.map((item) => {
               const anak = getAnak(item.anakId);
               const badge = STATUS_BADGE[item.status];
               return (
-                <Link
+                <Card
                   key={item.anakId}
-                  href={`/rapor/${item.anakId}`}
-                  className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex items-center gap-[12px] hover:border-[#4E61F6]/50 transition-colors"
+                  className="p-0 gap-0 rounded-[16px] hover:border-primary/50 transition-colors"
                 >
-                  <div className="size-[40px] rounded-full bg-[#4E61F6] text-white text-[16px] font-semibold flex items-center justify-center shrink-0">
-                    {anak.inisial}
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
-                    <p className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E] truncate">
-                      {anak.nama}
-                    </p>
-                    <p className="text-[13px] leading-[18px] text-[#646464] line-clamp-2">
-                      {getSubtitle(item)}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 h-[28px] px-[10px] rounded-[8px] text-[11px] font-semibold inline-flex items-center justify-center ${badge.className}`}
+                  <Link
+                    href={`/rapor/${item.anakId}`}
+                    className="p-4 flex items-center gap-3"
                   >
-                    {badge.label}
-                  </span>
-                </Link>
+                    <Avatar className="size-10 shrink-0">
+                      <AvatarFallback className="bg-primary text-primary-foreground text-[15px] font-semibold">
+                        {anak.inisial}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                      <p className="text-[16px] font-semibold leading-[24px] text-foreground truncate">
+                        {anak.nama}
+                      </p>
+                      <p className="text-[13px] leading-[18px] text-[#646464] line-clamp-2">
+                        {getSubtitle(item)}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={`rounded-[8px] h-7 px-2.5 border-0 ${badge.className}`}
+                    >
+                      {badge.label}
+                    </Badge>
+                  </Link>
+                </Card>
               );
             })}
           </div>

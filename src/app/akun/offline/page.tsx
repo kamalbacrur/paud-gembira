@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { CheckCircle2, Download } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Alert } from "@/components/ui/Alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { loadAnakList } from "@/lib/data/guruStore";
 import { offlineDb, type OfflineSyncItem } from "@/lib/offline/db";
 import {
@@ -112,14 +114,14 @@ export default function ModeOfflinePage() {
 
         {/* Layar 6.11 Tersambung lagi, catatan terkirim */}
         {syncSuccess ? (
-          <div className="rounded-[12px] border-[1.5px] border-[#43B75D] bg-[#E7F6EE] p-[14px] flex items-center gap-[10px]">
-            <img src="/icons/check-circle.svg" alt="" width={20} height={20} />
-            <p className="text-[14px] font-semibold text-[#131927]">{syncSuccess}</p>
-          </div>
+          <Alert variant="success">
+            <CheckCircle2 className="size-5" />
+            <AlertTitle>{syncSuccess}</AlertTitle>
+          </Alert>
         ) : null}
 
         {/* Status Card 6.9 */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[12px]">
+        <Card className="rounded-[16px] p-4 gap-3">
           {[
             {
               label: "Status",
@@ -130,7 +132,7 @@ export default function ModeOfflinePage() {
                     ? `${pendingItems.length} menunggu`
                     : "Tersinkron",
               highlight: syncError
-                ? "text-[#EE443F]"
+                ? "text-destructive"
                 : pendingItems.length > 0
                   ? "text-[#CC8800]"
                   : "text-[#2B8A44]",
@@ -143,7 +145,7 @@ export default function ModeOfflinePage() {
                   ? "Terhubung Supabase"
                   : "Mode Demo Lokal",
               highlight:
-                connectionMode === "supabase" ? "text-[#2B8A44]" : "text-[#4E61F6]",
+                connectionMode === "supabase" ? "text-[#2B8A44]" : "text-primary",
             },
             {
               label: "Data offline",
@@ -153,39 +155,31 @@ export default function ModeOfflinePage() {
             { label: "Ruang terpakai", value: "18 MB", highlight: "text-[#1E2235]" },
           ].map((row) => (
             <div key={row.label} className="flex items-center justify-between text-[14px]">
-              <span className="text-[#6B7085]">{row.label}</span>
+              <span className="text-muted-foreground">{row.label}</span>
               <span className={`font-semibold ${row.highlight}`}>{row.value}</span>
             </div>
           ))}
-        </section>
+        </Card>
 
-        {/* Toggle Simpan Data Kelas untuk Offline */}
-        <button
-          type="button"
-          onClick={() => setOfflineCacheEnabled((prev) => !prev)}
-          className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex items-center gap-[12px] text-left cursor-pointer"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0 text-[#4E61F6]">
-            <Download className="size-[20px]" />
+        {/* Toggle Simpan Data Kelas untuk Offline berbasis Switch shadcn/ui */}
+        <Card className="rounded-[16px] p-4 flex-row items-center gap-3">
+          <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0 text-primary">
+            <Download className="size-5" />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235]">
               Simpan data kelas untuk offline
             </p>
-            <p className="text-[12px] leading-[16px] text-[#6B7085]">
+            <p className="text-[12px] leading-[16px] text-muted-foreground">
               Profil anak &amp; kegiatan 2 minggu terakhir
             </p>
           </div>
-          <span
-            className={`shrink-0 h-[24px] px-[10px] rounded-[8px] text-[11px] font-semibold inline-flex items-center ${
-              offlineCacheEnabled
-                ? "bg-[#E7F6EE] text-[#2B8A44]"
-                : "bg-[#ECEEF4] text-[#6B7085]"
-            }`}
-          >
-            {offlineCacheEnabled ? "Aktif" : "Nonaktif"}
-          </span>
-        </button>
+          <Switch
+            checked={offlineCacheEnabled}
+            onCheckedChange={setOfflineCacheEnabled}
+            aria-label="Simpan data kelas untuk offline"
+          />
+        </Card>
 
         <p className="text-[13px] leading-[18px] text-[#6B7085]">
           Catatan yang dibuat saat offline otomatis dikirim begitu internet

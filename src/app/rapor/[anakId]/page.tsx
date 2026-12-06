@@ -3,10 +3,21 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Info, Loader2, Lock, Pencil, Send } from "lucide-react";
+import { AlertTriangle, Info, Loader2, Lock, Pencil, Send } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Alert } from "@/components/ui/Alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import {
   findAnakById,
   ASPEK_LIST,
@@ -546,78 +557,63 @@ function DetailRaporContent() {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-[20px] pt-[6px] pb-[24px] flex flex-col gap-[14px]">
+      <div className="flex-1 overflow-y-auto px-5 pt-1.5 pb-6 flex flex-col gap-3.5">
         {/* Badge status & autosave */}
-        <div className="flex items-center gap-[10px]">
-          <span className="h-[26px] px-[10px] rounded-[8px] bg-[#E6F4FF] text-[#0095FF] text-[12px] font-semibold inline-flex items-center">
+        <div className="flex items-center gap-2.5">
+          <Badge className="rounded-[8px] bg-[#E6F4FF] text-[#0095FF]">
             {rapor.status === "revisi" ? "Perlu revisi" : "Draf"}
-          </span>
-          <span className="text-[12px] text-[#6B7085]">
+          </Badge>
+          <span className="text-[12px] text-muted-foreground">
             Disimpan otomatis · {rapor.savedAtLabel}
           </span>
         </div>
 
         {/* Layar 4.7 Alert Catatan Revisi Kepala PAUD */}
         {rapor.catatanKepala ? (
-          <div className="rounded-[12px] border-[1.5px] border-[#FFAA00] bg-[#FFF7E6] p-[14px] flex items-start gap-[12px]">
-            <img
-              src="/icons/warning-amber.svg"
-              alt=""
-              width={22}
-              height={22}
-              className="shrink-0"
-            />
-            <div className="flex flex-col gap-[4px]">
-              <p className="text-[14px] font-semibold text-[#131927]">
-                Catatan revisi dari Kepala PAUD
-              </p>
-              <p className="text-[13px] leading-[18px] text-[#6D717F]">
-                {rapor.catatanKepala}
-              </p>
-            </div>
-          </div>
+          <Alert variant="warning">
+            <AlertTriangle className="size-5" />
+            <AlertTitle>Catatan revisi dari Kepala PAUD</AlertTitle>
+            <AlertDescription>{rapor.catatanKepala}</AlertDescription>
+          </Alert>
         ) : null}
 
-        {/* Kartu Narasi per Aspek */}
+        {/* Kartu Narasi per Aspek berbasis Card & Textarea shadcn/ui */}
         {rapor.detailAspek.map((item, idx) => {
           const isEditing = editingIndex === idx;
           return (
-            <section
-              key={item.aspek}
-              className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px]"
-            >
-              <div className="flex items-center justify-between gap-[8px]">
-                <h2 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
+            <Card key={item.aspek} className="rounded-[16px] p-4 gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[16px] font-semibold leading-[24px] text-foreground">
                   {item.aspek}
                 </h2>
-                <span className="h-[26px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                <Badge variant="secondary" className="rounded-[8px]">
                   {item.capaian}
-                </span>
+                </Badge>
               </div>
 
               {isEditing ? (
-                <div className="flex flex-col gap-[10px]">
-                  <textarea
+                <div className="flex flex-col gap-2.5">
+                  <Textarea
                     rows={4}
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
-                    className="w-full rounded-[10px] border-[1.5px] border-[#4E61F6] p-[10px] text-[14px] leading-[20px] text-[#1E2235] focus:outline-none"
                   />
-                  <div className="flex justify-end gap-[8px]">
-                    <button
+                  <div className="flex justify-end gap-2">
+                    <Button
                       type="button"
+                      size="sm"
+                      variant="outline"
                       onClick={() => setEditingIndex(null)}
-                      className="h-[34px] px-[12px] rounded-[8px] border border-[#E5E7EA] text-[13px] font-semibold text-[#646464] cursor-pointer"
                     >
                       Batal
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      size="sm"
                       onClick={() => handleSaveAspek(idx)}
-                      className="h-[34px] px-[14px] rounded-[8px] bg-[#4E61F6] text-[13px] font-semibold text-white cursor-pointer"
                     >
                       Simpan
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -636,20 +632,20 @@ function DetailRaporContent() {
                       setEditingIndex(idx);
                       setDraftText(item.narasi);
                     }}
-                    className="inline-flex items-center gap-[6px] text-[14px] font-semibold text-[#4E61F6] hover:underline w-fit cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-primary hover:underline w-fit cursor-pointer"
                   >
-                    <Pencil className="size-[15px]" />
+                    <Pencil className="size-3.5" />
                     <span>Sunting narasi</span>
                   </button>
                 </>
               )}
-            </section>
+            </Card>
           );
         })}
       </div>
 
       {/* Footer Ajukan Tinjauan */}
-      <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
+      <footer className="bg-card border-t border-border px-5 pt-4 pb-7">
         <Button type="button" onClick={() => setShowSubmitConfirm(true)}>
           {rapor.status === "revisi"
             ? "Ajukan Ulang ke Kepala PAUD"
@@ -657,36 +653,31 @@ function DetailRaporContent() {
         </Button>
       </footer>
 
-      {/* Layar 4.5 PopUp Konfirmasi Ajukan Tinjauan */}
-      {showSubmitConfirm ? (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[12px]">
-            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-              Ajukan rapor ke Kepala PAUD?
-            </h3>
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+      {/* Layar 4.5 Dialog Konfirmasi Ajukan Tinjauan berbasis shadcn/ui */}
+      <Dialog open={showSubmitConfirm} onOpenChange={setShowSubmitConfirm}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Ajukan rapor ke Kepala PAUD?</DialogTitle>
+            <DialogDescription>
               Rapor {anak.nama} akan dikirim ke Kepala PAUD untuk ditinjau. Selama
               proses tinjauan, draf tidak bisa diubah.
-            </p>
-            <div className="flex flex-col gap-[10px] pt-[4px]">
-              <Button type="button" onClick={handleConfirmSubmit}>
-                Ya, Ajukan Tinjauan
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowSubmitConfirm(false)}
-              >
-                Periksa Lagi
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2.5 sm:flex-col">
+            <Button type="button" fullWidth onClick={handleConfirmSubmit}>
+              Ya, Ajukan Tinjauan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => setShowSubmitConfirm(false)}
+            >
+              Periksa Lagi
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </MobileShell>
   );
 }

@@ -2,6 +2,27 @@ export type CapaianCode = "BB" | "MB" | "BSH" | "BSB";
 
 export type JenisKelaminLabel = "Laki-Laki" | "Perempuan";
 
+export const AGAMA_OPTIONS = [
+  "Islam",
+  "Kristen Protestan",
+  "Katolik",
+  "Hindu",
+  "Buddha",
+  "Konghucu",
+] as const;
+
+export type AgamaOption = (typeof AGAMA_OPTIONS)[number];
+
+export function normalizeAgama(raw?: string | null): AgamaOption {
+  const clean = (raw ?? "").trim().toLowerCase();
+  if (clean.includes("protestan") || clean === "kristen") return "Kristen Protestan";
+  if (clean.includes("katolik")) return "Katolik";
+  if (clean.includes("hindu")) return "Hindu";
+  if (clean.includes("buddha") || clean.includes("budha")) return "Buddha";
+  if (clean.includes("konghucu") || clean.includes("khonghucu")) return "Konghucu";
+  return "Islam";
+}
+
 export function normalizeJenisKelamin(raw?: string | null): JenisKelaminLabel {
   const clean = (raw ?? "").trim().toLowerCase();
   if (
@@ -19,13 +40,19 @@ export interface AnakItem {
   id: number;
   inisial: string;
   nama: string;
+  namaPanggilan?: string;
   kelas: string;
   usia: string;
   nomorInduk?: string;
+  tempatLahir?: string;
   tanggalLahir?: string;
   jenisKelamin?: JenisKelaminLabel;
+  agama?: AgamaOption | string;
+  anakKe?: string;
   namaOrangTua?: string;
   noTeleponOrtu?: string;
+  pekerjaanAyah?: string;
+  pekerjaanIbu?: string;
   alamat?: string;
 }
 

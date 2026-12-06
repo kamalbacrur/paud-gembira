@@ -20,7 +20,7 @@ ON CONFLICT (id) DO UPDATE SET public = TRUE;
 -- 2. Fungsi Header Ringkas (sebelum verifikasi Tanggal Lahir — tidak membocorkan data sensitif)
 CREATE OR REPLACE FUNCTION public.get_portofolio_anak_header(p_id_anak INT)
 RETURNS JSONB
-LANGUAGE plpgsql
+LANGUAGE plpgsqlca
 SECURITY DEFINER
 SET search_path = public
 AS $$
@@ -75,7 +75,7 @@ BEGIN
   SELECT
     a.id_anak,
     a.nama_anak,
-    a.nomor_induk,
+    a.nisn,
     a.jenis_kelamin,
     COALESCE(k.nama_kelas, 'Kelas PAUD') AS nama_kelas
   INTO v_anak
@@ -129,7 +129,8 @@ BEGIN
     'anak', jsonb_build_object(
       'id_anak', v_anak.id_anak,
       'nama_anak', v_anak.nama_anak,
-      'nomor_induk', v_anak.nomor_induk,
+      'nisn', v_anak.nisn,
+      'nomor_induk', v_anak.nisn,
       'jenis_kelamin', v_anak.jenis_kelamin,
       'nama_kelas', v_anak.nama_kelas
     ),

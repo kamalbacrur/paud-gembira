@@ -5,9 +5,25 @@ import { useRouter } from "next/navigation";
 import { Info, Loader2, Search, Sparkles, X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   ASPEK_LIST,
   loadAnakList,
@@ -321,11 +337,11 @@ export default function TambahAnekdotPage() {
             onChange={(e) => setTempat(e.target.value)}
           />
 
-          {/* Quick-Pick Kategori Kejadian (Aspek sudah melekat otomatis di tiap templat) */}
-          <section className="rounded-[14px] bg-white border border-[#E6E8EE] p-[14px] flex flex-col gap-[10px]">
-            <div className="flex items-center justify-between gap-[8px]">
-              <div className="flex items-center gap-[6px]">
-                <Sparkles className="size-[16px] text-[#4E61F6] shrink-0" />
+          {/* Quick-Pick Kategori Kejadian berbasis Card shadcn/ui */}
+          <Card className="rounded-[14px] p-3.5 gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="size-4 text-primary shrink-0" />
                 <span className="text-[14px] font-semibold text-[#1E2235]">
                   Pilih Kejadian Cepat
                 </span>
@@ -334,12 +350,12 @@ export default function TambahAnekdotPage() {
                 <button
                   type="button"
                   onClick={handleClearQuickTemplate}
-                  className="text-[12px] font-semibold text-[#EE443F] hover:underline cursor-pointer"
+                  className="text-[12px] font-semibold text-destructive hover:underline cursor-pointer"
                 >
                   Kosongkan
                 </button>
               ) : (
-                <span className="text-[11px] font-medium text-[#6B7085]">
+                <span className="text-[11px] font-medium text-muted-foreground">
                   Isi otomatis &amp; bisa diedit
                 </span>
               )}
@@ -452,32 +468,32 @@ export default function TambahAnekdotPage() {
               <button
                 type="button"
                 onClick={() => setShowAllQuickChips((prev) => !prev)}
-                className="text-[12.5px] font-semibold text-[#4E61F6] hover:underline self-start cursor-pointer"
+                className="text-[12.5px] font-semibold text-primary hover:underline self-start cursor-pointer"
               >
                 {showAllQuickChips
                   ? "Tampilkan lebih ringkas"
                   : `Lihat semua kejadian (${filteredQuickTemplates.length})`}
               </button>
             ) : null}
-          </section>
+          </Card>
 
           {/* Uraian kejadian dengan penghitung 500 karakter */}
-          <div className="flex flex-col gap-[8px]">
-            <div className="flex items-center justify-between gap-[8px] flex-wrap">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label
                 htmlFor="uraian-kejadian"
-                className="text-[14px] font-semibold leading-[20px] text-[#0E0E0E]"
+                className="text-[14px] font-semibold leading-[20px] text-foreground"
               >
                 Uraian kejadian
               </label>
               {selectedTemplate ? (
-                <span className="text-[11px] font-semibold text-[#4E61F6] bg-[#EEF0FE] px-[8px] py-[2px] rounded-full">
+                <Badge variant="secondary" className="text-[11px]">
                   {resolvedAutoAspek} · Bisa diedit
-                </span>
+                </Badge>
               ) : uraian.trim().length > 0 ? (
-                <span className="text-[11px] font-medium text-[#6B7085] bg-[#F2F4F8] px-[8px] py-[2px] rounded-full">
+                <Badge variant="muted" className="text-[11px] font-medium">
                   Aspek otomatis: {resolvedAutoAspek}
-                </span>
+                </Badge>
               ) : null}
             </div>
             <div
@@ -511,14 +527,14 @@ export default function TambahAnekdotPage() {
             ) : null}
           </div>
 
-          {/* Panduan penulisan anekdot */}
-          <div className="rounded-[12px] bg-[#EEF0FE] p-[14px] flex items-start gap-[10px]">
-            <Info className="size-[18px] text-[#4E61F6] shrink-0 mt-[2px]" />
-            <p className="text-[13px] leading-[18px] text-[#1E2235]">
+          {/* Panduan penulisan anekdot berbasis Alert shadcn/ui */}
+          <Alert variant="info" className="p-3.5">
+            <Info className="size-4.5" />
+            <AlertDescription className="text-[13px] leading-[18px] text-[#1E2235]">
               Tulis yang terlihat, bukan tafsiran. Misalnya &ldquo;Bima menangis setelah
               baloknya disenggol&rdquo;, bukan &ldquo;Bima cengeng&rdquo;.
-            </p>
-          </div>
+            </AlertDescription>
+          </Alert>
 
           <Input
             label="Tindak lanjut (opsional)"
@@ -529,7 +545,7 @@ export default function TambahAnekdotPage() {
         </div>
 
         {/* Sticky Footer */}
-        <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">
+        <footer className="bg-card border-t border-border px-5 pt-4 pb-7">
           <Button
             type="submit"
             disabled={isSubmitting}
@@ -544,67 +560,54 @@ export default function TambahAnekdotPage() {
         </footer>
       </form>
 
-      {/* Picker Anak */}
-      {showAnakPicker ? (
-        <div
-          className="absolute inset-0 z-50 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-          onClick={() => setShowAnakPicker(false)}
-        >
-          <div
-            className="w-full max-h-[70%] rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[24px] flex flex-col gap-[12px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
-            </div>
-            <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Pilih anak
-            </h3>
-            <div className="overflow-y-auto flex flex-col gap-[8px]">
-              {anakList.map((anak) => (
-                <KartuAnak
-                  key={anak.id}
-                  inisial={anak.inisial}
-                  nama={anak.nama}
-                  keterangan={`${anak.kelas} · ${anak.usia}`}
-                  onClick={() => handleSelectAnak(anak)}
-                />
-              ))}
-            </div>
+      {/* Picker Anak berbasis Sheet shadcn/ui */}
+      <Sheet open={showAnakPicker} onOpenChange={setShowAnakPicker}>
+        <SheetContent side="bottom" className="max-h-[75dvh] px-5 pt-3 pb-6 gap-3">
+          <div className="flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-border" />
           </div>
-        </div>
-      ) : null}
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-[16px]">Pilih anak</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto flex flex-col gap-2">
+            {anakList.map((anak) => (
+              <KartuAnak
+                key={anak.id}
+                inisial={anak.inisial}
+                nama={anak.nama}
+                keterangan={`${anak.kelas} · ${anak.usia}`}
+                onClick={() => handleSelectAnak(anak)}
+              />
+            ))}
+          </div>
+        </SheetContent>
+      </Sheet>
 
-      {/* Layar 3.11 PopUp Keluar tanpa menyimpan? */}
-      {showExitDialog ? (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[12px]">
-            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-              Keluar tanpa menyimpan?
-            </h3>
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+      {/* Layar 3.11 Dialog Keluar tanpa menyimpan berbasis shadcn/ui */}
+      <Dialog open={showExitDialog} onOpenChange={setShowExitDialog}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Keluar tanpa menyimpan?</DialogTitle>
+            <DialogDescription>
               Catatan anekdot yang sedang ditulis belum tersimpan dan akan hilang jika
               keluar sekarang.
-            </p>
-            <div className="flex flex-col gap-[10px] pt-[4px]">
-              <Button type="button" onClick={() => setShowExitDialog(false)}>
-                Lanjut Menulis
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.push("/catatan?tab=anekdot")}
-              >
-                Keluar
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2.5 sm:flex-col">
+            <Button type="button" fullWidth onClick={() => setShowExitDialog(false)}>
+              Lanjut Menulis
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => router.push("/catatan?tab=anekdot")}
+            >
+              Keluar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </MobileShell>
   );
 }

@@ -1,6 +1,8 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 :root {
+  /* Token asli PAUD Gembira (tetap dipertahankan 100% agar bebas bentrok) */
   --pg-primary: #4e61f6;
   --pg-primary-hover: #3d50e0;
   --pg-primary-soft: #eef0fe;
@@ -20,20 +22,90 @@
   --pg-success-bg: #e7f6ee;
   --pg-radius-sm: 12px;
   --pg-radius-md: 16px;
+
+  /* Token semantik resmi shadcn/ui yang diselaraskan dengan palet PAUD Gembira */
+  --radius: 0.75rem;
+  --background: #f7f8fa;
+  --foreground: #0e0e0e;
+  --card: #ffffff;
+  --card-foreground: #131927;
+  --popover: #ffffff;
+  --popover-foreground: #131927;
+  --primary: #4e61f6;
+  --primary-foreground: #ffffff;
+  --secondary: #eef0fe;
+  --secondary-foreground: #4e61f6;
+  --muted: #f2f4f8;
+  --muted-foreground: #6b7085;
+  --accent: #eef0fe;
+  --accent-foreground: #3d50e0;
+  --destructive: #ee443f;
+  --destructive-foreground: #ffffff;
+  --border: #e6e8ee;
+  --input: #e5e7ea;
+  --ring: #4e61f6;
 }
 
 @theme inline {
-  --color-background: var(--pg-bg);
-  --color-foreground: var(--pg-text-primary);
-  --color-primary: var(--pg-primary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
   --font-sans: var(--font-figtree), "Figtree", system-ui, -apple-system, sans-serif;
 }
 
-html,
-body {
-  background-color: var(--pg-bg);
-  color: var(--pg-text-primary);
-  font-family: var(--font-figtree), "Figtree", system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-figtree), "Figtree", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Hapus header/footer bawaan browser (tanggal, judul tab, URL, nomor halaman) saat cetak PDF A4 */
+@page {
+  size: A4 portrait;
+  margin: 0mm;
+}
+
+@media print {
+  html,
+  body {
+    display: block !important;
+    background-color: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

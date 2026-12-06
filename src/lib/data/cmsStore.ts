@@ -33,11 +33,17 @@ export interface AnakCmsItem {
   id: number;
   nomorInduk: string;
   namaAnak: string;
+  namaPanggilan?: string;
   kelas: string;
   jenisKelamin: JenisKelaminLabel;
+  tempatLahir?: string;
   tanggalLahir: string;
+  agama?: string;
+  anakKe?: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
+  pekerjaanAyah?: string;
+  pekerjaanIbu?: string;
   alamat?: string;
   statusRapor: "Belum" | "Draf" | "Diajukan" | "Disetujui";
 }
@@ -55,12 +61,19 @@ export interface SemesterHistoryRow {
   idAnak: number;
   nomorInduk: string;
   namaAnak: string;
+  namaPanggilan?: string;
   jenisKelamin: JenisKelaminLabel;
+  tempatLahir?: string;
   tanggalLahir: string;
+  agama?: string;
+  anakKe?: string;
   kelas: string;
   waliKelas: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
+  pekerjaanAyah?: string;
+  pekerjaanIbu?: string;
+  alamat?: string;
   idPeriode: number;
   tahunAjaran: string;
   semester: "1" | "2";

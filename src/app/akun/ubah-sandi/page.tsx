@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function UbahSandiPage() {
@@ -112,8 +113,8 @@ export default function UbahSandiPage() {
           />
 
           {/* Syarat Kata Sandi Aman (6.4 & 6.5) */}
-          <section className="rounded-[12px] bg-white border border-[#E6E8EE] p-[14px] flex flex-col gap-[8px]">
-            <p className="text-[12px] font-semibold text-[#6B7085]">
+          <Card className="rounded-[12px] p-3.5 gap-2">
+            <p className="text-[12px] font-semibold text-muted-foreground">
               Kata sandi yang aman
             </p>
             {[
@@ -121,26 +122,26 @@ export default function UbahSandiPage() {
               { ok: hasLetterAndNumber, text: "Ada huruf dan angka" },
               { ok: isDifferent, text: "Berbeda dari kata sandi lama" },
             ].map((rule) => (
-              <div key={rule.text} className="flex items-center gap-[8px]">
+              <div key={rule.text} className="flex items-center gap-2">
                 <span
-                  className={`size-[16px] rounded-full flex items-center justify-center ${
+                  className={`size-4 rounded-full flex items-center justify-center ${
                     rule.ok
                       ? "bg-[#43B75D] text-white"
-                      : "bg-[#E6E8EE] text-[#9EA2AE]"
+                      : "bg-border text-[#9EA2AE]"
                   }`}
                 >
                   <Check className="size-[11px] stroke-[3]" />
                 </span>
                 <span
                   className={`text-[13px] ${
-                    rule.ok ? "text-[#1E2235] font-medium" : "text-[#6B7085]"
+                    rule.ok ? "text-[#1E2235] font-medium" : "text-muted-foreground"
                   }`}
                 >
                   {rule.text}
                 </span>
               </div>
             ))}
-          </section>
+          </Card>
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">

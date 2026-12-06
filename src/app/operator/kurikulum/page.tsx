@@ -13,9 +13,29 @@ import {
   X,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import type { IndikatorItem } from "@/lib/data/guruStore";
 import type {
   PeriodeCmsItem,
@@ -476,23 +496,15 @@ export default function OperatorKurikulumPage() {
       subtitle="Atur 2 periode semester aktif (Ganjil & Genap), daftar indikator perkembangan, dan templat rapor."
       actions={
         tab === "indikator" ? (
-          <button
-            type="button"
-            onClick={openAddIndikator}
-            className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
-          >
+          <Button size="sm" onClick={openAddIndikator}>
             <Plus className="size-[16px]" />
             <span>Tambah Indikator</span>
-          </button>
+          </Button>
         ) : tab === "anekdot" ? (
-          <button
-            type="button"
-            onClick={openAddAnekdotTemplate}
-            className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
-          >
+          <Button size="sm" onClick={openAddAnekdotTemplate}>
             <Plus className="size-[16px]" />
             <span>Tambah Templat Anekdot</span>
-          </button>
+          </Button>
         ) : null
       }
     >
@@ -502,22 +514,26 @@ export default function OperatorKurikulumPage() {
         ) : null}
 
         {savedNotice ? (
-          <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] px-[14px] py-[10px] flex items-center justify-between gap-[8px] text-[14px] font-semibold text-[#131927]">
+          <Alert variant="success" className="flex items-center justify-between py-2.5 px-4">
             <div className="flex items-center gap-[8px]">
-              <CheckCircle2 className="size-[18px] text-[#2B8A44] shrink-0" />
-              <span>{savedNotice}</span>
+              <CheckCircle2 className="size-[18px] text-[#1A7F4B] shrink-0" />
+              <AlertDescription className="text-[14px] font-semibold text-[#131927]">
+                {savedNotice}
+              </AlertDescription>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setSavedNotice(null)}
-              className="cursor-pointer"
+              className="size-7 text-[#646464] hover:text-[#131927]"
             >
-              <X className="size-[16px] text-[#646464]" />
-            </button>
-          </div>
+              <X className="size-[16px]" />
+            </Button>
+          </Alert>
         ) : null}
 
-        <div className="inline-flex flex-wrap gap-[8px]">
+        <div className="flex flex-nowrap sm:flex-wrap gap-[8px] overflow-x-auto pb-1 sm:pb-0">
           {(
             [
               { id: "periode", label: `Periode Penilaian (${periodeList.length})` },
@@ -526,112 +542,110 @@ export default function OperatorKurikulumPage() {
               { id: "anekdot", label: `Templat Anekdot (${anekdotTemplates.length})` },
             ] as const
           ).map((t) => (
-            <button
+            <Button
               key={t.id}
               type="button"
+              variant={tab === t.id ? "default" : "outline"}
+              size="default"
               onClick={() => {
                 setActionAlert(null);
                 setTab(t.id);
               }}
-              className={`h-[40px] px-[16px] rounded-[12px] text-[14px] font-semibold cursor-pointer ${
-                tab === t.id
-                  ? "bg-[#4E61F6] text-white"
-                  : "bg-white border border-[#E6E8EE] text-[#646464]"
-              }`}
+              className={`shrink-0 ${tab !== t.id ? "text-[#646464]" : ""}`}
             >
               {t.label}
-            </button>
+            </Button>
           ))}
         </div>
 
         {tab === "periode" ? (
           <div className="flex flex-col gap-[14px]">
-            <div className="rounded-[12px] bg-[#EEF0FE]/60 border border-[#4E61F6]/20 px-[16px] py-[12px] flex items-center gap-[10px] text-[13px] text-[#1E2235]">
+            <Alert variant="info" className="py-3 px-4">
               <CalendarRange className="size-[18px] text-[#4E61F6] shrink-0" />
-              <span>
+              <AlertDescription className="text-[13px] text-[#1E2235]">
                 Periode penilaian menggunakan <strong>2 state tetap</strong> (
                 <strong>Semester 1 Ganjil</strong> &amp; <strong>Semester 2 Genap</strong>).
                 Anda dapat menyesuaikan rentang tanggal masing-masing semester kapan saja,
                 sedangkan arsip semester sebelumnya tersimpan otomatis di menu{" "}
                 <strong>Data Anak &amp; Rapor → Riwayat Semester</strong>.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
 
-            <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
+            <Card className="p-0 gap-0 overflow-hidden">
               {periodeList.length === 0 ? (
                 <div className="py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
                   Memuat konfigurasi Semester 1 &amp; Semester 2...
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
-                      <th className="py-[12px] px-[20px]">Semester</th>
-                      <th className="py-[12px] px-[16px]">Tahun Ajaran</th>
-                      <th className="py-[12px] px-[16px]">Rentang Waktu Pelaksanaan</th>
-                      <th className="py-[12px] px-[16px]">Status</th>
-                      <th className="py-[12px] px-[20px] text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Semester</TableHead>
+                      <TableHead>Tahun Ajaran</TableHead>
+                      <TableHead>Rentang Waktu Pelaksanaan</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Aksi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {periodeList.map((p) => (
-                      <tr key={p.id} className="hover:bg-[#F7F8FA]/60">
-                        <td className="py-[16px] px-[20px] font-semibold text-[#1E2235]">
+                      <TableRow key={p.id}>
+                        <TableCell className="font-semibold text-[#1E2235]">
                           Semester {p.semester}{" "}
                           <span className="font-normal text-[#6B7085]">
                             ({p.semester === "1" ? "Ganjil" : "Genap"})
                           </span>
-                        </td>
-                        <td className="py-[16px] px-[16px] font-medium text-[#1E2235]">
+                        </TableCell>
+                        <TableCell className="font-medium text-[#1E2235]">
                           {p.tahunAjaran}
-                        </td>
-                        <td className="py-[16px] px-[16px] text-[#646464]">
+                        </TableCell>
+                        <TableCell className="text-[#646464]">
                           {formatIsoDateToId(p.tanggalMulai) || p.tanggalMulai} s.d.{" "}
                           {formatIsoDateToId(p.tanggalSelesai) || p.tanggalSelesai}
-                        </td>
-                        <td className="py-[16px] px-[16px]">
-                          <span
-                            className={`h-[26px] px-[10px] rounded-[8px] text-[12px] font-semibold inline-flex items-center ${
-                              p.status === "aktif"
-                                ? "bg-[#E7F6EE] text-[#2B8A44]"
-                                : "bg-[#F7F8FA] text-[#6B7085]"
-                            }`}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={p.status === "aktif" ? "success" : "muted"}
+                            className="rounded-[8px] px-[10px] py-1"
                           >
                             {p.status === "aktif" ? "Semester Aktif" : "Tidak Aktif"}
-                          </span>
-                        </td>
-                        <td className="py-[16px] px-[20px] text-right">
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
                           <div className="inline-flex items-center justify-end gap-[8px]">
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => openEditPeriode(p)}
-                              className="h-[32px] px-[12px] rounded-[8px] border border-[#E5E7EA] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
+                              className="h-8 px-3 text-[12px]"
                             >
                               <Pencil className="size-[13px]" />
                               <span>Atur Rentang Waktu</span>
-                            </button>
+                            </Button>
                             {p.status !== "aktif" ? (
-                              <button
+                              <Button
                                 type="button"
+                                size="sm"
                                 onClick={() => handleActivatePeriode(p)}
-                                className="h-[32px] px-[12px] rounded-[8px] bg-[#4E61F6] text-[12px] font-semibold text-white hover:bg-[#3D50E0] cursor-pointer"
+                                className="h-8 px-3 text-[12px]"
                               >
                                 Jadikan Aktif
-                              </button>
+                              </Button>
                             ) : null}
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               )}
-            </section>
+            </Card>
           </div>
         ) : null}
 
         {tab === "indikator" ? (
-          <section className="bg-white border border-[#E6E8EE] rounded-[16px] divide-y divide-[#E6E8EE]">
+          <Card className="p-0 gap-0 divide-y divide-[#E6E8EE] overflow-hidden">
             {indikatorList.length === 0 ? (
               <div className="py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
                 Belum ada indikator penilaian terdaftar.
@@ -646,7 +660,7 @@ export default function OperatorKurikulumPage() {
                 return (
                   <div
                     key={ind.id}
-                    className="px-[20px] py-[14px] flex items-center justify-between gap-[16px] hover:bg-[#F7F8FA]/60"
+                    className="px-4 sm:px-[20px] py-[14px] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-[16px] hover:bg-[#F7F8FA]/60 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-[14px] font-semibold text-[#1E2235]">
@@ -654,35 +668,39 @@ export default function OperatorKurikulumPage() {
                       </p>
                       <p className="text-[12px] text-[#6B7085]">Kode: {ind.kode}</p>
                     </div>
-                    <div className="inline-flex items-center gap-[8px] shrink-0">
-                      <span className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                    <div className="flex flex-wrap items-center gap-[8px] shrink-0">
+                      <Badge variant="secondary" className="rounded-[8px] px-[10px] py-0.5">
                         {ind.aspek}
-                      </span>
-                      <button
+                      </Badge>
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => openEditIndikator(ind)}
                         aria-label={`Ubah ${ind.kode}`}
                         title="Ubah indikator"
-                        className="h-[32px] px-[10px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
+                        className="h-8 px-2.5 text-[12px]"
                       >
                         <Pencil className="size-[13px]" />
                         <span>Ubah</span>
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon"
                         onClick={() => setDeleteIndikatorTarget(ind)}
                         aria-label={`Hapus ${ind.kode}`}
                         title="Hapus indikator"
-                        className="p-[7px] rounded-[8px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                        className="size-8 text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F]"
                       >
                         <Trash2 className="size-[15px]" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
               })
             )}
-          </section>
+          </Card>
         ) : null}
 
         {tab === "templat" ? (
@@ -695,68 +713,71 @@ export default function OperatorKurikulumPage() {
             ) : null}
 
             {templatList.length === 0 ? (
-              <div className="bg-white border border-[#E6E8EE] rounded-[16px] py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
+              <Card className="py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
                 Belum ada templat narasi di database. Jalankan fix_all_permissions_and_seed.sql di Supabase.
-              </div>
+              </Card>
             ) : (
               templatList.map((item) => {
                 const isEditing = editingId === item.id;
                 return (
-                  <section
+                  <Card
                     key={item.id}
-                    className="bg-white border border-[#E6E8EE] rounded-[16px] p-[20px] flex flex-col gap-[10px]"
+                    className="p-[20px] gap-[10px]"
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-[10px]">
                         <h3 className="text-[15px] font-semibold text-[#1E2235]">
                           {item.aspek}
                         </h3>
-                        <span className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                        <Badge variant="secondary" className="rounded-[8px] px-[10px] py-0.5">
                           {item.capaian}
-                        </span>
+                        </Badge>
                       </div>
                       {!isEditing ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
+                          size="sm"
                           onClick={() => {
                             setEditingId(item.id);
                             setDraftKalimat(item.kalimat);
                             setTemplatError(null);
                           }}
-                          className="text-[13px] font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+                          className="h-auto p-0 text-[13px] font-semibold"
                         >
                           Ubah Templat
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
 
                     {isEditing ? (
                       <div className="flex flex-col gap-[10px]">
-                        <textarea
+                        <Textarea
                           rows={3}
                           value={draftKalimat}
                           onChange={(e) => setDraftKalimat(e.target.value)}
-                          className="w-full rounded-[10px] border-[1.5px] border-[#4E61F6] p-[12px] text-[14px] text-[#1E2235] focus:outline-none"
+                          className="border-[#4E61F6] text-[14px]"
                         />
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                           <p className="text-[12px] text-[#6B7085]">
                             Gunakan penanda <code>{"{nama_anak}"}</code> untuk nama siswa otomatis.
                           </p>
-                          <div className="flex gap-[8px]">
-                            <button
+                          <div className="flex justify-end gap-[8px]">
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => setEditingId(null)}
-                              className="h-[34px] px-[12px] rounded-[8px] border border-[#E5E7EA] text-[13px] font-semibold text-[#646464] cursor-pointer"
                             >
                               Batal
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              size="sm"
                               onClick={() => handleSaveTemplat(item.id)}
-                              className="h-[34px] px-[14px] rounded-[8px] bg-[#4E61F6] text-[13px] font-semibold text-white cursor-pointer"
                             >
                               Simpan
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       </div>
@@ -765,7 +786,7 @@ export default function OperatorKurikulumPage() {
                         {item.kalimat}
                       </p>
                     )}
-                  </section>
+                  </Card>
                 );
               })
             )}
@@ -775,9 +796,9 @@ export default function OperatorKurikulumPage() {
         {tab === "anekdot" ? (
           <div className="flex flex-col gap-[14px]">
             {!isAnekdotTableMigrated ? (
-              <div className="rounded-[12px] bg-[#FFF7E6] border border-[#FFAA00]/50 px-[16px] py-[12px] flex items-start gap-[10px] text-[13px] text-[#1E2235]">
-                <Sparkles className="size-[18px] text-[#CC8800] shrink-0 mt-[1px]" />
-                <div>
+              <Alert variant="warning" className="py-3 px-4">
+                <Sparkles className="size-[18px] text-[#C87A0A] shrink-0" />
+                <AlertDescription className="text-[13px] text-[#1E2235]">
                   <p className="font-semibold">
                     Menampilkan 48 templat bawaan siap pakai (Mode Lokal)
                   </p>
@@ -789,65 +810,66 @@ export default function OperatorKurikulumPage() {
                     </code>{" "}
                     sekali di Supabase SQL Editor.
                   </p>
-                </div>
-              </div>
+                </AlertDescription>
+              </Alert>
             ) : (
-              <div className="rounded-[12px] bg-[#EEF0FE]/60 border border-[#4E61F6]/20 px-[16px] py-[12px] flex items-center gap-[10px] text-[13px] text-[#1E2235]">
+              <Alert variant="info" className="py-3 px-4">
                 <Sparkles className="size-[18px] text-[#4E61F6] shrink-0" />
-                <span>
+                <AlertDescription className="text-[13px] text-[#1E2235]">
                   Templat yang berstatus <strong>Aktif</strong> otomatis muncul sebagai
                   pilihan cepat (<em>Quick-Pick Chip</em>) di HP Guru saat mencatat
                   anekdot, lengkap dengan <strong>Uraian</strong>,{" "}
                   <strong>Aspek</strong>, dan <strong>Tindak Lanjut</strong>.
-                </span>
-              </div>
+                </AlertDescription>
+              </Alert>
             )}
 
             {/* Bar Filter & Pencarian Templat Anekdot */}
-            <div className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex flex-wrap items-center gap-[10px]">
-              <div className="flex-1 min-w-[220px] flex items-center gap-[8px] h-[38px] px-[12px] rounded-[10px] border border-[#E5E7EA] bg-[#F7F8FA] focus-within:bg-white focus-within:border-[#4E61F6]">
-                <Search className="size-[16px] text-[#6B7085] shrink-0" />
-                <input
+            <Card className="p-[14px] rounded-[14px] flex-row flex-wrap items-center gap-[10px]">
+              <div className="flex-1 min-w-[220px]">
+                <Input
                   type="text"
                   value={anekdotSearch}
                   onChange={(e) => setAnekdotSearch(e.target.value)}
                   placeholder="Cari label kejadian, uraian, atau tindak lanjut..."
-                  className="flex-1 bg-transparent text-[13.5px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
+                  leftIcon={<Search className="size-[16px]" />}
                 />
               </div>
 
-              <select
-                value={anekdotAspekFilter}
-                onChange={(e) => setAnekdotAspekFilter(e.target.value)}
-                className="h-[38px] px-[12px] rounded-[10px] border border-[#E5E7EA] bg-white text-[13px] font-semibold text-[#1E2235]"
-              >
-                <option value="Semua">Semua Aspek ({anekdotTemplates.length})</option>
-                {Array.from(new Set(anekdotTemplates.map((t) => t.aspek))).map(
-                  (aspekName) => (
-                    <option key={aspekName} value={aspekName}>
-                      {aspekName}
-                    </option>
-                  )
-                )}
-              </select>
+              <div className="w-full sm:w-[220px]">
+                <NativeSelect
+                  value={anekdotAspekFilter}
+                  onChange={(e) => setAnekdotAspekFilter(e.target.value)}
+                >
+                  <option value="Semua">Semua Aspek ({anekdotTemplates.length})</option>
+                  {Array.from(new Set(anekdotTemplates.map((t) => t.aspek))).map(
+                    (aspekName) => (
+                      <option key={aspekName} value={aspekName}>
+                        {aspekName}
+                      </option>
+                    )
+                  )}
+                </NativeSelect>
+              </div>
 
-              <select
-                value={anekdotSifatFilter}
-                onChange={(e) =>
-                  setAnekdotSifatFilter(
-                    e.target.value as "Semua" | SifatKejadianAnekdot
-                  )
-                }
-                className="h-[38px] px-[12px] rounded-[10px] border border-[#E5E7EA] bg-white text-[13px] font-semibold text-[#1E2235]"
-              >
-                <option value="Semua">Semua Sifat</option>
-                <option value="positif">Pencapaian Positif</option>
-                <option value="pendampingan">Perlu Pendampingan</option>
-              </select>
-            </div>
+              <div className="w-full sm:w-[190px]">
+                <NativeSelect
+                  value={anekdotSifatFilter}
+                  onChange={(e) =>
+                    setAnekdotSifatFilter(
+                      e.target.value as "Semua" | SifatKejadianAnekdot
+                    )
+                  }
+                >
+                  <option value="Semua">Semua Sifat</option>
+                  <option value="positif">Pencapaian Positif</option>
+                  <option value="pendampingan">Perlu Pendampingan</option>
+                </NativeSelect>
+              </div>
+            </Card>
 
             {/* Daftar Templat Anekdot */}
-            <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
+            <Card className="p-0 gap-0 overflow-hidden">
               {filteredAnekdotTemplates.length === 0 ? (
                 <div className="py-[48px] px-[24px] text-center text-[#6B7085] text-[14px]">
                   Tidak ada templat anekdot yang sesuai dengan filter.
@@ -868,61 +890,70 @@ export default function OperatorKurikulumPage() {
                           <span className="text-[14px] font-bold text-[#1E2235]">
                             {item.labelSingkat}
                           </span>
-                          <span
-                            className={`h-[22px] px-[9px] rounded-[7px] text-[11px] font-semibold inline-flex items-center ${
-                              item.sifatKejadian === "positif"
-                                ? "bg-[#E7F6EE] text-[#2B8A44]"
-                                : "bg-[#FFF7E6] text-[#B87400]"
-                            }`}
+                          <Badge
+                            variant={item.sifatKejadian === "positif" ? "success" : "warning"}
+                            className="rounded-[7px] px-[9px] py-0.5 text-[11px]"
                           >
                             {item.sifatKejadian === "positif"
                               ? "Pencapaian Positif"
                               : "Perlu Pendampingan"}
-                          </span>
-                          <span className="h-[22px] px-[9px] rounded-[7px] bg-[#EEF0FE] text-[#4E61F6] text-[11px] font-semibold inline-flex items-center">
+                          </Badge>
+                          <Badge
+                            variant="secondary"
+                            className="rounded-[7px] px-[9px] py-0.5 text-[11px]"
+                          >
                             {item.aspek}
-                          </span>
+                          </Badge>
                           {!item.statusAktif ? (
-                            <span className="h-[22px] px-[9px] rounded-[7px] bg-[#ECEEF4] text-[#6B7085] text-[11px] font-semibold inline-flex items-center">
+                            <Badge
+                              variant="muted"
+                              className="rounded-[7px] px-[9px] py-0.5 text-[11px]"
+                            >
                               Nonaktif
-                            </span>
+                            </Badge>
                           ) : null}
                         </div>
 
                         <div className="inline-flex items-center gap-[6px] shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => handleToggleAnekdotStatus(item)}
                             title={
                               item.statusAktif
                                 ? "Nonaktifkan templat"
                                 : "Aktifkan templat"
                             }
-                            className={`h-[30px] px-[10px] rounded-[8px] border text-[12px] font-semibold inline-flex items-center gap-[5px] cursor-pointer ${
+                            className={`h-8 px-2.5 text-[12px] ${
                               item.statusAktif
-                                ? "border-[#E6E8EE] text-[#646464] hover:border-[#FFAA00] hover:text-[#B87400]"
+                                ? "text-[#646464] hover:border-[#FFAA00] hover:text-[#B87400]"
                                 : "border-[#43B75D] text-[#2B8A44] bg-[#E7F6EE]/50"
                             }`}
                           >
                             <Power className="size-[13px]" />
                             <span>{item.statusAktif ? "Nonaktifkan" : "Aktifkan"}</span>
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
                             onClick={() => openEditAnekdotTemplate(item)}
-                            className="h-[30px] px-[10px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
+                            className="h-8 px-2.5 text-[12px]"
                           >
                             <Pencil className="size-[13px]" />
                             <span>Ubah</span>
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon"
                             onClick={() => setDeleteAnekdotTarget(item)}
                             title="Hapus templat"
-                            className="p-[6px] rounded-[8px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                            className="size-8 text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F]"
                           >
                             <Trash2 className="size-[15px]" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
 
@@ -944,26 +975,28 @@ export default function OperatorKurikulumPage() {
                   ))}
                 </div>
               )}
-            </section>
+            </Card>
           </div>
         ) : null}
       </div>
 
       {/* Modal Ubah Rentang Waktu Periode Semester */}
-      {showPeriodeModal && editingPeriode ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowPeriodeModal(false)}
-        >
-          <form
-            onSubmit={handleSavePeriode}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[480px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Atur Rentang Waktu Semester {editingPeriode.semester} (
-              {editingPeriode.semester === "1" ? "Ganjil" : "Genap"})
-            </h3>
+      <Dialog
+        open={showPeriodeModal && Boolean(editingPeriode)}
+        onOpenChange={setShowPeriodeModal}
+      >
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>
+              Atur Rentang Waktu Semester {editingPeriode?.semester} (
+              {editingPeriode?.semester === "1" ? "Ganjil" : "Genap"})
+            </DialogTitle>
+            <DialogDescription>
+              Sesuaikan tahun ajaran dan tanggal pelaksanaan semester berjalan.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSavePeriode} className="flex flex-col gap-[14px]">
             {periodeError ? (
               <Alert title="Gagal menyimpan" description={periodeError} />
             ) : null}
@@ -996,39 +1029,38 @@ export default function OperatorKurikulumPage() {
               data semester tahun sebelumnya tetap tersimpan aman sebagai Riwayat Semester.
             </p>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowPeriodeModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSavingPeriode}>
+              <Button type="submit" size="default" disabled={isSavingPeriode}>
                 {isSavingPeriode ? "Menyimpan..." : "Simpan Rentang Waktu"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Tambah / Ubah Indikator */}
-      {showIndikatorModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowIndikatorModal(false)}
-        >
-          <form
-            onSubmit={handleSaveIndikator}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[480px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
+      <Dialog open={showIndikatorModal} onOpenChange={setShowIndikatorModal}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>
               {editingIndikator
                 ? `Ubah Indikator (${editingIndikator.kode})`
                 : "Tambah Indikator Penilaian"}
-            </h3>
+            </DialogTitle>
+            <DialogDescription>
+              Pilih aspek perkembangan dan lengkapi kode serta deskripsi indikator.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveIndikator} className="flex flex-col gap-[14px]">
             {indikatorError ? (
               <Alert title="Gagal menyimpan" description={indikatorError} />
             ) : null}
@@ -1036,17 +1068,17 @@ export default function OperatorKurikulumPage() {
               <label className="text-[15px] font-medium text-[#131927]">
                 Aspek Perkembangan
               </label>
-              <select
+              <NativeSelect
                 value={selectedAspekId}
                 onChange={(e) => setSelectedAspekId(Number(e.target.value))}
-                className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                className="h-[46px] text-[15px]"
               >
                 {aspekOptions.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.nama}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             <Input
               label="Kode Indikator"
@@ -1060,88 +1092,77 @@ export default function OperatorKurikulumPage() {
               value={deskripsiIndikator}
               onChange={(e) => setDeskripsiIndikator(e.target.value)}
             />
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowIndikatorModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSavingIndikator}>
+              <Button type="submit" size="default" disabled={isSavingIndikator}>
                 {isSavingIndikator ? "Menyimpan..." : "Simpan Indikator"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Konfirmasi Hapus Indikator */}
-      {deleteIndikatorTarget ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setDeleteIndikatorTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Hapus Indikator {deleteIndikatorTarget.kode}?
-            </h3>
-            <p className="text-[14px] leading-[21px] text-[#6B7085]">
-              Indikator <strong>{deleteIndikatorTarget.label}</strong> akan dihapus
+      <Dialog
+        open={Boolean(deleteIndikatorTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteIndikatorTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>
+              Hapus Indikator {deleteIndikatorTarget?.kode}?
+            </DialogTitle>
+            <DialogDescription>
+              Indikator <strong>{deleteIndikatorTarget?.label}</strong> akan dihapus
               dari daftar kurikulum apabila belum digunakan pada catatan observasi.
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDeleteIndikatorTarget(null)}
-              >
-                Batal
-              </Button>
-              <button
-                type="button"
-                disabled={isDeletingIndikator}
-                onClick={handleConfirmDeleteIndikator}
-                className="h-[44px] px-[18px] rounded-[12px] bg-[#EE443F] text-[14px] font-semibold text-white hover:bg-[#D63631] disabled:opacity-50 cursor-pointer"
-              >
-                {isDeletingIndikator ? "Menghapus..." : "Ya, Hapus"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setDeleteIndikatorTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="default"
+              disabled={isDeletingIndikator}
+              onClick={handleConfirmDeleteIndikator}
+            >
+              {isDeletingIndikator ? "Menghapus..." : "Ya, Hapus"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Tambah / Ubah Templat Anekdot */}
-      {showAnekdotModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[20px] overflow-y-auto"
-          onClick={() => setShowAnekdotModal(false)}
-        >
-          <form
-            onSubmit={handleSaveAnekdotTemplate}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[560px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px] my-auto"
-          >
-            <div className="flex items-center justify-between gap-[10px]">
-              <h3 className="text-[18px] font-bold text-[#1E2235]">
-                {editingAnekdot
-                  ? "Ubah Templat Anekdot"
-                  : "Tambah Templat Anekdot Baru"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAnekdotModal(false)}
-                className="p-[6px] rounded-[8px] text-[#6B7085] hover:bg-[#F7F8FA] cursor-pointer"
-              >
-                <X className="size-[18px]" />
-              </button>
-            </div>
+      <Dialog open={showAnekdotModal} onOpenChange={setShowAnekdotModal}>
+        <DialogContent className="sm:max-w-[560px]">
+          <DialogHeader>
+            <DialogTitle>
+              {editingAnekdot
+                ? "Ubah Templat Anekdot"
+                : "Tambah Templat Anekdot Baru"}
+            </DialogTitle>
+            <DialogDescription>
+              Buat templat pilihan cepat kejadian anekdot untuk mempermudah pencatatan Guru di HP.
+            </DialogDescription>
+          </DialogHeader>
 
+          <form onSubmit={handleSaveAnekdotTemplate} className="flex flex-col gap-[14px]">
             {ankFormError ? (
               <Alert title="Gagal menyimpan" description={ankFormError} />
             ) : null}
@@ -1151,33 +1172,33 @@ export default function OperatorKurikulumPage() {
                 <label className="text-[14px] font-medium text-[#131927]">
                   Aspek Perkembangan
                 </label>
-                <select
+                <NativeSelect
                   value={ankAspekId}
                   onChange={(e) => setAnkAspekId(Number(e.target.value))}
-                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[14px] text-[#131927] bg-white"
+                  className="h-[46px] text-[14px]"
                 >
                   {aspekOptions.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.nama}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
 
               <div className="flex flex-col gap-[6px]">
                 <label className="text-[14px] font-medium text-[#131927]">
                   Sifat Kejadian
                 </label>
-                <select
+                <NativeSelect
                   value={ankSifat}
                   onChange={(e) =>
                     setAnkSifat(e.target.value as SifatKejadianAnekdot)
                   }
-                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[14px] text-[#131927] bg-white"
+                  className="h-[46px] text-[14px]"
                 >
                   <option value="positif">Pencapaian Positif</option>
                   <option value="pendampingan">Perlu Pendampingan</option>
-                </select>
+                </NativeSelect>
               </div>
             </div>
 
@@ -1193,8 +1214,10 @@ export default function OperatorKurikulumPage() {
                 <label className="text-[14px] font-medium text-[#131927]">
                   Templat Uraian Kejadian (Objektif)
                 </label>
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="sm"
                   onClick={() =>
                     setAnkUraian((prev) =>
                       prev.includes("{nama_anak}")
@@ -1202,17 +1225,16 @@ export default function OperatorKurikulumPage() {
                         : `{nama_anak} ${prev.trimStart()}`
                     )
                   }
-                  className="text-[12px] font-semibold text-[#4E61F6] hover:underline cursor-pointer"
+                  className="h-auto p-0 text-[12px] font-semibold"
                 >
                   + Sisipkan {"{nama_anak}"}
-                </button>
+                </Button>
               </div>
-              <textarea
+              <Textarea
                 rows={3}
                 value={ankUraian}
                 onChange={(e) => setAnkUraian(e.target.value)}
                 placeholder="Contoh: {nama_anak} meminjamkan mainannya kepada teman dan bergantian dengan tenang."
-                className="w-full rounded-[12px] border-[1.5px] border-[#E5E7EA] p-[12px] text-[14px] text-[#131927] focus:border-[#4E61F6] focus:outline-none"
               />
               {ankUraian.trim() ? (
                 <div className="rounded-[10px] bg-[#EEF0FE]/60 px-[12px] py-[8px] text-[12.5px] text-[#1E2235]">
@@ -1226,71 +1248,68 @@ export default function OperatorKurikulumPage() {
               <label className="text-[14px] font-medium text-[#131927]">
                 Templat Tindak Lanjut Guru
               </label>
-              <textarea
+              <Textarea
                 rows={2}
                 value={ankTindakLanjut}
                 onChange={(e) => setAnkTindakLanjut(e.target.value)}
                 placeholder="Contoh: Berikan pujian spesifik atas sikap berbagi anak agar menjadi teladan di kelas."
-                className="w-full rounded-[12px] border-[1.5px] border-[#E5E7EA] p-[12px] text-[14px] text-[#131927] focus:border-[#4E61F6] focus:outline-none"
               />
             </div>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowAnekdotModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSavingAnekdot}>
+              <Button type="submit" size="default" disabled={isSavingAnekdot}>
                 {isSavingAnekdot ? "Menyimpan..." : "Simpan Templat"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Konfirmasi Hapus Templat Anekdot */}
-      {deleteAnekdotTarget ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setDeleteAnekdotTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Hapus Templat Anekdot?
-            </h3>
-            <p className="text-[14px] leading-[21px] text-[#6B7085]">
-              Templat <strong>{deleteAnekdotTarget.labelSingkat}</strong> akan
+      <Dialog
+        open={Boolean(deleteAnekdotTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteAnekdotTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Hapus Templat Anekdot?</DialogTitle>
+            <DialogDescription>
+              Templat <strong>{deleteAnekdotTarget?.labelSingkat}</strong> akan
               dihapus dari daftar pilihan cepat Guru. Catatan anekdot yang sudah
               tersimpan sebelumnya tetap aman.
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDeleteAnekdotTarget(null)}
-              >
-                Batal
-              </Button>
-              <button
-                type="button"
-                disabled={isDeletingAnekdot}
-                onClick={handleConfirmDeleteAnekdot}
-                className="h-[44px] px-[18px] rounded-[12px] bg-[#EE443F] text-[14px] font-semibold text-white hover:bg-[#D63631] disabled:opacity-50 cursor-pointer"
-              >
-                {isDeletingAnekdot ? "Menghapus..." : "Ya, Hapus"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setDeleteAnekdotTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="default"
+              disabled={isDeletingAnekdot}
+              onClick={handleConfirmDeleteAnekdot}
+            >
+              {isDeletingAnekdot ? "Menghapus..." : "Ya, Hapus"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DesktopShell>
   );
 }

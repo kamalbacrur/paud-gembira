@@ -5,7 +5,24 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { KartuAnak } from "@/components/ui/KartuAnak";
-import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   loadAnakList,
   loadKegiatanList,
@@ -109,33 +126,33 @@ function DetailKegiatanContent() {
       </header>
 
       {/* Konten */}
-      <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[20px] flex flex-col gap-[16px]">
+      <div className="flex-1 overflow-y-auto px-5 pt-1 pb-5 flex flex-col gap-4">
         {/* Info Kegiatan */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[12px]">
-          <div className="flex items-center gap-[8px]">
+        <Card className="rounded-[16px] p-4 gap-3">
+          <div className="flex items-center gap-2">
             {kegiatan.isToday ? (
-              <span className="h-[32px] px-[14px] rounded-[8px] bg-[#0095FF] text-white text-[12px] font-semibold inline-flex items-center justify-center">
+              <Badge className="h-7 px-3 rounded-[8px] bg-[#0095FF] text-white">
                 Hari ini
-              </span>
+              </Badge>
             ) : null}
-            <span className="h-[32px] px-[14px] rounded-[8px] bg-[#43B75D] text-white text-[12px] font-semibold inline-flex items-center justify-center">
+            <Badge className="h-7 px-3 rounded-[8px] bg-[#43B75D] text-white">
               {kegiatan.status}
-            </span>
+            </Badge>
           </div>
 
           <h2 className="text-[22px] font-bold leading-[30px] text-[#1E2235]">
             {kegiatan.judul}
           </h2>
 
-          <div className="flex flex-col gap-[10px]">
+          <div className="flex flex-col gap-2.5">
             {[
               { label: "Tema", value: kegiatan.tema },
               { label: "Tanggal", value: kegiatan.tanggal },
               { label: "Waktu", value: kegiatan.waktu },
               { label: "Aspek", value: kegiatan.aspek },
             ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between gap-[12px]">
-                <span className="text-[14px] leading-[20px] text-[#6B7085]">
+              <div key={row.label} className="flex items-center justify-between gap-3">
+                <span className="text-[14px] leading-[20px] text-muted-foreground">
                   {row.label}
                 </span>
                 <span className="text-[14px] font-semibold leading-[20px] text-[#1E2235] text-right">
@@ -145,33 +162,28 @@ function DetailKegiatanContent() {
             ))}
           </div>
 
-          <div className="rounded-[12px] bg-[#F7F8FA] px-[14px] py-[12px] flex flex-col gap-[6px]">
-            <p className="text-[12px] font-semibold leading-[16px] text-[#6B7085]">
+          <div className="rounded-[12px] bg-background px-3.5 py-3 flex flex-col gap-1.5">
+            <p className="text-[12px] font-semibold leading-[16px] text-muted-foreground">
               Tujuan kegiatan
             </p>
             <p className="text-[14px] leading-[20px] text-[#1E2235]">
               {kegiatan.tujuan}
             </p>
           </div>
-        </section>
+        </Card>
 
-        {/* Progres Observasi */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[10px]">
+        {/* Progres Observasi berbasis Progress shadcn/ui */}
+        <Card className="rounded-[16px] p-4 gap-2.5">
           <div className="flex items-center justify-between">
             <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235]">
               Observasi tercatat
             </p>
-            <p className="text-[12px] leading-[16px] text-[#6B7085]">
+            <p className="text-[12px] leading-[16px] text-muted-foreground">
               {observedCount} dari {pesertaAnak.length} anak
             </p>
           </div>
-          <div className="w-full h-[8px] rounded-[8px] bg-[#EDEFFE] overflow-hidden">
-            <div
-              className="h-full bg-[#4E61F6] rounded-[8px] transition-all"
-              style={{ width: `${Math.max(progressPercent, 8)}%` }}
-            />
-          </div>
-        </section>
+          <Progress value={Math.max(progressPercent, observedCount > 0 ? 8 : 0)} />
+        </Card>
 
         {/* Daftar Peserta */}
         <section className="flex flex-col gap-[12px]">
@@ -214,107 +226,98 @@ function DetailKegiatanContent() {
       </div>
 
       {/* Footer 2 Tombol */}
-      <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex items-center gap-[12px]">
-        <button
+      <footer className="bg-card border-t border-border px-5 pt-4 pb-7 flex items-center gap-3">
+        <Button
           type="button"
+          variant="outline"
+          size="default"
           onClick={() => router.push(`/kegiatan/tambah?edit=${kegiatan.id}`)}
-          className="flex-1 h-[40px] rounded-[12px] border-[1.5px] border-[#4E61F6] text-[14px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE]/50 transition-colors cursor-pointer"
+          className="flex-1 border-primary text-primary hover:bg-secondary/60"
         >
           Ubah
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          size="default"
           onClick={() => router.push(`/observasi/catat?kegiatan=${kegiatan.id}`)}
-          className="flex-1 h-[40px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white hover:bg-[#3D50E0] transition-colors cursor-pointer"
+          className="flex-1"
         >
           Catat Observasi
-        </button>
+        </Button>
       </footer>
 
-      {/* Layar 2.8 Menu Aksi Kegiatan (Bottom Sheet) */}
-      {showActionMenu ? (
-        <div
-          className="absolute inset-0 z-40 flex flex-col justify-end bg-[rgba(14,16,32,0.45)]"
-          onClick={() => setShowActionMenu(false)}
-        >
-          <div
-            className="w-full rounded-t-[24px] bg-white px-[20px] pt-[12px] pb-[28px] flex flex-col gap-[12px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <div className="h-[4px] w-[40px] rounded-[2px] bg-[#E6E8EE]" />
-            </div>
-            <h3 className="text-[16px] font-semibold text-[#1E2235]">
-              Aksi kegiatan
-            </h3>
-            <button
-              type="button"
-              onClick={() => {
-                setShowActionMenu(false);
-                router.push(`/observasi/catat?kegiatan=${kegiatan.id}`);
-              }}
-              className="w-full text-left px-[14px] py-[12px] rounded-[12px] text-[15px] font-medium text-[#1E2235] hover:bg-[#F7F8FA] cursor-pointer"
-            >
-              Catat observasi anak
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowActionMenu(false);
-                router.push(`/kegiatan/tambah?edit=${kegiatan.id}`);
-              }}
-              className="w-full text-left px-[14px] py-[12px] rounded-[12px] text-[15px] font-medium text-[#1E2235] hover:bg-[#F7F8FA] cursor-pointer"
-            >
-              Ubah data kegiatan
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowActionMenu(false);
-                setShowDeleteConfirm(true);
-              }}
-              className="w-full text-left px-[14px] py-[12px] rounded-[12px] text-[15px] font-semibold text-[#EE443F] hover:bg-[#FDECEC] cursor-pointer"
-            >
-              Hapus kegiatan
-            </button>
+      {/* Layar 2.8 Menu Aksi Kegiatan berbasis Sheet shadcn/ui */}
+      <Sheet open={showActionMenu} onOpenChange={setShowActionMenu}>
+        <SheetContent side="bottom" className="px-5 pt-3 pb-7 gap-2.5">
+          <div className="flex justify-center">
+            <div className="h-1 w-10 rounded-full bg-border" />
           </div>
-        </div>
-      ) : null}
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-[16px]">Aksi kegiatan</SheetTitle>
+          </SheetHeader>
+          <button
+            type="button"
+            onClick={() => {
+              setShowActionMenu(false);
+              router.push(`/observasi/catat?kegiatan=${kegiatan.id}`);
+            }}
+            className="w-full text-left px-3.5 py-3 rounded-[12px] text-[15px] font-medium text-[#1E2235] hover:bg-background cursor-pointer"
+          >
+            Catat observasi anak
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowActionMenu(false);
+              router.push(`/kegiatan/tambah?edit=${kegiatan.id}`);
+            }}
+            className="w-full text-left px-3.5 py-3 rounded-[12px] text-[15px] font-medium text-[#1E2235] hover:bg-background cursor-pointer"
+          >
+            Ubah data kegiatan
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowActionMenu(false);
+              setShowDeleteConfirm(true);
+            }}
+            className="w-full text-left px-3.5 py-3 rounded-[12px] text-[15px] font-semibold text-destructive hover:bg-[#FDECEC] cursor-pointer"
+          >
+            Hapus kegiatan
+          </button>
+        </SheetContent>
+      </Sheet>
 
-      {/* Layar 2.9 Konfirmasi Hapus Kegiatan */}
-      {showDeleteConfirm ? (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[14px]">
-            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-              Hapus kegiatan ini?
-            </h3>
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+      {/* Layar 2.9 Konfirmasi Hapus Kegiatan berbasis Dialog shadcn/ui */}
+      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Hapus kegiatan ini?</DialogTitle>
+            <DialogDescription>
               Kegiatan &ldquo;{kegiatan.judul}&rdquo; akan dihapus dari daftar. Tindakan
               ini tidak bisa dibatalkan.
-            </p>
-            <div className="flex flex-col gap-[10px] pt-[4px]">
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="h-[44px] w-full rounded-[12px] bg-[#EE443F] text-white text-[15px] font-semibold hover:bg-[#D63631] cursor-pointer"
-              >
-                Ya, Hapus Kegiatan
-              </button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowDeleteConfirm(false)}
-              >
-                Batal
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2.5 sm:flex-col">
+            <Button
+              type="button"
+              variant="destructive"
+              fullWidth
+              onClick={handleDelete}
+            >
+              Ya, Hapus Kegiatan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => setShowDeleteConfirm(false)}
+            >
+              Batal
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </MobileShell>
   );
 }

@@ -13,15 +13,43 @@ import {
   Image as ImageIcon,
   Pencil,
   Plus,
+  Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
+import { DetailBiodataAnakSheet } from "@/components/desktop/DetailBiodataAnakSheet";
 import { PortofolioKaryaModal } from "@/components/desktop/PortofolioKaryaModal";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import {
+  paginateItems,
+  TablePaginationBar,
+  type PageSizeOption,
+} from "@/components/desktop/TablePaginationBar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import type {
   AnakCmsItem,
   KelasCmsItem,
@@ -29,8 +57,11 @@ import type {
   SemesterHistoryRow,
 } from "@/lib/data/cmsStore";
 import {
+  AGAMA_OPTIONS,
   loadRaporList,
+  normalizeAgama,
   normalizeJenisKelamin,
+  type AgamaOption,
   type JenisKelaminLabel,
 } from "@/lib/data/guruStore";
 import {
@@ -71,7 +102,12 @@ export default function OperatorDataAnakPage() {
     "Kelas C",
   ]);
   const [selectedKelasFilter, setSelectedKelasFilter] = useState<string>("Semua");
+  const [selectedRaporFilter, setSelectedRaporFilter] = useState<
+    "Semua" | "siap" | "draf_proses" | "Diajukan" | "Draf" | "Belum"
+  >("Semua");
   const [search, setSearch] = useState("");
+  const [pageAktif, setPageAktif] = useState(1);
+  const [pageSizeAktif, setPageSizeAktif] = useState<PageSizeOption>(15);
   const [dbError, setDbError] = useState<string | null>(null);
 
   // State Riwayat Semester Terdahulu
@@ -85,6 +121,8 @@ export default function OperatorDataAnakPage() {
   const [historyKelasFilter, setHistoryKelasFilter] = useState<string>("Semua");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>("Semua");
   const [historySearch, setHistorySearch] = useState("");
+  const [pageHistory, setPageHistory] = useState(1);
+  const [pageSizeHistory, setPageSizeHistory] = useState<PageSizeOption>(15);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   // Modal Detail & Edit Riwayat Semester Terdahulu
@@ -110,18 +148,24 @@ export default function OperatorDataAnakPage() {
   const [archiveError, setArchiveError] = useState("");
   const [isCreatingArchive, setIsCreatingArchive] = useState(false);
 
-  // Modal Tambah / Edit Anak (Semester Aktif)
+  // Modal Tambah / Edit Anak (Semester Aktif — Sesuai Keterangan Diri Anak Rapor)
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingAnak, setEditingAnak] = useState<AnakCmsItem | null>(null);
   const [nomorInduk, setNomorInduk] = useState("");
   const [namaAnak, setNamaAnak] = useState("");
+  const [namaPanggilan, setNamaPanggilan] = useState("");
   const [kelas, setKelas] = useState("Kelas A");
   const [jenisKelamin, setJenisKelamin] =
     useState<JenisKelaminLabel>("Laki-Laki");
+  const [tempatLahir, setTempatLahir] = useState("");
   const [tanggalLahir, setTanggalLahir] = useState("2021-06-15");
   const [maxBirthDate, setMaxBirthDate] = useState("2026-12-31");
+  const [agama, setAgama] = useState<AgamaOption>("Islam");
+  const [anakKe, setAnakKe] = useState("");
   const [namaOrangTua, setNamaOrangTua] = useState("");
   const [noTeleponOrtu, setNoTeleponOrtu] = useState("");
+  const [pekerjaanAyah, setPekerjaanAyah] = useState("");
+  const [pekerjaanIbu, setPekerjaanIbu] = useState("");
   const [alamat, setAlamat] = useState("");
   const [formError, setFormError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -134,6 +178,9 @@ export default function OperatorDataAnakPage() {
   >([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
+
+  // Panel Slide-Over Detail Biodata Lengkap Anak (Opsi 1)
+  const [detailAnak, setDetailAnak] = useState<AnakCmsItem | null>(null);
 
   // Modal Hapus & ZIP / Excel / Portofolio Karya
   const [deleteTarget, setDeleteTarget] = useState<AnakCmsItem | null>(null);
@@ -194,6 +241,23 @@ export default function OperatorDataAnakPage() {
   useEffect(() => {
     const t = window.setTimeout(() => {
       setMaxBirthDate(getWibIsoDate(new Date()));
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const statusParam = params.get("status");
+        const tabParam = params.get("tab");
+        if (tabParam === "riwayat") {
+          setViewMode("riwayat");
+        }
+        if (
+          statusParam === "siap" ||
+          statusParam === "draf_proses" ||
+          statusParam === "Diajukan" ||
+          statusParam === "Draf" ||
+          statusParam === "Belum"
+        ) {
+          setSelectedRaporFilter(statusParam);
+        }
+      }
       reloadData().catch(() => {});
     }, 0);
     return () => window.clearTimeout(t);
@@ -203,11 +267,17 @@ export default function OperatorDataAnakPage() {
     setEditingAnak(null);
     setNomorInduk("");
     setNamaAnak("");
+    setNamaPanggilan("");
     setKelas(kelasOptions[0] ?? "Kelas A");
     setJenisKelamin("Laki-Laki");
+    setTempatLahir("Jakarta");
     setTanggalLahir("2021-06-15");
+    setAgama("Islam");
+    setAnakKe("");
     setNamaOrangTua("");
     setNoTeleponOrtu("");
+    setPekerjaanAyah("");
+    setPekerjaanIbu("");
     setAlamat("");
     setFormError("");
     setShowFormModal(true);
@@ -217,19 +287,55 @@ export default function OperatorDataAnakPage() {
     setEditingAnak(anak);
     setNomorInduk(anak.nomorInduk);
     setNamaAnak(anak.namaAnak);
+    setNamaPanggilan(anak.namaPanggilan ?? "");
     setKelas(anak.kelas);
     setJenisKelamin(normalizeJenisKelamin(anak.jenisKelamin));
+    setTempatLahir(anak.tempatLahir ?? "");
     setTanggalLahir(anak.tanggalLahir);
+    setAgama(normalizeAgama(anak.agama));
+    setAnakKe(anak.anakKe ?? "");
     setNamaOrangTua(anak.namaOrangTua);
     setNoTeleponOrtu(anak.noTeleponOrtu === "-" ? "" : anak.noTeleponOrtu);
+    setPekerjaanAyah(anak.pekerjaanAyah ?? "");
+    setPekerjaanIbu(anak.pekerjaanIbu ?? "");
     setAlamat(anak.alamat ?? "");
     setFormError("");
     setShowFormModal(true);
   };
 
   const q = search.trim().toLowerCase();
-  const filtered = anakList.filter((a) => {
-    if (selectedKelasFilter !== "Semua" && a.kelas !== selectedKelasFilter) {
+  const kelasScopedAnak = anakList.filter(
+    (a) => selectedKelasFilter === "Semua" || a.kelas === selectedKelasFilter
+  );
+  const siapUnduhCount = kelasScopedAnak.filter(
+    (a) => a.statusRapor === "Disetujui"
+  ).length;
+  const drafProsesCount = kelasScopedAnak.filter(
+    (a) => a.statusRapor !== "Disetujui"
+  ).length;
+  const menungguKepsekCount = kelasScopedAnak.filter(
+    (a) => a.statusRapor === "Diajukan"
+  ).length;
+  const drafGuruCount = kelasScopedAnak.filter(
+    (a) => a.statusRapor === "Draf"
+  ).length;
+  const belumDisusunCount = kelasScopedAnak.filter(
+    (a) => a.statusRapor === "Belum"
+  ).length;
+
+  const filtered = kelasScopedAnak.filter((a) => {
+    if (selectedRaporFilter === "siap" && a.statusRapor !== "Disetujui") {
+      return false;
+    }
+    if (selectedRaporFilter === "draf_proses" && a.statusRapor === "Disetujui") {
+      return false;
+    }
+    if (
+      (selectedRaporFilter === "Diajukan" ||
+        selectedRaporFilter === "Draf" ||
+        selectedRaporFilter === "Belum") &&
+      a.statusRapor !== selectedRaporFilter
+    ) {
       return false;
     }
     return q
@@ -237,6 +343,30 @@ export default function OperatorDataAnakPage() {
           a.nomorInduk.toLowerCase().includes(q)
       : true;
   });
+
+  const hasActiveFilter =
+    Boolean(q) ||
+    selectedKelasFilter !== "Semua" ||
+    selectedRaporFilter !== "Semua";
+
+  const getOperatorRaporBadge = (status: AnakCmsItem["statusRapor"]) => {
+    if (status === "Disetujui") {
+      return { label: "Siap Diunduh", variant: "success" as const };
+    }
+    if (status === "Diajukan") {
+      return { label: "Menunggu Kepsek", variant: "secondary" as const };
+    }
+    if (status === "Draf") {
+      return { label: "Draf Guru", variant: "warning" as const };
+    }
+    return { label: "Belum Disusun", variant: "muted" as const };
+  };
+
+  const { paginated: paginatedAktif, safePage: safePageAktif } = paginateItems(
+    filtered,
+    pageAktif,
+    pageSizeAktif
+  );
 
   // Filter khusus Riwayat Semester Terdahulu
   const selectedPastPeriode =
@@ -258,6 +388,9 @@ export default function OperatorDataAnakPage() {
       : true;
   });
 
+  const { paginated: paginatedHistory, safePage: safePageHistory } =
+    paginateItems(filteredHistory, pageHistory, pageSizeHistory);
+
   const handleSubmitAnak = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
@@ -269,7 +402,7 @@ export default function OperatorDataAnakPage() {
       !tanggalLahir
     ) {
       setFormError(
-        "Nomor induk, nama anak, tanggal lahir, dan nama orang tua wajib diisi."
+        "NISN, nama anak, tanggal lahir, dan nama orang tua wajib diisi."
       );
       return;
     }
@@ -284,7 +417,7 @@ export default function OperatorDataAnakPage() {
     );
     if (duplicateInduk) {
       setFormError(
-        `Nomor induk "${nomorInduk.trim()}" sudah terdaftar atas nama ${duplicateInduk.namaAnak}.`
+        `NISN "${nomorInduk.trim()}" sudah terdaftar atas nama ${duplicateInduk.namaAnak}.`
       );
       return;
     }
@@ -297,7 +430,7 @@ export default function OperatorDataAnakPage() {
     );
     if (duplicateNamaDob) {
       setFormError(
-        `Anak "${namaAnak.trim()}" dengan tanggal lahir ${tanggalLahir} sudah terdaftar (No. Induk: ${duplicateNamaDob.nomorInduk}).`
+        `Anak "${namaAnak.trim()}" dengan tanggal lahir ${tanggalLahir} sudah terdaftar (NISN: ${duplicateNamaDob.nomorInduk}).`
       );
       return;
     }
@@ -308,11 +441,17 @@ export default function OperatorDataAnakPage() {
         const res = await updateAnakInSupabase(editingAnak.id, {
           nomorInduk: nomorInduk.trim(),
           namaAnak: namaAnak.trim(),
+          namaPanggilan: namaPanggilan.trim(),
           kelas,
           jenisKelamin,
+          tempatLahir: tempatLahir.trim(),
           tanggalLahir,
+          agama,
+          anakKe: anakKe.trim(),
           namaOrangTua: namaOrangTua.trim(),
           noTeleponOrtu: noTeleponOrtu.trim() || "-",
+          pekerjaanAyah: pekerjaanAyah.trim(),
+          pekerjaanIbu: pekerjaanIbu.trim(),
           alamat: alamat.trim(),
         });
         if (!res.synced) {
@@ -328,11 +467,17 @@ export default function OperatorDataAnakPage() {
         const res = await createAnakInSupabase({
           nomorInduk: nomorInduk.trim(),
           namaAnak: namaAnak.trim(),
+          namaPanggilan: namaPanggilan.trim(),
           kelas,
           jenisKelamin,
+          tempatLahir: tempatLahir.trim(),
           tanggalLahir,
+          agama,
+          anakKe: anakKe.trim(),
           namaOrangTua: namaOrangTua.trim(),
           noTeleponOrtu: noTeleponOrtu.trim() || "-",
+          pekerjaanAyah: pekerjaanAyah.trim(),
+          pekerjaanIbu: pekerjaanIbu.trim(),
           alamat: alamat.trim(),
         });
         if (!res.synced) {
@@ -399,11 +544,11 @@ export default function OperatorDataAnakPage() {
         let duplicateReason: string | undefined;
 
         if (existingIndukSet.has(indukKey)) {
-          duplicateReason = "No. Induk sudah terdaftar";
+          duplicateReason = "NISN sudah terdaftar";
         } else if (existingNamaDobSet.has(namaDobKey)) {
           duplicateReason = "Nama & Tgl Lahir sudah ada";
         } else if (seenIndukInFile.has(indukKey)) {
-          duplicateReason = "No. Induk ganda di file Excel";
+          duplicateReason = "NISN ganda di file Excel";
         } else if (seenNamaDobInFile.has(namaDobKey)) {
           duplicateReason = "Nama & Tgl Lahir ganda di Excel";
         }
@@ -473,13 +618,14 @@ export default function OperatorDataAnakPage() {
     try {
       await hydrateGuruDataFromSupabase();
       const raporList = loadRaporList();
+      // Mengunduh SELURUH hasil filter (filtered), tidak terpotong oleh halaman pagination aktif
       await downloadRaporKelasZip(
         filtered,
         raporList,
         selectedKelasFilter === "Semua" ? "Semua_Kelas" : selectedKelasFilter
       );
       setBanner(
-        `Arsip ZIP (${filtered.length} anak) berhasil dibuat dan diunduh ke perangkat Anda.`
+        `Arsip ZIP seluruh data terfilter (${filtered.length} anak) berhasil dibuat dan diunduh ke perangkat Anda.`
       );
     } finally {
       setIsZipping(false);
@@ -630,75 +776,80 @@ export default function OperatorDataAnakPage() {
       subtitle="Kelola biodata siswa aktif, impor template Excel, serta telusuri arsip riwayat semester sebelumnya."
       actions={
         viewMode === "aktif" ? (
-          <div className="flex items-center gap-[8px]">
-            <button
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setImportError(null);
                 setImportFileName(null);
                 setImportPreviewRows([]);
                 setShowImportModal(true);
               }}
-              className="h-[38px] px-[12px] rounded-[10px] border border-[#E6E8EE] bg-white text-[13px] font-semibold text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[6px] cursor-pointer"
             >
               <FileSpreadsheet className="size-[15px] text-[#2B8A44]" />
               <span>Impor Excel</span>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleDownloadZip}
-              disabled={isZipping}
-              className="h-[38px] px-[12px] rounded-[10px] border border-[#4E61F6] bg-white text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[6px] cursor-pointer disabled:opacity-50"
+              disabled={isZipping || filtered.length === 0}
+              className="border-[#4E61F6] text-[#4E61F6] hover:bg-[#EEF0FE]"
             >
               <Download className="size-[15px]" />
               <span>
                 {isZipping
                   ? "Menyiapkan ZIP..."
-                  : `Unduh ZIP ${selectedKelasFilter === "Semua" ? "Rapor" : selectedKelasFilter}`}
+                  : selectedRaporFilter === "siap"
+                    ? `Unduh ZIP Siap Cetak (${filtered.length})`
+                    : `Unduh ZIP ${selectedKelasFilter === "Semua" ? "Rapor" : selectedKelasFilter} (${filtered.length})`}
               </span>
-            </button>
-            <button
-              type="button"
-              onClick={openAddModal}
-              className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
-            >
+            </Button>
+            <Button type="button" size="sm" onClick={openAddModal}>
               <Plus className="size-[16px]" />
               <span>Tambah Anak</span>
-            </button>
+            </Button>
           </div>
         ) : (
-          <div className="flex items-center gap-[8px]">
-            <button
+          <div className="flex flex-wrap items-center gap-[8px]">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setArchiveError("");
                 setShowArchiveModal(true);
               }}
-              className="h-[38px] px-[12px] rounded-[10px] border border-[#E6E8EE] bg-white text-[13px] font-semibold text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[6px] cursor-pointer"
             >
               <Archive className="size-[15px] text-[#4E61F6]" />
               <span>Catat Arsip Semester</span>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleDownloadHistoryZip}
               disabled={isZipping || filteredHistory.length === 0}
-              className="h-[38px] px-[12px] rounded-[10px] border border-[#4E61F6] bg-white text-[13px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[6px] cursor-pointer disabled:opacity-50"
+              className="border-[#4E61F6] text-[#4E61F6] hover:bg-[#EEF0FE]"
             >
               <Download className="size-[15px]" />
               <span>{isZipping ? "Menyiapkan..." : "Unduh ZIP Arsip"}</span>
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={handleDownloadHistoryExcel}
               disabled={isExportingExcel || filteredHistory.length === 0}
-              className="h-[38px] px-[14px] rounded-[10px] bg-[#2B8A44] text-[13px] font-semibold text-white hover:bg-[#237238] inline-flex items-center gap-[6px] cursor-pointer disabled:opacity-50"
+              className="bg-[#2B8A44] hover:bg-[#237238]"
             >
               <FileSpreadsheet className="size-[15px]" />
               <span>
                 {isExportingExcel ? "Menyiapkan Excel..." : "Unduh Excel (.xlsx)"}
               </span>
-            </button>
+            </Button>
           </div>
         )
       }
@@ -709,35 +860,41 @@ export default function OperatorDataAnakPage() {
         ) : null}
 
         {banner ? (
-          <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] px-[16px] py-[12px] flex items-center justify-between">
+          <Alert variant="success" className="flex items-center justify-between py-3 px-4">
             <div className="flex items-center gap-[8px]">
-              <CheckCircle2 className="size-[18px] text-[#2B8A44]" />
-              <p className="text-[14px] font-semibold text-[#131927]">{banner}</p>
+              <CheckCircle2 className="size-[18px] text-[#1A7F4B] shrink-0" />
+              <AlertDescription className="text-[14px] font-semibold text-[#131927]">
+                {banner}
+              </AlertDescription>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setBanner(null)}
-              className="cursor-pointer"
+              className="size-7 text-[#646464] hover:text-[#131927]"
             >
-              <X className="size-[16px] text-[#646464]" />
-            </button>
-          </div>
+              <X className="size-[16px]" />
+            </Button>
+          </Alert>
         ) : null}
 
         {/* Navigasi Terpisah: Data Semester Aktif vs Riwayat Semester Terdahulu */}
-        <div className="flex flex-wrap items-center justify-between gap-[12px]">
-          <div className="inline-flex p-[4px] rounded-[14px] bg-white border border-[#E6E8EE] gap-[4px]">
-            <button
+        <div className="flex items-center justify-between gap-[12px] overflow-x-auto pb-0.5">
+          <div className="inline-flex p-[4px] rounded-[14px] bg-white border border-[#E6E8EE] gap-[4px] shrink-0">
+            <Button
               type="button"
+              variant={viewMode === "aktif" ? "default" : "ghost"}
+              size="sm"
               onClick={() => {
                 setDbError(null);
                 setViewMode("aktif");
               }}
-              className={`h-[38px] px-[16px] rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-[7px] transition-colors cursor-pointer ${
+              className={
                 viewMode === "aktif"
-                  ? "bg-[#4E61F6] text-white"
-                  : "text-[#646464] hover:text-[#1E2235]"
-              }`}
+                  ? "h-[38px] px-[16px]"
+                  : "h-[38px] px-[16px] text-[#646464] hover:text-[#1E2235]"
+              }
             >
               <span>
                 Semester Aktif
@@ -754,19 +911,21 @@ export default function OperatorDataAnakPage() {
               >
                 {anakList.length}
               </span>
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant={viewMode === "riwayat" ? "default" : "ghost"}
+              size="sm"
               onClick={() => {
                 setDbError(null);
                 setViewMode("riwayat");
               }}
-              className={`h-[38px] px-[16px] rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-[7px] transition-colors cursor-pointer ${
+              className={
                 viewMode === "riwayat"
-                  ? "bg-[#4E61F6] text-white"
-                  : "text-[#646464] hover:text-[#1E2235]"
-              }`}
+                  ? "h-[38px] px-[16px]"
+                  : "h-[38px] px-[16px] text-[#646464] hover:text-[#1E2235]"
+              }
             >
               <History className="size-[15px]" />
               <span>Riwayat Semester Terdahulu</span>
@@ -779,114 +938,310 @@ export default function OperatorDataAnakPage() {
               >
                 {pastPeriods.length} periode
               </span>
-            </button>
+            </Button>
           </div>
         </div>
 
         {viewMode === "aktif" ? (
           <>
-            {/* Baris Pencarian & Filter Kelas (Semester Aktif) */}
-            <div className="flex flex-wrap items-center justify-between gap-[12px]">
-              <div className="flex items-center gap-[10px] w-full max-w-[380px] rounded-[12px] border border-[#E5E7EA] bg-white px-[14px] py-[10px]">
-                <img src="/icons/search.svg" alt="" width={18} height={18} />
-                <input
+            {/* Ringkasan Cepat & Filter 1-Klik Status Rapor Semester Aktif */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRaporFilter("Semua");
+                  setPageAktif(1);
+                }}
+                className={`text-left rounded-[14px] border p-3.5 transition-all cursor-pointer ${
+                  selectedRaporFilter === "Semua"
+                    ? "border-[#4E61F6] bg-[#EEF0FE]/45 shadow-xs"
+                    : "border-[#E6E8EE] bg-white hover:border-[#4E61F6]/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-[#6B7085]">
+                    Semua Siswa{" "}
+                    {selectedKelasFilter !== "Semua"
+                      ? `(${selectedKelasFilter})`
+                      : ""}
+                  </span>
+                  <Badge variant="outline" className="rounded-[6px] text-[11px]">
+                    Total
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[22px] font-bold text-[#1E2235] leading-tight">
+                  {kelasScopedAnak.length}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-[#6B7085]">
+                  Seluruh biodata siswa semester aktif
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRaporFilter(
+                    selectedRaporFilter === "siap" ? "Semua" : "siap"
+                  );
+                  setPageAktif(1);
+                }}
+                className={`text-left rounded-[14px] border p-3.5 transition-all cursor-pointer ${
+                  selectedRaporFilter === "siap"
+                    ? "border-[#1A7F4B] bg-[#E7F6EE]/60 shadow-xs"
+                    : "border-[#E6E8EE] bg-white hover:border-[#1A7F4B]/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-[#1A7F4B]">
+                    Rapor Siap Diunduh
+                  </span>
+                  <Badge variant="success" className="rounded-[6px] text-[11px]">
+                    Disetujui
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[22px] font-bold text-[#1A7F4B] leading-tight">
+                  {siapUnduhCount}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-[#6B7085]">
+                  Sudah disahkan Kepala PAUD &amp; siap cetak PDF
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRaporFilter(
+                    selectedRaporFilter === "draf_proses"
+                      ? "Semua"
+                      : "draf_proses"
+                  );
+                  setPageAktif(1);
+                }}
+                className={`text-left rounded-[14px] border p-3.5 transition-all cursor-pointer ${
+                  selectedRaporFilter === "draf_proses" ||
+                  selectedRaporFilter === "Diajukan" ||
+                  selectedRaporFilter === "Draf" ||
+                  selectedRaporFilter === "Belum"
+                    ? "border-[#C87A0A] bg-[#FFF1DB]/55 shadow-xs"
+                    : "border-[#E6E8EE] bg-white hover:border-[#C87A0A]/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-[#C87A0A]">
+                    Masih Draf / Proses
+                  </span>
+                  <Badge variant="warning" className="rounded-[6px] text-[11px]">
+                    Belum Final
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[22px] font-bold text-[#C87A0A] leading-tight">
+                  {drafProsesCount}
+                </p>
+                <p className="mt-0.5 text-[11.5px] text-[#6B7085]">
+                  {menungguKepsekCount} menunggu Kepsek · {drafGuruCount} draf ·{" "}
+                  {belumDisusunCount} belum
+                </p>
+              </button>
+            </div>
+
+            {/* Baris Pencarian, Filter Kelas & Filter Status Rapor (Semester Aktif) */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-[10px]">
+              <div className="w-full lg:max-w-[360px]">
+                <Input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cari nama anak atau nomor induk..."
-                  className="flex-1 text-[14px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPageAktif(1);
+                  }}
+                  placeholder="Cari nama anak atau NISN..."
+                  leftIcon={<Search className="size-[17px]" />}
                 />
               </div>
 
-              <select
-                value={selectedKelasFilter}
-                onChange={(e) => setSelectedKelasFilter(e.target.value)}
-                className="h-[42px] px-[14px] rounded-[12px] border border-[#E5E7EA] bg-white text-[14px] font-medium text-[#1E2235]"
-              >
-                <option value="Semua">Semua Kelas ({anakList.length})</option>
-                {kelasOptions.map((k) => (
-                  <option key={k} value={k}>
-                    {k} ({anakList.filter((a) => a.kelas === k).length})
-                  </option>
-                ))}
-              </select>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-[10px] w-full lg:w-auto">
+                <div className="w-full lg:w-[195px]">
+                  <NativeSelect
+                    value={selectedKelasFilter}
+                    onChange={(e) => {
+                      setSelectedKelasFilter(e.target.value);
+                      setPageAktif(1);
+                    }}
+                  >
+                    <option value="Semua">Semua Kelas ({anakList.length})</option>
+                    {kelasOptions.map((k) => (
+                      <option key={k} value={k}>
+                        {k} ({anakList.filter((a) => a.kelas === k).length})
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+
+                <div className="w-full lg:w-[255px]">
+                  <NativeSelect
+                    value={selectedRaporFilter}
+                    onChange={(e) => {
+                      setSelectedRaporFilter(
+                        e.target.value as typeof selectedRaporFilter
+                      );
+                      setPageAktif(1);
+                    }}
+                  >
+                    <option value="Semua">
+                      Semua Status Rapor ({kelasScopedAnak.length})
+                    </option>
+                    <option value="siap">
+                      Siap Diunduh / Disetujui ({siapUnduhCount})
+                    </option>
+                    <option value="draf_proses">
+                      Masih Draf / Proses ({drafProsesCount})
+                    </option>
+                    <option value="Diajukan">
+                      ↳ Menunggu Kepsek ({menungguKepsekCount})
+                    </option>
+                    <option value="Draf">↳ Draf Guru ({drafGuruCount})</option>
+                    <option value="Belum">
+                      ↳ Belum Disusun ({belumDisusunCount})
+                    </option>
+                  </NativeSelect>
+                </div>
+
+                {hasActiveFilter ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearch("");
+                      setSelectedKelasFilter("Semua");
+                      setSelectedRaporFilter("Semua");
+                      setPageAktif(1);
+                    }}
+                    className="sm:col-span-2 lg:w-auto text-[#6B7085] hover:text-[#1E2235]"
+                  >
+                    <X className="size-[14px]" />
+                    <span>Reset Filter</span>
+                  </Button>
+                ) : null}
+              </div>
             </div>
 
             {/* Tabel Data Anak Semester Aktif */}
-            <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
+            <Card className="p-0 gap-0 overflow-hidden">
               {filtered.length === 0 ? (
                 <div className="py-[56px] px-[24px] text-center flex flex-col items-center gap-[8px]">
                   <p className="text-[16px] font-semibold text-[#1E2235]">
-                    {search.trim()
-                      ? "Data anak tidak ditemukan"
+                    {hasActiveFilter
+                      ? "Tidak ada data anak yang sesuai filter"
                       : "Belum ada data anak terdaftar"}
                   </p>
                   <p className="text-[14px] text-[#6B7085]">
-                    {search.trim()
-                      ? "Coba periksa ejaan atau cari dengan nomor induk."
+                    {hasActiveFilter
+                      ? "Ubah pilihan filter status rapor/kelas atau periksa kata kunci pencarian."
                       : 'Klik tombol "Tambah Anak" atau "Impor Excel" di kanan atas untuk mendaftarkan siswa ke Supabase.'}
                   </p>
+                  {hasActiveFilter ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-1"
+                      onClick={() => {
+                        setSearch("");
+                        setSelectedKelasFilter("Semua");
+                        setSelectedRaporFilter("Semua");
+                      }}
+                    >
+                      Tampilkan Semua Siswa
+                    </Button>
+                  ) : null}
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
-                      <th className="py-[12px] px-[20px]">No. Induk</th>
-                      <th className="py-[12px] px-[16px]">Nama Anak</th>
-                      <th className="py-[12px] px-[16px]">Jenis Kelamin</th>
-                      <th className="py-[12px] px-[16px]">Tanggal Lahir</th>
-                      <th className="py-[12px] px-[16px]">Kelas</th>
-                      <th className="py-[12px] px-[16px]">Orang Tua</th>
-                      <th className="py-[12px] px-[16px]">Rapor</th>
-                      <th className="py-[12px] px-[20px] text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-                    {filtered.map((anak) => {
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>NISN</TableHead>
+                        <TableHead>Nama Anak</TableHead>
+                        <TableHead>JK &amp; TTL</TableHead>
+                        <TableHead>Kelas</TableHead>
+                        <TableHead>Orang Tua</TableHead>
+                        <TableHead>Status Rapor</TableHead>
+                        <TableHead className="text-right">Aksi</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {paginatedAktif.map((anak) => {
                       const genderLabel = normalizeJenisKelamin(anak.jenisKelamin);
+                      const raporBadge = getOperatorRaporBadge(anak.statusRapor);
+                      const isRaporReady = anak.statusRapor === "Disetujui";
                       return (
-                        <tr key={anak.id} className="hover:bg-[#F7F8FA]/60">
-                          <td className="py-[14px] px-[20px] font-mono text-[13px] text-[#646464]">
+                        <TableRow key={anak.id}>
+                          <TableCell className="font-mono text-[13px] text-[#646464]">
                             {anak.nomorInduk}
-                          </td>
-                          <td className="py-[14px] px-[16px] font-semibold text-[#1E2235]">
-                            {anak.namaAnak}
-                          </td>
-                          <td className="py-[14px] px-[16px] text-[#1E2235] font-medium">
-                            {genderLabel}
-                          </td>
-                          <td className="py-[14px] px-[16px] text-[#646464]">
-                            {anak.tanggalLahir}
-                          </td>
-                          <td className="py-[14px] px-[16px] text-[#646464]">
+                          </TableCell>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => setDetailAnak(anak)}
+                              className="text-left group cursor-pointer"
+                            >
+                              <div className="font-semibold text-[#1E2235] group-hover:text-[#4E61F6] group-hover:underline">
+                                {anak.namaAnak}
+                              </div>
+                              {anak.namaPanggilan ? (
+                                <div className="text-[12px] text-[#6B7085]">
+                                  Panggilan: {anak.namaPanggilan}
+                                </div>
+                              ) : null}
+                            </button>
+                          </TableCell>
+                          <TableCell>
+                            <div className="text-[#1E2235] font-medium">
+                              {genderLabel}
+                            </div>
+                            <div className="text-[12px] text-[#6B7085]">
+                              {anak.tempatLahir
+                                ? `${anak.tempatLahir}, ${anak.tanggalLahir}`
+                                : anak.tanggalLahir}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-[#646464]">
                             {anak.kelas}
-                          </td>
-                          <td className="py-[14px] px-[16px] text-[#646464]">
+                          </TableCell>
+                          <TableCell className="text-[#646464]">
                             <div>{anak.namaOrangTua}</div>
                             {anak.noTeleponOrtu && anak.noTeleponOrtu !== "-" ? (
                               <div className="text-[12px] text-[#6B7085]">
                                 {anak.noTeleponOrtu}
                               </div>
                             ) : null}
-                          </td>
-                          <td className="py-[14px] px-[16px]">
-                            {anak.statusRapor === "Disetujui" ? (
-                              <Link
-                                href={`/rapor/${anak.id}/pdf?from=operator`}
-                                className="h-[26px] px-[10px] rounded-[8px] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center hover:underline"
-                              >
-                                Unduh PDF
-                              </Link>
-                            ) : (
-                              <span className="h-[26px] px-[10px] rounded-[8px] bg-[#F7F8FA] text-[#6B7085] text-[12px] font-semibold inline-flex items-center">
-                                {anak.statusRapor}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-[14px] px-[20px] text-right">
-                            <div className="inline-flex items-center gap-[6px]">
-                              <button
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={raporBadge.variant}
+                              className="rounded-[8px] px-[10px] py-1"
+                            >
+                              {raporBadge.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center gap-[5px]">
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setDetailAnak(anak)}
+                                title={`Lihat biodata lengkap ${anak.namaAnak}`}
+                                className="h-[30px] px-2.5 text-[12px]"
+                              >
+                                <Eye className="size-[13px]" />
+                                <span>Detail</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
                                 onClick={() =>
                                   setPortofolioTarget({
                                     anak: {
@@ -902,61 +1257,95 @@ export default function OperatorDataAnakPage() {
                                   })
                                 }
                                 title={`Lihat Hasil Karya & QR Portofolio ${anak.namaAnak}`}
-                                className="h-[30px] px-[10px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[5px] cursor-pointer"
+                                className="h-[30px] px-2.5 text-[12px] border border-[#4E61F6]/30"
                               >
                                 <ImageIcon className="size-[13px]" />
                                 <span>Karya ({karyaCounts[anak.id] ?? 0})</span>
-                              </button>
-                              <Link
-                                href={`/rapor/${anak.id}/pdf?from=operator`}
-                                title={`Pratinjau PDF Rapor ${anak.namaAnak}`}
-                                className="h-[30px] px-[9px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[4px]"
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                asChild
+                                className={
+                                  isRaporReady
+                                    ? "h-[30px] px-2.5 text-[12px] border-[#1A7F4B]/45 bg-[#E7F6EE]/40 text-[#1A7F4B] hover:bg-[#E7F6EE] hover:text-[#15683D]"
+                                    : "h-[30px] px-2.5 text-[12px]"
+                                }
                               >
-                                <FileText className="size-[13px]" />
-                                <span>PDF</span>
-                              </Link>
-                              <button
+                                <Link
+                                  href={`/rapor/${anak.id}/pdf?from=operator`}
+                                  title={
+                                    isRaporReady
+                                      ? `Unduh PDF Rapor Resmi ${anak.namaAnak}`
+                                      : `Pratinjau Draf Rapor ${anak.namaAnak}`
+                                  }
+                                >
+                                  {isRaporReady ? (
+                                    <Download className="size-[13px]" />
+                                  ) : (
+                                    <FileText className="size-[13px]" />
+                                  )}
+                                  <span>
+                                    {isRaporReady ? "Unduh PDF" : "Draf PDF"}
+                                  </span>
+                                </Link>
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon"
                                 onClick={() => openEditModal(anak)}
                                 aria-label={`Ubah ${anak.namaAnak}`}
-                                className="p-[6px] text-[#6B7085] hover:text-[#4E61F6] cursor-pointer"
+                                className="size-8 text-[#6B7085] hover:text-[#4E61F6]"
                               >
                                 <Pencil className="size-[15px]" />
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon"
                                 onClick={() => setDeleteTarget(anak)}
                                 aria-label={`Hapus ${anak.namaAnak}`}
-                                className="p-[6px] text-[#6B7085] hover:text-[#EE443F] cursor-pointer"
+                                className="size-8 text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F]"
                               >
                                 <Trash2 className="size-[16px]" />
-                              </button>
+                              </Button>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
+                <TablePaginationBar
+                  totalItems={filtered.length}
+                  currentPage={safePageAktif}
+                  pageSize={pageSizeAktif}
+                  onPageChange={setPageAktif}
+                  onPageSizeChange={setPageSizeAktif}
+                  itemLabel="siswa"
+                />
+              </>
               )}
-            </section>
+            </Card>
           </>
         ) : (
           <>
             {/* Panel Filter Terstruktur Khusus Riwayat Semester Terdahulu */}
-            <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[18px] flex flex-col gap-[14px]">
+            <Card className="p-[18px] gap-[14px]">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-[12px]">
                 <div className="flex flex-col gap-[6px]">
                   <label className="text-[12px] font-semibold text-[#6B7085]">
                     1. Pilih Periode Semester Terdahulu
                   </label>
-                  <select
+                  <NativeSelect
                     value={selectedPastPeriodeId ?? ""}
                     onChange={(e) => {
                       const nextId = Number(e.target.value);
+                      setPageHistory(1);
                       if (nextId) reloadHistoryForPeriode(nextId);
                     }}
-                    className="h-[42px] px-[12px] rounded-[10px] border-[1.5px] border-[#4E61F6]/40 bg-[#EEF0FE]/30 text-[13px] font-semibold text-[#1E2235]"
+                    className="border-[#4E61F6]/40 bg-[#EEF0FE]/30 font-semibold"
                   >
                     {pastPeriods.length === 0 ? (
                       <option value="">Belum ada periode selesai</option>
@@ -968,17 +1357,19 @@ export default function OperatorDataAnakPage() {
                         </option>
                       ))
                     )}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="flex flex-col gap-[6px]">
                   <label className="text-[12px] font-semibold text-[#6B7085]">
                     2. Filter Kelas
                   </label>
-                  <select
+                  <NativeSelect
                     value={historyKelasFilter}
-                    onChange={(e) => setHistoryKelasFilter(e.target.value)}
-                    className="h-[42px] px-[12px] rounded-[10px] border border-[#E5E7EA] bg-white text-[13px] font-medium text-[#1E2235]"
+                    onChange={(e) => {
+                      setHistoryKelasFilter(e.target.value);
+                      setPageHistory(1);
+                    }}
                   >
                     <option value="Semua">Semua Kelas</option>
                     {kelasOptions.map((k) => (
@@ -986,40 +1377,43 @@ export default function OperatorDataAnakPage() {
                         {k}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="flex flex-col gap-[6px]">
                   <label className="text-[12px] font-semibold text-[#6B7085]">
                     3. Status Rapor Arsip
                   </label>
-                  <select
+                  <NativeSelect
                     value={historyStatusFilter}
-                    onChange={(e) => setHistoryStatusFilter(e.target.value)}
-                    className="h-[42px] px-[12px] rounded-[10px] border border-[#E5E7EA] bg-white text-[13px] font-medium text-[#1E2235]"
+                    onChange={(e) => {
+                      setHistoryStatusFilter(e.target.value);
+                      setPageHistory(1);
+                    }}
                   >
                     <option value="Semua">Semua Status</option>
                     <option value="Disetujui">Disetujui</option>
                     <option value="Diajukan">Diajukan</option>
                     <option value="Draf">Draf</option>
                     <option value="Belum">Belum Ada Rapor</option>
-                  </select>
+                  </NativeSelect>
                 </div>
 
                 <div className="flex flex-col gap-[6px]">
                   <label className="text-[12px] font-semibold text-[#6B7085]">
                     4. Cari Siswa di Periode Ini
                   </label>
-                  <div className="h-[42px] flex items-center gap-[8px] rounded-[10px] border border-[#E5E7EA] bg-white px-[12px]">
-                    <img src="/icons/search.svg" alt="" width={16} height={16} />
-                    <input
-                      type="text"
-                      value={historySearch}
-                      onChange={(e) => setHistorySearch(e.target.value)}
-                      placeholder="Nama atau nomor induk..."
-                      className="flex-1 min-w-0 text-[13px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-                    />
-                  </div>
+                  <Input
+                    type="text"
+                    value={historySearch}
+                    onChange={(e) => {
+                      setHistorySearch(e.target.value);
+                      setPageHistory(1);
+                    }}
+                    placeholder="Nama atau NISN..."
+                    leftIcon={<Search className="size-[16px]" />}
+                    className="h-10 text-[13px]"
+                  />
                 </div>
               </div>
 
@@ -1039,7 +1433,7 @@ export default function OperatorDataAnakPage() {
                   </span>
                 </div>
               ) : null}
-            </section>
+            </Card>
 
             {/* 4 Kartu Ringkasan Periode Terpilih */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-[12px]">
@@ -1065,20 +1459,20 @@ export default function OperatorDataAnakPage() {
                   accent: "text-[#1E2235]",
                 },
               ].map((s) => (
-                <div
+                <Card
                   key={s.label}
-                  className="bg-white border border-[#E6E8EE] rounded-[14px] px-[16px] py-[14px] flex flex-col gap-[4px]"
+                  className="rounded-[14px] px-[16px] py-[14px] gap-[4px]"
                 >
                   <span className="text-[12px] text-[#6B7085]">{s.label}</span>
                   <span className={`text-[22px] font-bold ${s.accent}`}>
                     {s.value}
                   </span>
-                </div>
+                </Card>
               ))}
             </div>
 
             {/* Tabel Riwayat Semester Terdahulu */}
-            <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
+            <Card className="p-0 gap-0 overflow-hidden">
               {isLoadingHistory ? (
                 <div className="py-[56px] px-[24px] text-center text-[14px] text-[#6B7085]">
                   Memuat riwayat semester dari database Supabase...
@@ -1093,8 +1487,9 @@ export default function OperatorDataAnakPage() {
                     rapi. Rekaman otomatis muncul setelah siswa memiliki rapor/kegiatan
                     pada periode tersebut, atau Anda dapat mencatat arsip semester sebelumnya.
                   </p>
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => {
                       if (selectedPastPeriode) {
                         setArchiveTahun(selectedPastPeriode.tahunAjaran);
@@ -1105,76 +1500,80 @@ export default function OperatorDataAnakPage() {
                       setArchiveError("");
                       setShowArchiveModal(true);
                     }}
-                    className="mt-[4px] h-[38px] px-[16px] rounded-[10px] bg-[#4E61F6] text-white text-[13px] font-semibold hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
+                    className="mt-[4px]"
                   >
                     <Archive className="size-[15px]" />
                     <span>Arsipkan Data Siswa ke Periode Ini</span>
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
-                      <th className="py-[12px] px-[20px]">No. Induk</th>
-                      <th className="py-[12px] px-[16px]">Nama Anak</th>
-                      <th className="py-[12px] px-[16px]">Jenis Kelamin</th>
-                      <th className="py-[12px] px-[16px]">Kelas &amp; Guru Mengajar</th>
-                      <th className="py-[12px] px-[16px]">Rekam Aktivitas</th>
-                      <th className="py-[12px] px-[16px]">Status Rapor Arsip</th>
-                      <th className="py-[12px] px-[20px] text-right">
-                        Aksi Data Terdahulu
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
-                    {filteredHistory.map((row) => (
-                      <tr key={`${row.idPeriode}-${row.idAnak}`} className="hover:bg-[#F7F8FA]/60">
-                        <td className="py-[14px] px-[20px] font-mono text-[13px] text-[#646464]">
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>NISN</TableHead>
+                        <TableHead>Nama Anak</TableHead>
+                        <TableHead>Jenis Kelamin</TableHead>
+                        <TableHead>Kelas &amp; Guru Mengajar</TableHead>
+                        <TableHead>Rekam Aktivitas</TableHead>
+                        <TableHead>Status Rapor Arsip</TableHead>
+                        <TableHead className="text-right">
+                          Aksi Data Terdahulu
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {paginatedHistory.map((row) => (
+                      <TableRow key={`${row.idPeriode}-${row.idAnak}`}>
+                        <TableCell className="font-mono text-[13px] text-[#646464]">
                           {row.nomorInduk}
-                        </td>
-                        <td className="py-[14px] px-[16px]">
+                        </TableCell>
+                        <TableCell>
                           <p className="font-semibold text-[#1E2235]">
                             {row.namaAnak}
                           </p>
                           <p className="text-[12px] text-[#6B7085]">
                             Ortu: {row.namaOrangTua}
                           </p>
-                        </td>
-                        <td className="py-[14px] px-[16px] text-[#1E2235] font-medium">
+                        </TableCell>
+                        <TableCell className="text-[#1E2235] font-medium">
                           {normalizeJenisKelamin(row.jenisKelamin)}
-                        </td>
-                        <td className="py-[14px] px-[16px]">
+                        </TableCell>
+                        <TableCell>
                           <p className="font-medium text-[#1E2235]">{row.kelas}</p>
                           <p className="text-[12px] text-[#6B7085]">
                             {row.waliKelas}
                           </p>
-                        </td>
-                        <td className="py-[14px] px-[16px] text-[13px] text-[#646464]">
+                        </TableCell>
+                        <TableCell className="text-[13px] text-[#646464]">
                           {row.kegiatanCount} keg · {row.observasiCount} obs ·{" "}
                           {row.karyaCount} karya
-                        </td>
-                        <td className="py-[14px] px-[16px]">
-                          <span
-                            className={`h-[26px] px-[10px] rounded-[8px] text-[12px] font-semibold inline-flex items-center ${
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
                               row.statusRapor === "Disetujui"
-                                ? "bg-[#E7F6EE] text-[#2B8A44]"
+                                ? "success"
                                 : row.statusRapor === "Diajukan"
-                                  ? "bg-[#EEF0FE] text-[#4E61F6]"
-                                  : "bg-[#F7F8FA] text-[#6B7085]"
-                            }`}
+                                  ? "secondary"
+                                  : "muted"
+                            }
+                            className="rounded-[8px] px-[10px] py-1"
                           >
                             {row.statusRapor}
-                          </span>
+                          </Badge>
                           {row.tanggalDisetujui ? (
                             <p className="text-[11px] text-[#6B7085] mt-[2px]">
                               {row.tanggalDisetujui}
                             </p>
                           ) : null}
-                        </td>
-                        <td className="py-[14px] px-[20px] text-right">
+                        </TableCell>
+                        <TableCell className="text-right">
                           <div className="inline-flex items-center justify-end gap-[6px]">
-                            <button
+                            <Button
                               type="button"
+                              variant="secondary"
+                              size="sm"
                               onClick={() =>
                                 setPortofolioTarget({
                                   anak: {
@@ -1190,292 +1589,300 @@ export default function OperatorDataAnakPage() {
                                 })
                               }
                               title="Lihat Hasil Karya Semester Ini"
-                              className="h-[30px] px-[10px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/45 text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[5px] cursor-pointer"
+                              className="h-[30px] px-2.5 text-[12px] border border-[#4E61F6]/30"
                             >
                               <ImageIcon className="size-[13px]" />
                               <span>Karya ({row.karyaCount})</span>
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               onClick={() => setDetailHistoryRow(row)}
                               title="Lihat detail rekam jejak semester"
-                              className="h-[30px] px-[10px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
+                              className="h-[30px] px-2.5 text-[12px]"
                             >
                               <Eye className="size-[13px]" />
                               <span>Detail</span>
-                            </button>
-                            <Link
-                              href={`/rapor/${row.idAnak}/pdf?from=operator&periode=${row.idPeriode}`}
-                              title="Pratinjau & Cetak PDF Semester Ini"
-                              className="h-[30px] px-[10px] rounded-[8px] border border-[#4E61F6]/40 bg-[#EEF0FE]/40 text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[5px]"
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              asChild
+                              className="h-[30px] px-2.5 text-[12px] border border-[#4E61F6]/30"
                             >
-                              <FileText className="size-[13px]" />
-                              <span>PDF</span>
-                            </Link>
-                            <button
+                              <Link
+                                href={`/rapor/${row.idAnak}/pdf?from=operator&periode=${row.idPeriode}`}
+                                title="Pratinjau & Cetak PDF Semester Ini"
+                              >
+                                <FileText className="size-[13px]" />
+                                <span>PDF</span>
+                              </Link>
+                            </Button>
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon"
                               onClick={() => openEditHistoryModal(row)}
                               title="Ubah status/catatan arsip"
-                              className="p-[6px] rounded-[8px] text-[#6B7085] hover:bg-[#EEF0FE] hover:text-[#4E61F6] cursor-pointer"
+                              className="size-8 text-[#6B7085] hover:bg-[#EEF0FE] hover:text-[#4E61F6]"
                             >
                               <Pencil className="size-[14px]" />
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon"
                               onClick={() => setDeleteHistoryTarget(row)}
                               title="Hapus arsip rapor pada semester ini"
-                              className="p-[6px] rounded-[8px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                              className="size-8 text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F]"
                             >
                               <Trash2 className="size-[14px]" />
-                            </button>
+                            </Button>
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
+                <TablePaginationBar
+                  totalItems={filteredHistory.length}
+                  currentPage={safePageHistory}
+                  pageSize={pageSizeHistory}
+                  onPageChange={setPageHistory}
+                  onPageSizeChange={setPageSizeHistory}
+                  itemLabel="rekaman siswa"
+                />
+              </>
               )}
-            </section>
+            </Card>
           </>
         )}
       </div>
 
       {/* Modal Detail Rekam Jejak Semester Terdahulu */}
-      {detailHistoryRow ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setDetailHistoryRow(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[620px] max-h-[88dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[16px]"
-          >
-            <div className="flex items-start justify-between gap-[12px] border-b border-[#E6E8EE] pb-[12px]">
-              <div>
-                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#4E61F6]">
-                  Arsip Semester {detailHistoryRow.semester} ·{" "}
-                  {detailHistoryRow.tahunAjaran}
-                </p>
-                <h3 className="text-[19px] font-bold text-[#1E2235]">
-                  {detailHistoryRow.namaAnak} ({detailHistoryRow.nomorInduk})
-                </h3>
-                <p className="text-[13px] text-[#6B7085]">
-                  {normalizeJenisKelamin(detailHistoryRow.jenisKelamin)} ·{" "}
-                  {detailHistoryRow.kelas} · Guru Mengajar:{" "}
-                  {detailHistoryRow.waliKelas} · Status Rapor:{" "}
-                  <strong>{detailHistoryRow.statusRapor}</strong>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailHistoryRow(null)}
-                className="p-[6px] text-[#6B7085] hover:text-[#1E2235] cursor-pointer"
-              >
-                <X className="size-[18px]" />
-              </button>
-            </div>
+      <Dialog
+        open={Boolean(detailHistoryRow)}
+        onOpenChange={(open) => {
+          if (!open) setDetailHistoryRow(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[620px]">
+          <DialogHeader className="border-b border-[#E6E8EE] pb-[12px]">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#4E61F6]">
+              Arsip Semester {detailHistoryRow?.semester} ·{" "}
+              {detailHistoryRow?.tahunAjaran}
+            </p>
+            <DialogTitle className="text-[19px]">
+              {detailHistoryRow?.namaAnak} ({detailHistoryRow?.nomorInduk})
+            </DialogTitle>
+            <DialogDescription>
+              {detailHistoryRow
+                ? `${normalizeJenisKelamin(detailHistoryRow.jenisKelamin)} · ${detailHistoryRow.kelas} · Guru Mengajar: ${detailHistoryRow.waliKelas} · Status Rapor: `
+                : ""}
+              <strong>{detailHistoryRow?.statusRapor}</strong>
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="grid grid-cols-3 gap-[10px]">
-              {[
-                { label: "Kegiatan Diikuti", val: detailHistoryRow.kegiatanCount },
-                { label: "Catatan Observasi", val: detailHistoryRow.observasiCount },
-                { label: "Hasil Karya", val: detailHistoryRow.karyaCount },
-              ].map((x) => (
-                <div
-                  key={x.label}
-                  className="rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] p-[12px] text-center"
-                >
-                  <p className="text-[18px] font-bold text-[#1E2235]">{x.val}</p>
-                  <p className="text-[12px] text-[#6B7085]">{x.label}</p>
-                </div>
-              ))}
-            </div>
-
-            {detailHistoryRow.catatanKepala ? (
-              <div className="rounded-[12px] bg-[#FFF7E6] border border-[#FFAA00]/50 p-[12px] text-[13px] text-[#1E2235]">
-                <strong>Catatan Kepala PAUD / Arsip:</strong>{" "}
-                {detailHistoryRow.catatanKepala}
-              </div>
-            ) : null}
-
-            <div className="flex flex-col gap-[10px]">
-              <h4 className="text-[14px] font-bold text-[#1E2235]">
-                Narasi Perkembangan Tercatat ({detailHistoryRow.detailAspek.length}{" "}
-                Aspek)
-              </h4>
-              {detailHistoryRow.detailAspek.length === 0 ? (
-                <p className="text-[13px] text-[#6B7085] italic">
-                  Belum ada rincian narasi per aspek yang tersimpan pada periode ini.
-                </p>
-              ) : (
-                detailHistoryRow.detailAspek.map((d) => (
+          {detailHistoryRow ? (
+            <>
+              <div className="grid grid-cols-3 gap-2 sm:gap-[10px]">
+                {[
+                  { label: "Kegiatan Diikuti", val: detailHistoryRow.kegiatanCount },
+                  { label: "Catatan Observasi", val: detailHistoryRow.observasiCount },
+                  { label: "Hasil Karya", val: detailHistoryRow.karyaCount },
+                ].map((x) => (
                   <div
-                    key={d.aspek}
-                    className="rounded-[12px] border border-[#E6E8EE] p-[12px] flex flex-col gap-[4px]"
+                    key={x.label}
+                    className="rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] p-2.5 sm:p-[12px] text-center"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-semibold text-[#1E2235]">
-                        {d.aspek}
-                      </span>
-                      <span className="px-[8px] py-[2px] rounded-[6px] bg-[#EEF0FE] text-[#4E61F6] text-[11px] font-semibold">
-                        {d.capaian}
-                      </span>
-                    </div>
-                    <p className="text-[13px] leading-[20px] text-[#646464]">
-                      {d.narasi}
-                    </p>
+                    <p className="text-[16px] sm:text-[18px] font-bold text-[#1E2235]">{x.val}</p>
+                    <p className="text-[11px] sm:text-[12px] text-[#6B7085] leading-snug">{x.label}</p>
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
 
-            <div className="flex justify-end gap-[10px] pt-[8px] border-t border-[#E6E8EE]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDetailHistoryRow(null)}
-              >
-                Tutup
-              </Button>
-              <Link
-                href={`/rapor/${detailHistoryRow.idAnak}/pdf?from=operator&periode=${detailHistoryRow.idPeriode}`}
-                className="h-[44px] px-[18px] rounded-[12px] bg-[#4E61F6] text-white text-[14px] font-semibold hover:bg-[#3D50E0] inline-flex items-center gap-[8px]"
-              >
-                <FileText className="size-[16px]" />
-                <span>Buka &amp; Cetak PDF Rapor</span>
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : null}
+              {detailHistoryRow.catatanKepala ? (
+                <Alert variant="warning" className="py-3 px-4">
+                  <AlertDescription className="text-[13px] text-[#1E2235]">
+                    <strong>Catatan Kepala PAUD / Arsip:</strong>{" "}
+                    {detailHistoryRow.catatanKepala}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              <div className="flex flex-col gap-[10px]">
+                <h4 className="text-[14px] font-bold text-[#1E2235]">
+                  Narasi Perkembangan Tercatat ({detailHistoryRow.detailAspek.length}{" "}
+                  Aspek)
+                </h4>
+                {detailHistoryRow.detailAspek.length === 0 ? (
+                  <p className="text-[13px] text-[#6B7085] italic">
+                    Belum ada rincian narasi per aspek yang tersimpan pada periode ini.
+                  </p>
+                ) : (
+                  detailHistoryRow.detailAspek.map((d) => (
+                    <div
+                      key={d.aspek}
+                      className="rounded-[12px] border border-[#E6E8EE] p-[12px] flex flex-col gap-[4px]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[13px] font-semibold text-[#1E2235]">
+                          {d.aspek}
+                        </span>
+                        <Badge variant="secondary" className="rounded-[6px] px-2 py-0.5 text-[11px]">
+                          {d.capaian}
+                        </Badge>
+                      </div>
+                      <p className="text-[13px] leading-[20px] text-[#646464]">
+                        {d.narasi}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <DialogFooter className="border-t border-[#E6E8EE] pt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="default"
+                  onClick={() => setDetailHistoryRow(null)}
+                >
+                  Tutup
+                </Button>
+                <Button size="default" asChild>
+                  <Link
+                    href={`/rapor/${detailHistoryRow.idAnak}/pdf?from=operator&periode=${detailHistoryRow.idPeriode}`}
+                  >
+                    <FileText className="size-[16px]" />
+                    <span>Buka &amp; Cetak PDF Rapor</span>
+                  </Link>
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Ubah Status & Catatan Arsip Semester Terdahulu */}
-      {editingHistoryRow ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setEditingHistoryRow(null)}
-        >
-          <form
-            onSubmit={handleSaveHistoryEdit}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Ubah Arsip Rapor · {editingHistoryRow.namaAnak}
-            </h3>
-            <p className="text-[13px] text-[#6B7085]">
-              Periode: Semester {editingHistoryRow.semester} ·{" "}
-              {editingHistoryRow.tahunAjaran}
-            </p>
+      <Dialog
+        open={Boolean(editingHistoryRow)}
+        onOpenChange={(open) => {
+          if (!open) setEditingHistoryRow(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>
+              Ubah Arsip Rapor · {editingHistoryRow?.namaAnak}
+            </DialogTitle>
+            <DialogDescription>
+              Periode: Semester {editingHistoryRow?.semester} ·{" "}
+              {editingHistoryRow?.tahunAjaran}
+            </DialogDescription>
+          </DialogHeader>
 
+          <form onSubmit={handleSaveHistoryEdit} className="flex flex-col gap-[14px]">
             <div className="flex flex-col gap-[6px]">
               <label className="text-[15px] font-medium text-[#131927]">
                 Status Dokumen Rapor Arsip
               </label>
-              <select
+              <NativeSelect
                 value={histStatusDraft}
                 onChange={(e) =>
                   setHistStatusDraft(
                     e.target.value as "draf" | "diajukan" | "disetujui"
                   )
                 }
-                className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                className="h-[46px] text-[15px]"
               >
                 <option value="disetujui">Disetujui Resmi</option>
                 <option value="diajukan">Diajukan</option>
                 <option value="draf">Draf</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div className="flex flex-col gap-[6px]">
               <label className="text-[15px] font-medium text-[#131927]">
                 Catatan Arsip / Kepala PAUD (Opsional)
               </label>
-              <textarea
+              <Textarea
                 rows={3}
                 value={histCatatanDraft}
                 onChange={(e) => setHistCatatanDraft(e.target.value)}
                 placeholder="Contoh: Rapor fisik telah diserahkan kepada orang tua"
-                className="w-full rounded-[12px] border-[1.5px] border-[#E5E7EA] p-[12px] text-[14px] text-[#131927] focus:border-[#4E61F6] focus:outline-none"
               />
             </div>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setEditingHistoryRow(null)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSavingHistEdit}>
+              <Button type="submit" size="default" disabled={isSavingHistEdit}>
                 {isSavingHistEdit ? "Menyimpan..." : "Simpan Arsip"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Hapus Arsip Rapor pada Periode Terdahulu */}
-      {deleteHistoryTarget ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setDeleteHistoryTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[420px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[12px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Hapus Arsip Rapor Periode Ini?
-            </h3>
-            <p className="text-[14px] text-[#6B7085]">
-              Arsip rapor <strong>{deleteHistoryTarget.namaAnak}</strong> pada
-              Semester {deleteHistoryTarget.semester} ({deleteHistoryTarget.tahunAjaran})
+      <Dialog
+        open={Boolean(deleteHistoryTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteHistoryTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Hapus Arsip Rapor Periode Ini?</DialogTitle>
+            <DialogDescription>
+              Arsip rapor <strong>{deleteHistoryTarget?.namaAnak}</strong> pada
+              Semester {deleteHistoryTarget?.semester} ({deleteHistoryTarget?.tahunAjaran})
               akan dihapus tanpa menghapus profil utama siswa.
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDeleteHistoryTarget(null)}
-              >
-                Batal
-              </Button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteHistory}
-                className="h-[42px] px-[16px] rounded-[12px] bg-[#EE443F] text-white text-[14px] font-semibold cursor-pointer"
-              >
-                Ya, Hapus Arsip
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setDeleteHistoryTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="default"
+              onClick={handleConfirmDeleteHistory}
+            >
+              Ya, Hapus Arsip
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Catat / Arsipkan Periode Semester Terdahulu */}
-      {showArchiveModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowArchiveModal(false)}
-        >
-          <form
-            onSubmit={handleCreateArchivePeriode}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[500px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
+      <Dialog open={showArchiveModal} onOpenChange={setShowArchiveModal}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>
               Catat / Arsipkan Riwayat Semester Terdahulu
-            </h3>
-            <p className="text-[13px] text-[#6B7085]">
+            </DialogTitle>
+            <DialogDescription>
               Gunakan fitur ini untuk merekam arsip rapor semester yang telah lewat
               ke database Supabase agar dapat difilter dan diunduh ke Excel kapan saja.
-            </p>
+            </DialogDescription>
+          </DialogHeader>
 
+          <form onSubmit={handleCreateArchivePeriode} className="flex flex-col gap-[14px]">
             {archiveError ? (
               <Alert title="Gagal menyimpan arsip" description={archiveError} />
             ) : null}
@@ -1491,16 +1898,16 @@ export default function OperatorDataAnakPage() {
                 <label className="text-[15px] font-medium leading-[22px] text-[#131927]">
                   Semester
                 </label>
-                <select
+                <NativeSelect
                   value={archiveSemester}
                   onChange={(e) =>
                     setArchiveSemester(e.target.value as "1" | "2")
                   }
-                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                  className="h-[46px] text-[15px]"
                 >
                   <option value="1">Semester 1 (Ganjil)</option>
                   <option value="2">Semester 2 (Genap)</option>
-                </select>
+                </NativeSelect>
               </div>
             </div>
 
@@ -1520,60 +1927,69 @@ export default function OperatorDataAnakPage() {
               />
             </div>
 
-            <label className="rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] p-[12px] flex items-start gap-[10px] cursor-pointer">
-              <input
-                type="checkbox"
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setArchiveCopyStudents((v) => !v)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setArchiveCopyStudents((v) => !v);
+                }
+              }}
+              className="rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] p-[12px] flex items-start gap-[10px] cursor-pointer"
+            >
+              <Checkbox
                 checked={archiveCopyStudents}
-                onChange={(e) => setArchiveCopyStudents(e.target.checked)}
-                className="mt-[3px] size-[16px] accent-[#4E61F6]"
+                onCheckedChange={(val) => setArchiveCopyStudents(val === true)}
+                onClick={(e) => e.stopPropagation()}
+                className="mt-[2px]"
               />
               <span className="text-[13px] leading-[19px] text-[#1E2235]">
                 Sertakan salinan arsip rapor untuk siswa terdaftar ke periode ini
                 (menggunakan templat narasi kurikulum di database).
               </span>
-            </label>
+            </div>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowArchiveModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isCreatingArchive}>
+              <Button type="submit" size="default" disabled={isCreatingArchive}>
                 {isCreatingArchive ? "Menyimpan..." : "Simpan Arsip Semester"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {/* Modal Tambah / Ubah Data Anak (Semester Aktif) */}
-      {showFormModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowFormModal(false)}
-        >
-          <form
-            onSubmit={handleSubmitAnak}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
+      {/* Modal Tambah / Ubah Data Anak (Semester Aktif — Keterangan Diri Anak) */}
+      <Dialog open={showFormModal} onOpenChange={setShowFormModal}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>
               {editingAnak ? "Ubah Data Anak" : "Tambah Data Anak"}
-            </h3>
+            </DialogTitle>
+            <DialogDescription>
+              Lengkapi keterangan diri anak didik dan data orang tua/wali sesuai format rapor.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmitAnak} className="flex flex-col gap-[14px]">
             {formError ? (
-              <p className="rounded-[10px] bg-[#FDECEC] px-[12px] py-[8px] text-[13px] font-medium text-[#EE443F]">
-                {formError}
-              </p>
+              <Alert title="Data belum lengkap" description={formError} />
             ) : null}
 
+            {/* Baris 1: NISN & Kelas */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
               <Input
-                label="Nomor Induk / NIK"
-                placeholder="Contoh: 2026001"
+                label="NISN"
+                placeholder="Contoh: 0192837465"
                 value={nomorInduk}
                 onChange={(e) => setNomorInduk(e.target.value)}
               />
@@ -1581,43 +1997,44 @@ export default function OperatorDataAnakPage() {
                 <label className="text-[15px] font-medium text-[#131927]">
                   Kelas
                 </label>
-                <select
+                <NativeSelect
                   value={kelas}
                   onChange={(e) => setKelas(e.target.value)}
-                  className="h-[48px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                  className="h-[48px] text-[15px]"
                 >
                   {kelasOptions.map((k) => (
                     <option key={k} value={k}>
                       {k}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
             </div>
 
-            <Input
-              label="Nama Lengkap Anak"
-              placeholder="Contoh: Fawaz Pratama"
-              value={namaAnak}
-              onChange={(e) => setNamaAnak(e.target.value)}
-            />
-
+            {/* Baris 2: Nama Lengkap & Nama Panggilan */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
-              <div className="flex flex-col gap-[6px]">
-                <label className="text-[15px] font-medium text-[#131927]">
-                  Jenis Kelamin
-                </label>
-                <select
-                  value={jenisKelamin}
-                  onChange={(e) =>
-                    setJenisKelamin(e.target.value as JenisKelaminLabel)
-                  }
-                  className="h-[48px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
-                >
-                  <option value="Laki-Laki">Laki-Laki</option>
-                  <option value="Perempuan">Perempuan</option>
-                </select>
-              </div>
+              <Input
+                label="Nama Lengkap Anak"
+                placeholder="Contoh: Salsabilla Khalifa Faunie"
+                value={namaAnak}
+                onChange={(e) => setNamaAnak(e.target.value)}
+              />
+              <Input
+                label="Nama Panggilan"
+                placeholder="Contoh: Salsa"
+                value={namaPanggilan}
+                onChange={(e) => setNamaPanggilan(e.target.value)}
+              />
+            </div>
+
+            {/* Baris 3: Tempat Lahir & Tanggal Lahir (Terpisah + Calendar Picker) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Tempat Lahir"
+                placeholder="Contoh: Jakarta"
+                value={tempatLahir}
+                onChange={(e) => setTempatLahir(e.target.value)}
+              />
               <Input
                 label="Tanggal Lahir"
                 type="date"
@@ -1627,10 +2044,54 @@ export default function OperatorDataAnakPage() {
               />
             </div>
 
+            {/* Baris 4: Jenis Kelamin, Agama & Anak ke */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-[12px]">
+              <div className="flex flex-col gap-[6px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Jenis Kelamin
+                </label>
+                <NativeSelect
+                  value={jenisKelamin}
+                  onChange={(e) =>
+                    setJenisKelamin(e.target.value as JenisKelaminLabel)
+                  }
+                  className="h-[48px] text-[15px]"
+                >
+                  <option value="Laki-Laki">Laki-Laki</option>
+                  <option value="Perempuan">Perempuan</option>
+                </NativeSelect>
+              </div>
+
+              <div className="flex flex-col gap-[6px]">
+                <label className="text-[15px] font-medium text-[#131927]">
+                  Agama
+                </label>
+                <NativeSelect
+                  value={agama}
+                  onChange={(e) => setAgama(e.target.value as AgamaOption)}
+                  className="h-[48px] text-[15px]"
+                >
+                  {AGAMA_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+
+              <Input
+                label="Anak ke"
+                placeholder="Contoh: 1 (Satu)"
+                value={anakKe}
+                onChange={(e) => setAnakKe(e.target.value)}
+              />
+            </div>
+
+            {/* Baris 5: Nama Orang Tua / Wali & No. Telepon */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
               <Input
                 label="Nama Orang Tua / Wali"
-                placeholder="Contoh: Ibu Mariyana"
+                placeholder="Contoh: Rendra Kurniawan / Retno Wulansari"
                 value={namaOrangTua}
                 onChange={(e) => setNamaOrangTua(e.target.value)}
               />
@@ -1642,187 +2103,248 @@ export default function OperatorDataAnakPage() {
               />
             </div>
 
-            <Input
-              label="Alamat / Catatan Khusus (Opsional)"
-              placeholder="Contoh: RW 06 RT 02"
-              value={alamat}
-              onChange={(e) => setAlamat(e.target.value)}
-            />
+            {/* Baris 6: Pekerjaan Orang Tua / Wali (Ayah & Ibu) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+              <Input
+                label="Pekerjaan Ayah"
+                placeholder="Contoh: Karyawan Swasta"
+                value={pekerjaanAyah}
+                onChange={(e) => setPekerjaanAyah(e.target.value)}
+              />
+              <Input
+                label="Pekerjaan Ibu"
+                placeholder="Contoh: Ibu Rumah Tangga"
+                value={pekerjaanIbu}
+                onChange={(e) => setPekerjaanIbu(e.target.value)}
+              />
+            </div>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            {/* Baris 7: Alamat Lengkap Orang Tua / Wali (Free Text Deskripsi) */}
+            <div className="flex flex-col gap-[6px]">
+              <label
+                htmlFor="input-alamat-ortu"
+                className="text-[15px] font-medium text-[#131927]"
+              >
+                Alamat Orang Tua / Wali
+              </label>
+              <p className="text-[12px] leading-[17px] text-[#4E61F6] bg-[#EEF0FE]/70 border border-[#DCE2FE] rounded-[10px] px-[10px] py-[7px]">
+                Isi alamat orang tua/wali secara lengkap meliputi{" "}
+                <strong>Jalan, RT/RW, Kelurahan, Kecamatan, Kabupaten/Kota, dan Provinsi</strong>.
+              </p>
+              <Textarea
+                id="input-alamat-ortu"
+                rows={3}
+                placeholder="Contoh: Jl. Jati V D No. 1 RT 007/006, Kel. Sungai Bambu, Kec. Tanjung Priok, Kota Administrasi Jakarta Utara, DKI Jakarta"
+                value={alamat}
+                onChange={(e) => setAlamat(e.target.value)}
+              />
+            </div>
+
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowFormModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSaving}>
+              <Button type="submit" size="default" disabled={isSaving}>
                 {isSaving ? "Menyimpan..." : "Simpan Data"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Impor Excel (.xlsx / .csv) + Unduh Template */}
-      {showImportModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowImportModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[540px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <div className="flex items-start justify-between gap-[12px]">
-              <div>
-                <h3 className="text-[18px] font-bold text-[#1E2235]">
-                  Impor Data Anak dari Excel
-                </h3>
-                <p className="text-[13px] text-[#6B7085]">
+      <Dialog open={showImportModal} onOpenChange={setShowImportModal}>
+        <DialogContent className="sm:max-w-[540px]">
+          <DialogHeader>
+            <div className="flex items-start justify-between gap-[12px] pr-4">
+              <div className="flex flex-col gap-1">
+                <DialogTitle>Impor Data Anak dari Excel</DialogTitle>
+                <DialogDescription>
                   Unduh template resmi, isi di Microsoft Excel / Google Sheets, lalu
                   unggah kembali ke sini.
-                </p>
+                </DialogDescription>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => downloadAnakExcelTemplate()}
-                className="shrink-0 h-[36px] px-[12px] rounded-[10px] border border-[#2B8A44] bg-[#E7F6EE] text-[#2B8A44] text-[12px] font-semibold inline-flex items-center gap-[6px] hover:bg-[#D5F0E0] cursor-pointer"
+                className="shrink-0 border-[#2B8A44] bg-[#E7F6EE] text-[#2B8A44] hover:bg-[#D5F0E0] text-[12px]"
               >
                 <Download className="size-[14px]" />
                 <span>Unduh Template .xlsx</span>
-              </button>
+              </Button>
             </div>
+          </DialogHeader>
 
-            {importError ? (
-              <Alert title="Gagal memproses file" description={importError} />
-            ) : null}
+          {importError ? (
+            <Alert title="Gagal memproses file" description={importError} />
+          ) : null}
 
-            <input
-              ref={importFileRef}
-              type="file"
-              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-              onChange={handlePickImportFile}
-              className="hidden"
-            />
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={handlePickImportFile}
+            className="hidden"
+          />
 
-            <button
-              type="button"
-              onClick={() => importFileRef.current?.click()}
-              className="w-full rounded-[14px] border-[1.5px] border-dashed border-[#4E61F6]/50 bg-[#EEF0FE]/40 hover:bg-[#EEF0FE]/80 py-[28px] px-[16px] text-center flex flex-col items-center gap-[8px] transition-colors cursor-pointer"
-            >
-              <Upload className="size-[30px] text-[#4E61F6]" />
-              <p className="text-[14px] font-semibold text-[#1E2235]">
-                {importFileName
-                  ? `File dipilih: ${importFileName}`
-                  : "Klik di sini untuk memilih file Excel (.xlsx / .csv)"}
-              </p>
-              <p className="text-[12px] text-[#6B7085]">
-                Kolom: Nomor_Induk, Nama_Lengkap_Anak, Kelas, Jenis_Kelamin
-                (Laki-Laki / Perempuan), Tanggal_Lahir, Nama_Orang_Tua,
-                No_Telepon_Orang_Tua, Alamat
-              </p>
-            </button>
+          <button
+            type="button"
+            onClick={() => importFileRef.current?.click()}
+            className="w-full rounded-[14px] border-[1.5px] border-dashed border-[#4E61F6]/50 bg-[#EEF0FE]/40 hover:bg-[#EEF0FE]/80 py-[28px] px-[16px] text-center flex flex-col items-center gap-[8px] transition-colors cursor-pointer"
+          >
+            <Upload className="size-[30px] text-[#4E61F6]" />
+            <p className="text-[14px] font-semibold text-[#1E2235]">
+              {importFileName
+                ? `File dipilih: ${importFileName}`
+                : "Klik di sini untuk memilih file Excel (.xlsx / .csv)"}
+            </p>
+            <p className="text-[12px] text-[#6B7085]">
+              Kolom: NISN, Nama_Lengkap_Anak, Nama_Panggilan, Kelas, Jenis_Kelamin,
+              Tempat_Lahir, Tanggal_Lahir, Agama, Anak_Ke, Nama_Orang_Tua,
+              No_Telepon_Orang_Tua, Pekerjaan_Ayah, Pekerjaan_Ibu, Alamat_Lengkap_Orang_Tua
+            </p>
+          </button>
 
-            {importPreviewRows.length > 0 ? (
-              <div className="border border-[#E6E8EE] rounded-[12px] overflow-hidden">
-                <div className="bg-[#F7F8FA] px-[14px] py-[8px] text-[12px] font-semibold text-[#1E2235] border-b border-[#E6E8EE] flex items-center justify-between">
-                  <span>
-                    Pratinjau: {validImportRows.length} baris baru siap diimpor
+          {importPreviewRows.length > 0 ? (
+            <div className="border border-[#E6E8EE] rounded-[12px] overflow-hidden">
+              <div className="bg-[#F7F8FA] px-[14px] py-[8px] text-[12px] font-semibold text-[#1E2235] border-b border-[#E6E8EE] flex items-center justify-between">
+                <span>
+                  Pratinjau: {validImportRows.length} baris baru siap diimpor
+                </span>
+                {duplicateImportCount > 0 ? (
+                  <span className="text-[#EE443F]">
+                    {duplicateImportCount} baris duplikat ditolak
                   </span>
-                  {duplicateImportCount > 0 ? (
-                    <span className="text-[#EE443F]">
-                      {duplicateImportCount} baris duplikat ditolak
-                    </span>
-                  ) : null}
-                </div>
-                <div className="max-h-[180px] overflow-y-auto divide-y divide-[#E6E8EE] text-[13px]">
-                  {importPreviewRows.map((row, idx) => (
-                    <div
-                      key={`${row.nomorInduk}-${idx}`}
-                      className={`px-[14px] py-[8px] flex items-center justify-between gap-[8px] ${
-                        row.duplicateReason ? "bg-[#FDECEC]/40" : ""
-                      }`}
-                    >
-                      <div>
-                        <span className="font-mono text-[12px] text-[#6B7085] mr-[8px]">
-                          {row.nomorInduk}
-                        </span>
-                        <span className="font-semibold text-[#1E2235]">
-                          {row.namaAnak}
-                        </span>
-                      </div>
-                      {row.duplicateReason ? (
-                        <span className="text-[11px] font-semibold px-[8px] py-[2px] rounded-[6px] bg-[#FDECEC] text-[#EE443F]">
-                          {row.duplicateReason}
-                        </span>
-                      ) : (
-                        <span className="text-[12px] text-[#2B8A44] font-medium">
-                          Valid · {row.kelas} · {row.jenisKelamin}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                ) : null}
               </div>
-            ) : null}
-
-            <div className="flex justify-end gap-[10px] pt-[4px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setShowImportModal(false)}
-              >
-                Tutup
-              </Button>
-              <Button
-                type="button"
-                fullWidth={false}
-                disabled={isImporting || validImportRows.length === 0}
-                onClick={handleProcessImport}
-              >
-                {isImporting
-                  ? "Menyimpan ke Database..."
-                  : `Proses Impor (${validImportRows.length} Valid)`}
-              </Button>
+              <div className="max-h-[180px] overflow-y-auto divide-y divide-[#E6E8EE] text-[13px]">
+                {importPreviewRows.map((row, idx) => (
+                  <div
+                    key={`${row.nomorInduk}-${idx}`}
+                    className={`px-[14px] py-[8px] flex items-center justify-between gap-[8px] ${
+                      row.duplicateReason ? "bg-[#FDECEC]/40" : ""
+                    }`}
+                  >
+                    <div>
+                      <span className="font-mono text-[12px] text-[#6B7085] mr-[8px]">
+                        {row.nomorInduk}
+                      </span>
+                      <span className="font-semibold text-[#1E2235]">
+                        {row.namaAnak}
+                      </span>
+                    </div>
+                    {row.duplicateReason ? (
+                      <Badge variant="destructive" className="rounded-[6px] text-[11px]">
+                        {row.duplicateReason}
+                      </Badge>
+                    ) : (
+                      <span className="text-[12px] text-[#2B8A44] font-medium">
+                        Valid · {row.kelas} · {row.jenisKelamin}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setShowImportModal(false)}
+            >
+              Tutup
+            </Button>
+            <Button
+              type="button"
+              size="default"
+              disabled={isImporting || validImportRows.length === 0}
+              onClick={handleProcessImport}
+            >
+              {isImporting
+                ? "Menyimpan ke Database..."
+                : `Proses Impor (${validImportRows.length} Valid)`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Konfirmasi Hapus Anak (Semester Aktif) */}
-      {deleteTarget ? (
-        <div className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]">
-          <div className="w-full max-w-[400px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[12px]">
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Hapus data {deleteTarget.namaAnak}?
-            </h3>
-            <p className="text-[14px] text-[#6B7085]">
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Hapus data {deleteTarget?.namaAnak}?</DialogTitle>
+            <DialogDescription>
               Data yang sudah dihapus dari database tidak dapat dikembalikan.
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDeleteTarget(null)}
-              >
-                Batal
-              </Button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="h-[40px] px-[16px] rounded-[12px] bg-[#EE443F] text-white text-[14px] font-semibold cursor-pointer"
-              >
-                Ya, Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setDeleteTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="default"
+              onClick={handleDelete}
+            >
+              Ya, Hapus
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Panel Slide-Over Detail Biodata Lengkap Anak (Reusable) */}
+      <DetailBiodataAnakSheet
+        role="operator"
+        anak={
+          detailAnak
+            ? {
+                id: detailAnak.id,
+                namaLengkap: detailAnak.namaAnak,
+                namaPanggilan: detailAnak.namaPanggilan,
+                nisn: detailAnak.nomorInduk,
+                kelas: detailAnak.kelas,
+                jenisKelamin: detailAnak.jenisKelamin,
+                tempatLahir: detailAnak.tempatLahir,
+                tanggalLahir: detailAnak.tanggalLahir,
+                agama: detailAnak.agama,
+                anakKe: detailAnak.anakKe,
+                namaOrangTua: detailAnak.namaOrangTua,
+                noTeleponOrtu: detailAnak.noTeleponOrtu,
+                pekerjaanAyah: detailAnak.pekerjaanAyah,
+                pekerjaanIbu: detailAnak.pekerjaanIbu,
+                alamat: detailAnak.alamat,
+              }
+            : null
+        }
+        onClose={() => setDetailAnak(null)}
+        onEdit={() => {
+          if (!detailAnak) return;
+          const target = detailAnak;
+          setDetailAnak(null);
+          openEditModal(target);
+        }}
+      />
 
       {/* Modal Portofolio Hasil Karya Anak + QR & Share WA Orang Tua */}
       {portofolioTarget ? (

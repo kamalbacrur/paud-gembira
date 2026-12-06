@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Check,
   CheckCircle2,
   Clock,
   Loader2,
@@ -13,8 +12,12 @@ import {
   Upload,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { Button } from "@/components/ui/Button";
-import { Alert } from "@/components/ui/Alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { loadAnakList, type AnakItem } from "@/lib/data/guruStore";
 import {
   hydrateGuruDataFromSupabase,
@@ -242,11 +245,11 @@ export default function KepalaTandaTanganPage() {
       title="Tanda Tangan Digital"
       subtitle="Atur tanda tangan resmi Kepala PAUD dan setujui rapor siswa secara massal."
     >
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-[24px]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {/* Panel 1: Pengaturan Tanda Tangan */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] flex flex-col gap-[16px]">
-          <div className="flex items-center gap-[10px]">
-            <PenTool className="size-[20px] text-[#4E61F6]" />
+        <Card className="rounded-[16px] p-4 sm:p-6 gap-4">
+          <div className="flex items-center gap-2.5">
+            <PenTool className="size-5 text-primary" />
             <h2 className="text-[16px] font-semibold text-[#1E2235]">
               Berkas Tanda Tangan Resmi
             </h2>
@@ -257,76 +260,71 @@ export default function KepalaTandaTanganPage() {
           ) : null}
 
           <div
-            className={`min-h-[190px] rounded-[14px] border-[1.5px] border-dashed flex flex-col items-center justify-center p-[16px] overflow-hidden transition-colors ${
+            className={`min-h-[190px] rounded-[14px] border-[1.5px] border-dashed flex flex-col items-center justify-center p-4 overflow-hidden transition-colors ${
               sigCompressFailed
-                ? "border-[#EE443F] bg-[#FDECEC]/35"
+                ? "border-destructive bg-[#FDECEC]/35"
                 : isCompressingSig
-                  ? "border-[#4E61F6] bg-[#EEF0FE]/45"
-                  : "border-[#4E61F6]/40 bg-[#F7F8FA]"
+                  ? "border-primary bg-secondary/45"
+                  : "border-primary/40 bg-background"
             }`}
           >
             {isCompressingSig && sigCompressProgress ? (
               <div
                 role="status"
                 aria-live="polite"
-                className="w-full max-w-[360px] flex flex-col gap-[10px]"
+                className="w-full max-w-[360px] flex flex-col gap-2.5"
               >
-                <div className="flex items-center justify-between gap-[8px]">
-                  <div className="flex items-center gap-[8px] min-w-0">
-                    <Loader2 className="size-[20px] text-[#4E61F6] animate-spin shrink-0" />
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2 className="size-5 text-primary animate-spin shrink-0" />
                     <span className="text-[13px] font-semibold text-[#1E2235] truncate">
                       Mengompres {sigCompressProgress.fileName}
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-[4px] rounded-full bg-white px-[10px] py-[4px] text-[11px] font-semibold text-[#4E61F6] border border-[#4E61F6]/25 shrink-0">
-                    <Clock className="size-[12px]" />
+                  <Badge variant="outline" className="bg-card text-primary border-primary/25 shrink-0">
+                    <Clock className="size-3" />
                     Estimasi ±{sigCompressProgress.remainingSec} dtk
-                  </span>
+                  </Badge>
                 </div>
-                <div className="w-full h-[7px] rounded-full bg-white overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#4E61F6] transition-all duration-300"
-                    style={{ width: `${sigCompressProgress.percent}%` }}
-                  />
-                </div>
+                <Progress value={sigCompressProgress.percent} className="bg-white" />
                 <div className="flex items-center justify-between text-[11px] text-[#4E5368]">
                   <span className="truncate">{sigCompressProgress.stageLabel}</span>
-                  <span className="font-semibold text-[#4E61F6]">
+                  <span className="font-semibold text-primary">
                     {sigCompressProgress.percent}%
                   </span>
                 </div>
               </div>
             ) : sigCompressFailed ? (
-              <div className="text-center flex flex-col items-center gap-[6px]">
-                <AlertTriangle className="size-[28px] text-[#EE443F]" />
-                <p className="text-[14px] font-semibold text-[#EE443F]">
+              <div className="text-center flex flex-col items-center gap-1.5">
+                <AlertTriangle className="size-7 text-destructive" />
+                <p className="text-[14px] font-semibold text-destructive">
                   Gagal mengompres gambar tanda tangan
                 </p>
-                <p className="text-[12px] text-[#6B7085]">
+                <p className="text-[12px] text-muted-foreground">
                   Klik tombol di bawah untuk memilih ulang berkas PNG atau JPG.
                 </p>
               </div>
             ) : signatureUrl ? (
-              <div className="flex flex-col items-center gap-[8px]">
+              <div className="flex flex-col items-center gap-2">
                 <img
                   src={signatureUrl}
                   alt="Pratinjau tanda tangan Kepala PAUD"
                   className="max-h-[128px] object-contain"
                 />
                 {sigCompressedNote ? (
-                  <span className="inline-flex items-center gap-[4px] text-[11px] font-medium text-[#4E61F6]">
-                    <Sparkles className="size-[12px]" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                    <Sparkles className="size-3" />
                     {sigCompressedNote}
                   </span>
                 ) : null}
               </div>
             ) : (
-              <div className="text-center flex flex-col items-center gap-[6px]">
-                <Upload className="size-[28px] text-[#4E61F6]" />
+              <div className="text-center flex flex-col items-center gap-1.5">
+                <Upload className="size-7 text-primary" />
                 <p className="text-[14px] font-semibold text-[#1E2235]">
                   Tanda tangan belum diatur
                 </p>
-                <p className="text-[12px] text-[#6B7085]">
+                <p className="text-[12px] text-muted-foreground">
                   Unggah PNG transparan atau JPG · berkas besar otomatis dikompres
                 </p>
               </div>
@@ -347,9 +345,9 @@ export default function KepalaTandaTanganPage() {
             disabled={isCompressingSig || isSigning}
             leftIcon={
               isCompressingSig ? (
-                <Loader2 className="size-[16px] animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
               ) : sigCompressFailed ? (
-                <RefreshCw className="size-[16px]" />
+                <RefreshCw className="size-4" />
               ) : undefined
             }
             onClick={() => fileRef.current?.click()}
@@ -362,92 +360,78 @@ export default function KepalaTandaTanganPage() {
                   ? "Ganti Gambar Tanda Tangan"
                   : "Unggah Tanda Tangan"}
           </Button>
-        </section>
+        </Card>
 
         {/* Panel 2: Pilih Rapor & Bubuhkan Massal */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[24px] flex flex-col gap-[16px]">
+        <Card className="rounded-[16px] p-4 sm:p-6 gap-4">
           <h2 className="text-[16px] font-semibold text-[#1E2235]">
             Pilih Rapor untuk Ditandatangani &amp; Disetujui
           </h2>
 
           {signSuccess ? (
-            <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] p-[12px] flex items-center gap-[8px] text-[13px] font-semibold text-[#131927]">
-              <CheckCircle2 className="size-[18px] text-[#2B8A44] shrink-0" />
-              <span>{signSuccess}</span>
-            </div>
+            <Alert variant="success" className="py-3 px-3.5">
+              <CheckCircle2 className="size-4.5" />
+              <AlertTitle className="text-[13px]">{signSuccess}</AlertTitle>
+            </Alert>
           ) : null}
 
           {isSigning && signUploadProgress ? (
-            <div
+            <Card
               role="status"
               aria-live="polite"
-              className="rounded-[12px] border border-[#4E61F6]/35 bg-[#EEF0FE]/55 p-[12px] flex flex-col gap-[8px]"
+              className="rounded-[12px] border-primary/35 bg-secondary/55 p-3 gap-2 shadow-none"
             >
-              <div className="flex items-center justify-between gap-[8px]">
-                <div className="flex items-center gap-[8px] min-w-0">
-                  <Loader2 className="size-[16px] text-[#4E61F6] animate-spin shrink-0" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Loader2 className="size-4 text-primary animate-spin shrink-0" />
                   <span className="text-[13px] font-semibold text-[#1E2235] truncate">
                     Mengunggah &amp; menyetujui rapor...
                   </span>
                 </div>
-                <span className="inline-flex items-center gap-[4px] rounded-full bg-white px-[10px] py-[3px] text-[11px] font-semibold text-[#4E61F6] border border-[#4E61F6]/25 shrink-0">
-                  <Clock className="size-[12px]" />
+                <Badge variant="outline" className="bg-card text-primary border-primary/25 shrink-0">
+                  <Clock className="size-3" />
                   {signUploadProgress.remainingSec > 0
                     ? `Estimasi ±${signUploadProgress.remainingSec} dtk`
                     : "Selesai"}
-                </span>
+                </Badge>
               </div>
-              <div className="w-full h-[6px] rounded-full bg-white overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#4E61F6] transition-all duration-300"
-                  style={{ width: `${signUploadProgress.percent}%` }}
-                />
-              </div>
+              <Progress value={signUploadProgress.percent} className="bg-white" />
               <div className="flex items-center justify-between text-[11px] text-[#4E5368]">
                 <span className="truncate">{signUploadProgress.stageLabel}</span>
-                <span className="font-semibold text-[#4E61F6]">
+                <span className="font-semibold text-primary">
                   {signUploadProgress.percent}%
                 </span>
               </div>
-            </div>
+            </Card>
           ) : null}
 
           {anakList.length === 0 ? (
-            <div className="py-[36px] text-center text-[14px] text-[#6B7085]">
+            <div className="py-9 text-center text-[14px] text-muted-foreground">
               Belum ada data anak terdaftar di database.
             </div>
           ) : (
-            <div className="flex flex-col gap-[10px] max-h-[280px] overflow-y-auto">
+            <div className="flex flex-col gap-2.5 max-h-[280px] overflow-y-auto">
               {anakList.map((anak) => {
                 const checked = selectedAnakIds.includes(anak.id);
                 return (
-                  <button
+                  <label
                     key={anak.id}
-                    type="button"
-                    disabled={isSigning}
-                    onClick={() => toggleAnak(anak.id)}
-                    className="rounded-[12px] border border-[#E6E8EE] px-[14px] py-[12px] flex items-center gap-[12px] text-left hover:bg-[#F7F8FA] cursor-pointer disabled:opacity-60"
+                    className="rounded-[12px] border border-border px-3.5 py-3 flex items-center gap-3 text-left hover:bg-background cursor-pointer select-none"
                   >
-                    <span
-                      className={`size-[22px] rounded-[6px] flex items-center justify-center shrink-0 ${
-                        checked
-                          ? "bg-[#4E61F6] text-white"
-                          : "border-[1.5px] border-[#E5E7EA]"
-                      }`}
-                    >
-                      {checked ? (
-                        <Check className="size-[14px] stroke-[2.5]" />
-                      ) : null}
-                    </span>
+                    <Checkbox
+                      checked={checked}
+                      disabled={isSigning}
+                      onCheckedChange={() => toggleAnak(anak.id)}
+                    />
                     <div className="flex-1">
                       <p className="text-[14px] font-semibold text-[#1E2235]">
                         {anak.nama}
                       </p>
-                      <p className="text-[12px] text-[#6B7085]">
+                      <p className="text-[12px] text-muted-foreground">
                         {anak.kelas} · Semester 1
                       </p>
                     </div>
-                  </button>
+                  </label>
                 );
               })}
             </div>
@@ -469,7 +453,7 @@ export default function KepalaTandaTanganPage() {
                 : "Mengunggah & Menyimpan..."
               : `Bubuhkan Tanda Tangan (${selectedAnakIds.length} Rapor)`}
           </Button>
-        </section>
+        </Card>
       </div>
     </DesktopShell>
   );

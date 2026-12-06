@@ -11,9 +11,18 @@ import {
   Image as ImageIcon,
   Loader2,
   MessageCircle,
-  X,
   ZoomIn,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { QrCodeSvg } from "@/components/ui/QrCodeSvg";
 import {
   fetchPortofolioKaryaAnakFromSupabase,
@@ -106,277 +115,260 @@ export function PortofolioKaryaModal({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.5)] flex items-center justify-center p-[20px]"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[860px] max-h-[90dvh] bg-white rounded-[20px] flex flex-col overflow-hidden shadow-[0_12px_40px_rgba(14,16,32,0.18)]"
-      >
-        {/* Header Modal */}
-        <div className="px-[24px] py-[18px] border-b border-[#E6E8EE] flex items-center justify-between gap-[12px]">
-          <div>
-            <p className="text-[12px] font-bold uppercase tracking-wider text-[#4E61F6]">
+    <>
+      <Dialog open onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+        <DialogContent className="sm:max-w-[860px] p-0 gap-0 overflow-hidden">
+          {/* Header Modal */}
+          <DialogHeader className="px-4 sm:px-6 py-4 border-b border-border">
+            <p className="text-[11px] sm:text-[12px] font-bold uppercase tracking-wider text-primary pr-6">
               PORTOFOLIO DOKUMENTASI HASIL KARYA ANAK
             </p>
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
+            <DialogTitle className="text-[16px] sm:text-[18px] pr-6">
               {anak.nama}{" "}
               {anak.nomorInduk ? (
-                <span className="font-normal text-[#6B7085]">
+                <span className="font-normal text-muted-foreground">
                   ({anak.nomorInduk})
                 </span>
               ) : null}
-            </h3>
-            <p className="text-[13px] text-[#6B7085]">
+            </DialogTitle>
+            <DialogDescription>
               {anak.kelas}
               {anak.namaOrangTua ? ` · Orang Tua: ${anak.namaOrangTua}` : ""}
               {anak.tanggalLahir
                 ? ` · Tgl Lahir (PIN Ortu): ${anak.tanggalLahir}`
                 : ""}
-            </p>
-          </div>
+            </DialogDescription>
+          </DialogHeader>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="size-[36px] rounded-full hover:bg-[#F7F8FA] flex items-center justify-center text-[#646464] hover:text-[#1E2235] cursor-pointer"
-          >
-            <X className="size-[20px]" />
-          </button>
-        </div>
-
-        {/* Isi Modal */}
-        <div className="flex-1 overflow-y-auto p-[24px] flex flex-col gap-[18px]">
-          {/* Panel Bagikan ke Orang Tua (QR + Link + WhatsApp) */}
-          <div className="rounded-[16px] border border-[#4E61F6]/30 bg-[#EEF0FE]/45 p-[14px] flex flex-wrap items-center justify-between gap-[14px]">
-            <div className="flex items-center gap-[14px] min-w-0 flex-1">
-              <div className="p-[6px] rounded-[10px] bg-white border border-[#E6E8EE] shrink-0">
-                <QrCodeSvg value={portofolioUrl} size={62} />
+          {/* Isi Modal */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4 max-h-[78dvh]">
+            {/* Panel Bagikan ke Orang Tua (QR + Link + WhatsApp) */}
+            <Card className="rounded-[16px] border-primary/30 bg-secondary/45 p-3.5 flex-col md:flex-row md:items-center justify-between gap-3.5 shadow-none">
+              <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+                <div className="p-1.5 rounded-[10px] bg-card border border-border shrink-0">
+                  <QrCodeSvg value={portofolioUrl} size={62} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-bold text-[#1E2235]">
+                    Akses Hemat Kertas untuk Orang Tua (QR &amp; Tautan Terproteksi)
+                  </p>
+                  <p className="text-[12px] text-[#4E5368] mt-0.5">
+                    Orang tua cukup memindai QR di rapor cetak atau membuka tautan
+                    ini lalu memasukkan <strong>Tanggal Lahir Anak</strong>.
+                  </p>
+                  <p className="text-[11px] font-mono text-primary break-all sm:truncate mt-1">
+                    {portofolioUrl}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-bold text-[#1E2235]">
-                  Akses Hemat Kertas untuk Orang Tua (QR &amp; Tautan Terproteksi)
-                </p>
-                <p className="text-[12px] text-[#4E5368] mt-[2px]">
-                  Orang tua cukup memindai QR di rapor cetak atau membuka tautan
-                  ini lalu memasukkan <strong>Tanggal Lahir Anak</strong>.
-                </p>
-                <p className="text-[11px] font-mono text-[#4E61F6] truncate mt-[4px]">
-                  {portofolioUrl}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-[8px] shrink-0">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="h-[36px] px-[12px] rounded-[10px] border border-[#E6E8EE] bg-white text-[12px] font-semibold text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[6px] cursor-pointer"
-              >
-                {copied ? (
-                  <>
-                    <Check className="size-[14px] text-[#2B8A44]" />
-                    <span className="text-[#2B8A44]">Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="size-[14px]" />
-                    <span>Salin Link</span>
-                  </>
-                )}
-              </button>
-
-              <a
-                href={portofolioUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-[36px] px-[12px] rounded-[10px] border border-[#4E61F6]/40 bg-white text-[12px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE] inline-flex items-center gap-[6px]"
-              >
-                <ExternalLink className="size-[14px]" />
-                <span>Pratinjau Ortu</span>
-              </a>
-
-              <a
-                href={waUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-[36px] px-[13px] rounded-[10px] bg-[#2B8A44] text-white text-[12px] font-semibold hover:bg-[#237238] inline-flex items-center gap-[6px]"
-              >
-                <MessageCircle className="size-[14px]" />
-                <span>Kirim WA Ortu</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Filter Semester */}
-          <div className="flex items-center justify-between gap-[12px] flex-wrap">
-            <div className="inline-flex gap-[8px]">
-              {(
-                [
-                  { id: "Semua", label: `Semua (${items.length})` },
-                  {
-                    id: "1",
-                    label: `Semester 1 (${
-                      items.filter((k) => k.semester === "1").length
-                    })`,
-                  },
-                  {
-                    id: "2",
-                    label: `Semester 2 (${
-                      items.filter((k) => k.semester === "2").length
-                    })`,
-                  },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
+              <div className="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
+                <Button
                   type="button"
-                  onClick={() => setSemesterFilter(t.id)}
-                  className={`h-[34px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer ${
-                    semesterFilter === t.id
-                      ? "bg-[#4E61F6] text-white"
-                      : "bg-[#F7F8FA] border border-[#E6E8EE] text-[#646464] hover:text-[#1E2235]"
-                  }`}
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCopyLink}
                 >
-                  {t.label}
-                </button>
-              ))}
+                  {copied ? (
+                    <>
+                      <Check className="size-3.5 text-[#2B8A44]" />
+                      <span className="text-[#2B8A44]">Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3.5" />
+                      <span>Salin Link</span>
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="border-primary/40 text-primary hover:bg-secondary"
+                >
+                  <a href={portofolioUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="size-3.5" />
+                    <span>Pratinjau Ortu</span>
+                  </a>
+                </Button>
+
+                <Button
+                  asChild
+                  size="sm"
+                  className="bg-[#2B8A44] hover:bg-[#237238] text-white"
+                >
+                  <a href={waUrl} target="_blank" rel="noopener noreferrer">
+                    <MessageCircle className="size-3.5" />
+                    <span>Kirim WA Ortu</span>
+                  </a>
+                </Button>
+              </div>
+            </Card>
+
+            {/* Filter Semester */}
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                {(
+                  [
+                    { id: "Semua", label: `Semua (${items.length})` },
+                    {
+                      id: "1",
+                      label: `Semester 1 (${
+                        items.filter((k) => k.semester === "1").length
+                      })`,
+                    },
+                    {
+                      id: "2",
+                      label: `Semester 2 (${
+                        items.filter((k) => k.semester === "2").length
+                      })`,
+                    },
+                  ] as const
+                ).map((t) => (
+                  <Button
+                    key={t.id}
+                    type="button"
+                    size="sm"
+                    variant={semesterFilter === t.id ? "default" : "outline"}
+                    onClick={() => setSemesterFilter(t.id)}
+                  >
+                    {t.label}
+                  </Button>
+                ))}
+              </div>
+
+              <span className="text-[12px] text-muted-foreground">
+                Menampilkan {filtered.length} karya tersinkron dari Supabase Storage
+              </span>
             </div>
 
-            <span className="text-[12px] text-[#6B7085]">
-              Menampilkan {filtered.length} karya tersinkron dari Supabase Storage
-            </span>
-          </div>
-
-          {/* Galeri Hasil Karya */}
-          {isLoading ? (
-            <div className="py-[56px] flex flex-col items-center justify-center gap-[10px]">
-              <Loader2 className="size-[26px] text-[#4E61F6] animate-spin" />
-              <p className="text-[13px] text-[#6B7085]">
-                Memuat dokumentasi hasil karya dari Supabase Storage...
-              </p>
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="rounded-[16px] border border-dashed border-[#E6E8EE] bg-[#F7F8FA] py-[48px] px-[24px] text-center flex flex-col items-center gap-[8px]">
-              <ImageIcon className="size-[32px] text-[#9EA2AE]" />
-              <p className="text-[15px] font-semibold text-[#1E2235]">
-                Belum ada hasil karya anak yang diunggah
-              </p>
-              <p className="text-[13px] text-[#6B7085] max-w-[420px]">
-                Setelah Guru Mengajar mengunggah foto/dokumen hasil karya di aplikasi
-                Guru, seluruh karya akan langsung tampil otomatis di sini.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
-              {filtered.map((karya) => (
-                <article
-                  key={karya.id}
-                  className="rounded-[16px] border border-[#E6E8EE] bg-white overflow-hidden flex flex-col"
-                >
-                  <div className="relative aspect-[16/10] bg-[#F1F3F9] flex items-center justify-center overflow-hidden">
-                    {karya.fileUrl && !karya.isPdf ? (
-                      <button
-                        type="button"
-                        onClick={() => setZoomItem(karya)}
-                        className="group relative size-full cursor-pointer"
+            {/* Galeri Hasil Karya */}
+            {isLoading ? (
+              <div className="py-14 flex flex-col items-center justify-center gap-2.5">
+                <Loader2 className="size-6.5 text-primary animate-spin" />
+                <p className="text-[13px] text-muted-foreground">
+                  Memuat dokumentasi hasil karya dari Supabase Storage...
+                </p>
+              </div>
+            ) : filtered.length === 0 ? (
+              <Card className="rounded-[16px] border-dashed bg-background py-12 px-6 text-center items-center gap-2 shadow-none">
+                <ImageIcon className="size-8 text-[#9EA2AE]" />
+                <p className="text-[15px] font-semibold text-[#1E2235]">
+                  Belum ada hasil karya anak yang diunggah
+                </p>
+                <p className="text-[13px] text-muted-foreground max-w-[420px]">
+                  Setelah Guru Mengajar mengunggah foto/dokumen hasil karya di aplikasi
+                  Guru, seluruh karya akan langsung tampil otomatis di sini.
+                </p>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filtered.map((karya) => (
+                  <Card
+                    key={karya.id}
+                    className="rounded-[16px] p-0 gap-0 overflow-hidden"
+                  >
+                    <div className="relative aspect-[16/10] bg-[#F1F3F9] flex items-center justify-center overflow-hidden">
+                      {karya.fileUrl && !karya.isPdf ? (
+                        <button
+                          type="button"
+                          onClick={() => setZoomItem(karya)}
+                          className="group relative size-full cursor-pointer"
+                        >
+                          <img
+                            src={karya.fileUrl}
+                            alt={karya.judulKarya}
+                            className="size-full object-cover group-hover:scale-[1.02] transition-transform"
+                          />
+                          <span className="absolute bottom-2 right-2 h-7 px-2.5 rounded-full bg-black/60 text-white text-[11px] font-semibold inline-flex items-center gap-1">
+                            <ZoomIn className="size-3" />
+                            Perbesar
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col items-center gap-1.5 text-primary">
+                          <FileText className="size-8" />
+                          <span className="text-[12px] font-semibold">
+                            {karya.isPdf ? "Dokumen PDF" : karya.namaFile}
+                          </span>
+                        </div>
+                      )}
+                      <Badge
+                        variant="outline"
+                        className="absolute top-2 left-2 rounded-[6px] bg-white/95 border-0 shadow-xs"
                       >
-                        <img
-                          src={karya.fileUrl}
-                          alt={karya.judulKarya}
-                          className="size-full object-cover group-hover:scale-[1.02] transition-transform"
-                        />
-                        <span className="absolute bottom-[8px] right-[8px] h-[28px] px-[10px] rounded-full bg-black/60 text-white text-[11px] font-semibold inline-flex items-center gap-[4px]">
-                          <ZoomIn className="size-[12px]" />
-                          Perbesar
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="flex flex-col items-center gap-[6px] text-[#4E61F6]">
-                        <FileText className="size-[32px]" />
-                        <span className="text-[12px] font-semibold">
-                          {karya.isPdf ? "Dokumen PDF" : karya.namaFile}
-                        </span>
-                      </div>
-                    )}
-                    <span className="absolute top-[8px] left-[8px] h-[22px] px-[8px] rounded-[6px] bg-white/95 text-[#1E2235] text-[11px] font-semibold inline-flex items-center shadow-sm">
-                      Sem {karya.semester} · {karya.tahunAjaran}
-                    </span>
-                  </div>
-
-                  <div className="p-[14px] flex-1 flex flex-col justify-between gap-[10px]">
-                    <div>
-                      <h4 className="text-[15px] font-bold text-[#1E2235]">
-                        {karya.judulKarya}
-                      </h4>
-                      <p className="text-[12px] text-[#4E61F6] font-medium flex items-center gap-[5px] mt-[2px]">
-                        <Calendar className="size-[12px]" />
-                        <span>
-                          {karya.tanggalLabel} · {karya.judulKegiatan}
-                        </span>
-                      </p>
-                      {karya.keterangan ? (
-                        <p className="text-[13px] leading-[19px] text-[#4A4E5A] mt-[6px]">
-                          {karya.keterangan}
-                        </p>
-                      ) : null}
+                        Sem {karya.semester} · {karya.tahunAjaran}
+                      </Badge>
                     </div>
 
-                    {karya.fileUrl ? (
-                      <a
-                        href={karya.fileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        download={karya.namaFile}
-                        className="h-[34px] px-[12px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center justify-center gap-[6px]"
-                      >
-                        <Download className="size-[13px]" />
-                        <span>
-                          {karya.isPdf ? "Buka / Unduh PDF" : "Buka / Unduh Foto HD"}
-                        </span>
-                      </a>
-                    ) : null}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <h4 className="text-[15px] font-bold text-[#1E2235]">
+                          {karya.judulKarya}
+                        </h4>
+                        <p className="text-[12px] text-primary font-medium flex items-center gap-1.5 mt-0.5">
+                          <Calendar className="size-3" />
+                          <span>
+                            {karya.tanggalLabel} · {karya.judulKegiatan}
+                          </span>
+                        </p>
+                        {karya.keterangan ? (
+                          <p className="text-[13px] leading-[19px] text-[#4A4E5A] mt-1.5">
+                            {karya.keterangan}
+                          </p>
+                        ) : null}
+                      </div>
 
-      {/* Lightbox Zoom Gambar */}
-      {zoomItem && zoomItem.fileUrl ? (
-        <div
-          className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-[20px]"
-          onClick={() => setZoomItem(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[820px] bg-white rounded-[18px] overflow-hidden flex flex-col"
-          >
-            <div className="px-[18px] py-[12px] border-b border-[#E6E8EE] flex items-center justify-between">
-              <p className="text-[15px] font-bold text-[#1E2235]">
-                {zoomItem.judulKarya}
-              </p>
-              <button
-                type="button"
-                onClick={() => setZoomItem(null)}
-                className="p-[6px] text-[#646464] hover:text-[#1E2235] cursor-pointer"
-              >
-                <X className="size-[18px]" />
-              </button>
-            </div>
-            <div className="bg-[#0E1020] p-[12px] flex items-center justify-center">
-              <img
-                src={zoomItem.fileUrl}
-                alt={zoomItem.judulKarya}
-                className="max-h-[72dvh] w-auto object-contain rounded-[8px]"
-              />
-            </div>
+                      {karya.fileUrl ? (
+                        <Button asChild variant="outline" size="sm" fullWidth>
+                          <a
+                            href={karya.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={karya.namaFile}
+                          >
+                            <Download className="size-3.5" />
+                            <span>
+                              {karya.isPdf ? "Buka / Unduh PDF" : "Buka / Unduh Foto HD"}
+                            </span>
+                          </a>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
-      ) : null}
-    </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Lightbox Zoom Gambar berbasis Dialog shadcn/ui */}
+      <Dialog
+        open={Boolean(zoomItem && zoomItem.fileUrl)}
+        onOpenChange={(nextOpen) => !nextOpen && setZoomItem(null)}
+      >
+        <DialogContent className="sm:max-w-[820px] p-0 gap-0 overflow-hidden">
+          {zoomItem && zoomItem.fileUrl ? (
+            <>
+              <DialogHeader className="px-5 py-3 border-b border-border">
+                <DialogTitle className="text-[15px]">
+                  {zoomItem.judulKarya}
+                </DialogTitle>
+              </DialogHeader>
+              <div className="bg-[#0E1020] p-3 flex items-center justify-center">
+                <img
+                  src={zoomItem.fileUrl}
+                  alt={zoomItem.judulKarya}
+                  className="max-h-[72dvh] w-auto object-contain rounded-[8px]"
+                />
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

@@ -104,9 +104,74 @@ function friendlyDbError(rawMessage?: string): string {
     return "Izin tabel Supabase belum aktif (42501). Jalankan file supabase/fix_all_permissions_and_seed.sql di Supabase SQL Editor.";
   }
   if (rawMessage.includes("duplicate key")) {
-    return "Data sudah terdaftar (nomor induk / kode / email sudah digunakan).";
+    return "Data sudah terdaftar (NISN / kode / email sudah digunakan).";
   }
   return rawMessage;
+}
+
+let cachedAnakNisnColumn: "nisn" | "nomor_induk" | null = null;
+
+async function resolveAnakNisnColumn(
+  supabase: NonNullable<ReturnType<typeof createClient>>
+): Promise<"nisn" | "nomor_induk"> {
+  if (cachedAnakNisnColumn) return cachedAnakNisnColumn;
+  const { error } = await supabase.from("anak").select("nisn").limit(1);
+  cachedAnakNisnColumn = error ? "nomor_induk" : "nisn";
+  return cachedAnakNisnColumn;
+}
+
+function readNisnValue(row: Record<string, unknown> | null | undefined): string {
+  if (!row) return "";
+  return String(row.nisn ?? row.nomor_induk ?? "");
+}
+
+let cachedAnakHasBiodataLengkap: boolean | null = null;
+
+async function resolveAnakHasBiodataLengkap(
+  supabase: NonNullable<ReturnType<typeof createClient>>
+): Promise<boolean> {
+  if (cachedAnakHasBiodataLengkap !== null) return cachedAnakHasBiodataLengkap;
+  const { error } = await supabase
+    .from("anak")
+    .select("nama_panggilan, tempat_lahir, agama, anak_ke, pekerjaan_ayah, pekerjaan_ibu")
+    .limit(1);
+  cachedAnakHasBiodataLengkap = !error;
+  return cachedAnakHasBiodataLengkap;
+}
+
+const ANAK_BIODATA_EXTRA_COLS =
+  ", nama_panggilan, tempat_lahir, agama, anak_ke, pekerjaan_ayah, pekerjaan_ibu";
+
+let cachedGuruUkgColumn: "no_ukg" | "nip" | null = null;
+
+async function resolveGuruUkgColumn(
+  supabase: NonNullable<ReturnType<typeof createClient>>
+): Promise<"no_ukg" | "nip"> {
+  if (cachedGuruUkgColumn) return cachedGuruUkgColumn;
+  const { error } = await supabase.from("guru").select("no_ukg").limit(1);
+  cachedGuruUkgColumn = error ? "nip" : "no_ukg";
+  return cachedGuruUkgColumn;
+}
+
+function readUkgValue(row: Record<string, unknown> | null | undefined): string {
+  if (!row) return "-";
+  const val = row.no_ukg ?? row.nip;
+  return val ? String(val) : "-";
+}
+
+export function buildGuruSlug(nama: string): string {
+  const slug = nama
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.+|\.+$/g, "");
+  return slug || `guru.${Date.now().toString().slice(-5)}`;
+}
+
+export function buildGuruInternalEmail(nama: string): string {
+  // Supabase Auth mewajibkan format email dengan domain valid (MX aktif) di balik layar;
+  // guru tetap login hanya menggunakan Nama Lengkap tanpa perlu tahu/punya email ini.
+  return `${buildGuruSlug(nama)}.pg06@gmail.com`;
 }
 
 async function ensureDefaultMasterRows(
@@ -1197,10 +1262,14 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
     const shouldScopeToGuruKelas =
       ctx.peran === "guru" && ctx.idKelasList.length > 0;
 
+    const [nisnCol, hasBiodata] = await Promise.all([
+      resolveAnakNisnColumn(ctx.supabase),
+      resolveAnakHasBiodataLengkap(ctx.supabase),
+    ]);
     let anakQuery = ctx.supabase
       .from("anak")
       .select(
-        "id_anak, id_kelas, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat, kelas(nama_kelas)"
+        `id_anak, id_kelas, ${nisnCol}, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat${hasBiodata ? ANAK_BIODATA_EXTRA_COLS : ""}, kelas(nama_kelas)`
       )
       .order("nama_anak", { ascending: true });
 
@@ -1231,24 +1300,24 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
         ctx.supabase
           .from("observasi")
           .select(
-            "id_observasi, id_indikator, capaian, catatan_observasi, tanggal_observasi, peserta_kegiatan(id_kegiatan, id_anak)"
+            "id_observasi, id_indikator, capaian, catatan_observasi, tanggal_observasi, peserta_kegiatan(id_kegiatan, id_anak, kegiatan_pembelajaran(id_periode))"
           )
           .order("id_observasi", { ascending: false })
-          .limit(200),
+          .limit(500),
         ctx.supabase
           .from("catatan_anekdot")
           .select(
             "id_anekdot, id_anak, tanggal, waktu, tempat, uraian_kejadian, analisis_guru, guru(nama_guru)"
           )
           .order("id_anekdot", { ascending: false })
-          .limit(100),
+          .limit(300),
         ctx.supabase
           .from("hasil_karya")
           .select(
-            "id_karya, judul_karya, file_dokumentasi, keterangan, tanggal_unggah, peserta_kegiatan(id_kegiatan, id_anak)"
+            "id_karya, judul_karya, file_dokumentasi, keterangan, tanggal_unggah, peserta_kegiatan(id_kegiatan, id_anak, kegiatan_pembelajaran(id_periode))"
           )
           .order("id_karya", { ascending: false })
-          .limit(100),
+          .limit(300),
         ctx.supabase
           .from("rapor_naratif")
           .select(
@@ -1258,7 +1327,7 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
           .order("id_rapor", { ascending: false }),
         ctx.supabase
           .from("periode_penilaian")
-          .select("semester")
+          .select("semester, tanggal_mulai, tanggal_selesai")
           .eq("id_periode", ctx.idPeriode)
           .maybeSingle(),
       ]);
@@ -1283,20 +1352,28 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
       saveIndikatorList(inds);
     }
 
-    const anakItems: AnakItem[] = (anakRes.data ?? []).map((row) => {
-      const kelasObj = row.kelas as unknown as { nama_kelas?: string } | null;
+    const anakItems: AnakItem[] = ((anakRes.data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+      const kelasObj = row.kelas as { nama_kelas?: string } | null;
+      const nama = String(row.nama_anak ?? "");
+      const tgl = String(row.tanggal_lahir ?? "");
       return {
-        id: row.id_anak,
-        inisial: computeInitials(row.nama_anak),
-        nama: row.nama_anak,
+        id: Number(row.id_anak),
+        inisial: computeInitials(nama),
+        nama,
+        namaPanggilan: row.nama_panggilan ? String(row.nama_panggilan) : "",
         kelas: kelasObj?.nama_kelas ?? "Kelas A",
-        usia: computeAgeLabel(row.tanggal_lahir),
-        nomorInduk: row.nomor_induk,
-        tanggalLahir: row.tanggal_lahir,
-        jenisKelamin: normalizeJenisKelamin(row.jenis_kelamin),
-        namaOrangTua: row.nama_orang_tua,
-        noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
-        alamat: row.alamat ?? "",
+        usia: computeAgeLabel(tgl),
+        nomorInduk: readNisnValue(row),
+        tempatLahir: row.tempat_lahir ? String(row.tempat_lahir) : "",
+        tanggalLahir: tgl,
+        jenisKelamin: normalizeJenisKelamin(String(row.jenis_kelamin ?? "")),
+        agama: row.agama ? String(row.agama) : "Islam",
+        anakKe: row.anak_ke ? String(row.anak_ke) : "",
+        namaOrangTua: String(row.nama_orang_tua ?? ""),
+        noTeleponOrtu: row.no_telepon_orang_tua ? String(row.no_telepon_orang_tua) : "-",
+        pekerjaanAyah: row.pekerjaan_ayah ? String(row.pekerjaan_ayah) : "",
+        pekerjaanIbu: row.pekerjaan_ibu ? String(row.pekerjaan_ibu) : "",
+        alamat: row.alamat ? String(row.alamat) : "",
       };
     });
     saveAnakList(anakItems);
@@ -1322,61 +1399,106 @@ export async function hydrateGuruDataFromSupabase(): Promise<boolean> {
     });
     saveKegiatanList(kegiatanItems);
 
-    const observasiItems: ObservasiItem[] = (obsRes.data ?? []).map((row) => {
+    const activeAnakIdSet = new Set<number>(anakItems.map((a) => a.id));
+    const activeKegiatanIdSet = new Set<number>(
+      (kegRes.data ?? []).map((k) => k.id_kegiatan)
+    );
+    const activePeriodeStart = activePeriodeRes.data?.tanggal_mulai ?? null;
+    const activePeriodeEnd = activePeriodeRes.data?.tanggal_selesai ?? null;
+
+    // Saring observasi agar hanya menampilkan catatan pada periode semester aktif
+    const observasiItems: ObservasiItem[] = (obsRes.data ?? [])
+      .filter((row) => {
+        const pObj = row.peserta_kegiatan as unknown as {
+          id_kegiatan?: number;
+          id_anak?: number;
+          kegiatan_pembelajaran?: { id_periode?: number } | null;
+        } | null;
+        if (!pObj?.id_anak || !activeAnakIdSet.has(pObj.id_anak)) return false;
+        const rowPeriodeId = pObj.kegiatan_pembelajaran?.id_periode;
+        if (typeof rowPeriodeId === "number") {
+          return rowPeriodeId === ctx.idPeriode;
+        }
+        return pObj.id_kegiatan ? activeKegiatanIdSet.has(pObj.id_kegiatan) : false;
+      })
+      .map((row) => {
+        const pObj = row.peserta_kegiatan as unknown as {
+          id_kegiatan?: number;
+          id_anak?: number;
+        } | null;
+        const t = row.tanggal_observasi
+          ? new Date(row.tanggal_observasi).toLocaleTimeString("id-ID", {
+              timeZone: "Asia/Jakarta",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "09.00";
+        return {
+          id: `sb-obs-${row.id_observasi}`,
+          kegiatanId: String(pObj?.id_kegiatan ?? ""),
+          anakId: pObj?.id_anak ?? 0,
+          indikatorId: row.id_indikator,
+          capaian: row.capaian as CapaianCode,
+          catatan: row.catatan_observasi ?? "",
+          createdAt: t,
+          synced: true,
+        };
+      });
+    saveObservasiList(observasiItems);
+
+    // Saring catatan anekdot berdasarkan siswa kelas aktif & rentang tanggal periode aktif
+    const prevLocalAnekdots = loadAnekdotList();
+    const anekdotItems: AnekdotItem[] = (ankRes.data ?? [])
+      .filter((row) => {
+        if (!activeAnakIdSet.has(row.id_anak)) return false;
+        if (activePeriodeStart && activePeriodeEnd && row.tanggal) {
+          return (
+            row.tanggal >= activePeriodeStart && row.tanggal <= activePeriodeEnd
+          );
+        }
+        return true;
+      })
+      .map((row) => {
+        const waktuShort = String(row.waktu ?? "09:00").slice(0, 5).replace(":", ".");
+        const gObj = row.guru as unknown as { nama_guru?: string } | null;
+        const tanggalFormatted = formatIsoDateToId(row.tanggal) || row.tanggal;
+        const itemId = `sb-ank-${row.id_anekdot}`;
+        const prevMatched = prevLocalAnekdots.find((p) => p.id === itemId);
+        const resolvedTags =
+          prevMatched && prevMatched.aspekTags.length > 0
+            ? prevMatched.aspekTags
+            : [inferAspekFromUraian(row.uraian_kejadian)];
+        return {
+          id: itemId,
+          anakId: row.id_anak,
+          tanggal: row.tanggal,
+          waktu: waktuShort,
+          waktuLabel: `${tanggalFormatted} · ${waktuShort}`,
+          tempat: row.tempat ?? "Kelas",
+          uraianKejadian: row.uraian_kejadian,
+          analisisGuru: row.analisis_guru ?? "",
+          aspekTags: resolvedTags,
+          updatedBy: gObj?.nama_guru ?? "Guru",
+          updatedAtLabel: `${tanggalFormatted}, ${waktuShort}`,
+          synced: true,
+        };
+      });
+    saveAnekdotList(anekdotItems);
+
+    // Saring hasil karya agar hanya menampilkan karya pada periode semester aktif (arsip tetap utuh di Riwayat & Portofolio)
+    const rawKaryaRows = (kryRes.data ?? []).filter((row) => {
       const pObj = row.peserta_kegiatan as unknown as {
         id_kegiatan?: number;
         id_anak?: number;
+        kegiatan_pembelajaran?: { id_periode?: number } | null;
       } | null;
-      const t = row.tanggal_observasi
-        ? new Date(row.tanggal_observasi).toLocaleTimeString("id-ID", {
-            timeZone: "Asia/Jakarta",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : "09.00";
-      return {
-        id: `sb-obs-${row.id_observasi}`,
-        kegiatanId: String(pObj?.id_kegiatan ?? ""),
-        anakId: pObj?.id_anak ?? 0,
-        indikatorId: row.id_indikator,
-        capaian: row.capaian as CapaianCode,
-        catatan: row.catatan_observasi ?? "",
-        createdAt: t,
-        synced: true,
-      };
+      if (!pObj?.id_anak || !activeAnakIdSet.has(pObj.id_anak)) return false;
+      const rowPeriodeId = pObj.kegiatan_pembelajaran?.id_periode;
+      if (typeof rowPeriodeId === "number") {
+        return rowPeriodeId === ctx.idPeriode;
+      }
+      return pObj.id_kegiatan ? activeKegiatanIdSet.has(pObj.id_kegiatan) : false;
     });
-    saveObservasiList(observasiItems);
-
-    const prevLocalAnekdots = loadAnekdotList();
-    const anekdotItems: AnekdotItem[] = (ankRes.data ?? []).map((row) => {
-      const waktuShort = String(row.waktu ?? "09:00").slice(0, 5).replace(":", ".");
-      const gObj = row.guru as unknown as { nama_guru?: string } | null;
-      const tanggalFormatted = formatIsoDateToId(row.tanggal) || row.tanggal;
-      const itemId = `sb-ank-${row.id_anekdot}`;
-      const prevMatched = prevLocalAnekdots.find((p) => p.id === itemId);
-      const resolvedTags =
-        prevMatched && prevMatched.aspekTags.length > 0
-          ? prevMatched.aspekTags
-          : [inferAspekFromUraian(row.uraian_kejadian)];
-      return {
-        id: itemId,
-        anakId: row.id_anak,
-        tanggal: row.tanggal,
-        waktu: waktuShort,
-        waktuLabel: `${tanggalFormatted} · ${waktuShort}`,
-        tempat: row.tempat ?? "Kelas",
-        uraianKejadian: row.uraian_kejadian,
-        analisisGuru: row.analisis_guru ?? "",
-        aspekTags: resolvedTags,
-        updatedBy: gObj?.nama_guru ?? "Guru",
-        updatedAtLabel: `${tanggalFormatted}, ${waktuShort}`,
-        synced: true,
-      };
-    });
-    saveAnekdotList(anekdotItems);
-
-    // Buat signed URL untuk file hasil karya di Supabase Storage
-    const rawKaryaRows = kryRes.data ?? [];
     const karyaItems: HasilKaryaItem[] = await Promise.all(
       rawKaryaRows.map(async (row) => {
         const pObj = row.peserta_kegiatan as unknown as {
@@ -1533,11 +1655,15 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
   const ctx = await getActiveContext();
   if (!ctx) return { rows: [] };
 
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
   const [{ data: anakRows, error }, { data: raporRows }] = await Promise.all([
     ctx.supabase
       .from("anak")
       .select(
-        "id_anak, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat, kelas(nama_kelas)"
+        `id_anak, ${nisnCol}, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat${hasBiodata ? ANAK_BIODATA_EXTRA_COLS : ""}, kelas(nama_kelas)`
       )
       .order("id_anak", { ascending: false }),
     ctx.supabase
@@ -1550,9 +1676,10 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
     return { rows: [], errorMessage: friendlyDbError(error.message) };
   }
 
-  const rows: AnakCmsItem[] = (anakRows ?? []).map((row) => {
-    const kelasObj = row.kelas as unknown as { nama_kelas?: string } | null;
-    const rap = (raporRows ?? []).find((r) => r.id_anak === row.id_anak);
+  const rows: AnakCmsItem[] = ((anakRows ?? []) as unknown as Record<string, unknown>[]).map((rec) => {
+    const kelasObj = rec.kelas as unknown as { nama_kelas?: string } | null;
+    const idAnakNum = Number(rec.id_anak);
+    const rap = (raporRows ?? []).find((r) => r.id_anak === idAnakNum);
     const statusRapor: AnakCmsItem["statusRapor"] =
       rap?.status === "disetujui"
         ? "Disetujui"
@@ -1563,20 +1690,76 @@ export async function fetchAnakCmsFromSupabase(): Promise<{
             : "Belum";
 
     return {
-      id: row.id_anak,
-      nomorInduk: row.nomor_induk,
-      namaAnak: row.nama_anak,
+      id: idAnakNum,
+      nomorInduk: readNisnValue(rec),
+      namaAnak: String(rec.nama_anak ?? ""),
+      namaPanggilan: rec.nama_panggilan ? String(rec.nama_panggilan) : "",
       kelas: kelasObj?.nama_kelas ?? "Kelas A",
-      jenisKelamin: normalizeJenisKelamin(row.jenis_kelamin),
-      tanggalLahir: row.tanggal_lahir,
-      namaOrangTua: row.nama_orang_tua,
-      noTeleponOrtu: row.no_telepon_orang_tua ?? "-",
-      alamat: row.alamat ?? "",
+      jenisKelamin: normalizeJenisKelamin(String(rec.jenis_kelamin ?? "")),
+      tempatLahir: rec.tempat_lahir ? String(rec.tempat_lahir) : "",
+      tanggalLahir: String(rec.tanggal_lahir ?? ""),
+      agama: rec.agama ? String(rec.agama) : "Islam",
+      anakKe: rec.anak_ke ? String(rec.anak_ke) : "",
+      namaOrangTua: String(rec.nama_orang_tua ?? ""),
+      noTeleponOrtu: rec.no_telepon_orang_tua ? String(rec.no_telepon_orang_tua) : "-",
+      pekerjaanAyah: rec.pekerjaan_ayah ? String(rec.pekerjaan_ayah) : "",
+      pekerjaanIbu: rec.pekerjaan_ibu ? String(rec.pekerjaan_ibu) : "",
+      alamat: rec.alamat ? String(rec.alamat) : "",
       statusRapor,
     };
   });
 
   return { rows };
+}
+
+export async function fetchAnakDetailByIdFromSupabase(
+  idAnak: number
+): Promise<AnakItem | null> {
+  if (!idAnak || Number.isNaN(idAnak)) return null;
+  const ctx = await getActiveContext();
+  if (!ctx) return null;
+
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
+
+  const { data, error } = await ctx.supabase
+    .from("anak")
+    .select(
+      `id_anak, ${nisnCol}, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat${hasBiodata ? ANAK_BIODATA_EXTRA_COLS : ""}, kelas(nama_kelas)`
+    )
+    .eq("id_anak", idAnak)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  const rec = data as unknown as Record<string, unknown>;
+  const kelasObj = rec.kelas as { nama_kelas?: string } | null;
+  const nama = String(rec.nama_anak ?? "");
+  const tgl = String(rec.tanggal_lahir ?? "");
+
+  return {
+    id: Number(rec.id_anak),
+    inisial: computeInitials(nama),
+    nama,
+    namaPanggilan: rec.nama_panggilan ? String(rec.nama_panggilan) : "",
+    kelas: kelasObj?.nama_kelas ?? "Kelas A",
+    usia: computeAgeLabel(tgl),
+    nomorInduk: readNisnValue(rec),
+    tempatLahir: rec.tempat_lahir ? String(rec.tempat_lahir) : "",
+    tanggalLahir: tgl,
+    jenisKelamin: normalizeJenisKelamin(String(rec.jenis_kelamin ?? "")),
+    agama: rec.agama ? String(rec.agama) : "Islam",
+    anakKe: rec.anak_ke ? String(rec.anak_ke) : "",
+    namaOrangTua: String(rec.nama_orang_tua ?? ""),
+    noTeleponOrtu: rec.no_telepon_orang_tua
+      ? String(rec.no_telepon_orang_tua)
+      : "-",
+    pekerjaanAyah: rec.pekerjaan_ayah ? String(rec.pekerjaan_ayah) : "",
+    pekerjaanIbu: rec.pekerjaan_ibu ? String(rec.pekerjaan_ibu) : "",
+    alamat: rec.alamat ? String(rec.alamat) : "",
+  };
 }
 
 function toLegacyGenderCode(jk: string): "L" | "P" {
@@ -1595,11 +1778,17 @@ function isEnumGenderMismatch(msg?: string): boolean {
 export async function createAnakInSupabase(payload: {
   nomorInduk: string;
   namaAnak: string;
+  namaPanggilan?: string;
   kelas: string;
   jenisKelamin: JenisKelaminLabel | "L" | "P";
+  tempatLahir?: string;
   tanggalLahir: string;
+  agama?: string;
+  anakKe?: string;
   namaOrangTua: string;
   noTeleponOrtu: string;
+  pekerjaanAyah?: string;
+  pekerjaanIbu?: string;
   alamat?: string;
 }): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
@@ -1613,51 +1802,67 @@ export async function createAnakInSupabase(payload: {
   const cleanInduk = payload.nomorInduk.trim();
   const cleanNama = payload.namaAnak.trim();
   const fullGender = normalizeJenisKelamin(payload.jenisKelamin);
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
 
-  // Cek duplikasi Nomor Induk atau kombinasi Nama + Tanggal Lahir di database
+  // Cek duplikasi NISN atau kombinasi Nama + Tanggal Lahir di database
   const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
     ctx.supabase
       .from("anak")
       .select("id_anak, nama_anak")
-      .ilike("nomor_induk", cleanInduk)
+      .ilike(nisnCol, cleanInduk)
       .limit(1)
       .maybeSingle(),
     ctx.supabase
       .from("anak")
-      .select("id_anak, nomor_induk, nama_anak")
+      .select(`id_anak, ${nisnCol}, nama_anak`)
       .eq("tanggal_lahir", payload.tanggalLahir),
   ]);
 
   if (dupInduk) {
     return {
       synced: false,
-      errorMessage: `Nomor induk "${cleanInduk}" sudah terdaftar atas nama ${dupInduk.nama_anak}.`,
+      errorMessage: `NISN "${cleanInduk}" sudah terdaftar atas nama ${dupInduk.nama_anak}.`,
     };
   }
 
-  const dupNamaDob = (sameDobRows ?? []).find(
-    (r) => r.nama_anak.trim().toLowerCase() === cleanNama.toLowerCase()
+  const dupNamaDob = ((sameDobRows ?? []) as unknown as Record<string, unknown>[]).find(
+    (r) => String(r.nama_anak ?? "").trim().toLowerCase() === cleanNama.toLowerCase()
   );
   if (dupNamaDob) {
     return {
       synced: false,
-      errorMessage: `Data anak "${cleanNama}" dengan tanggal lahir ${payload.tanggalLahir} sudah terdaftar (No. Induk: ${dupNamaDob.nomor_induk}).`,
+      errorMessage: `Data anak "${cleanNama}" dengan tanggal lahir ${payload.tanggalLahir} sudah terdaftar (NISN: ${readNisnValue(dupNamaDob)}).`,
     };
   }
 
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
 
+  const biodataExtra: Record<string, unknown> = hasBiodata
+    ? {
+        nama_panggilan: payload.namaPanggilan?.trim() || null,
+        tempat_lahir: payload.tempatLahir?.trim() || null,
+        agama: payload.agama?.trim() || "Islam",
+        anak_ke: payload.anakKe?.trim() || null,
+        pekerjaan_ayah: payload.pekerjaanAyah?.trim() || null,
+        pekerjaan_ibu: payload.pekerjaanIbu?.trim() || null,
+      }
+    : {};
+
   let { data, error } = await ctx.supabase
     .from("anak")
     .insert({
       id_kelas: idKelas,
-      nomor_induk: cleanInduk,
+      [nisnCol]: cleanInduk,
       nama_anak: cleanNama,
       tanggal_lahir: payload.tanggalLahir,
       jenis_kelamin: fullGender,
       nama_orang_tua: payload.namaOrangTua.trim(),
       no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
       alamat: payload.alamat?.trim() || null,
+      ...biodataExtra,
     })
     .select("id_anak")
     .single();
@@ -1667,13 +1872,14 @@ export async function createAnakInSupabase(payload: {
       .from("anak")
       .insert({
         id_kelas: idKelas,
-        nomor_induk: cleanInduk,
+        [nisnCol]: cleanInduk,
         nama_anak: cleanNama,
         tanggal_lahir: payload.tanggalLahir,
         jenis_kelamin: toLegacyGenderCode(fullGender),
         nama_orang_tua: payload.namaOrangTua.trim(),
         no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
         alamat: payload.alamat?.trim() || null,
+        ...biodataExtra,
       })
       .select("id_anak")
       .single();
@@ -1692,11 +1898,17 @@ export async function updateAnakInSupabase(
   payload: {
     nomorInduk: string;
     namaAnak: string;
+    namaPanggilan?: string;
     kelas: string;
     jenisKelamin: JenisKelaminLabel | "L" | "P";
+    tempatLahir?: string;
     tanggalLahir: string;
+    agama?: string;
+    anakKe?: string;
     namaOrangTua: string;
     noTeleponOrtu: string;
+    pekerjaanAyah?: string;
+    pekerjaanIbu?: string;
     alamat?: string;
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
@@ -1706,18 +1918,22 @@ export async function updateAnakInSupabase(
   const cleanInduk = payload.nomorInduk.trim();
   const cleanNama = payload.namaAnak.trim();
   const fullGender = normalizeJenisKelamin(payload.jenisKelamin);
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
 
   const [{ data: dupInduk }, { data: sameDobRows }] = await Promise.all([
     ctx.supabase
       .from("anak")
       .select("id_anak, nama_anak")
-      .ilike("nomor_induk", cleanInduk)
+      .ilike(nisnCol, cleanInduk)
       .neq("id_anak", idAnak)
       .limit(1)
       .maybeSingle(),
     ctx.supabase
       .from("anak")
-      .select("id_anak, nomor_induk, nama_anak")
+      .select(`id_anak, ${nisnCol}, nama_anak`)
       .eq("tanggal_lahir", payload.tanggalLahir)
       .neq("id_anak", idAnak),
   ]);
@@ -1725,30 +1941,38 @@ export async function updateAnakInSupabase(
   if (dupInduk) {
     return {
       synced: false,
-      errorMessage: `Nomor induk "${cleanInduk}" sudah dipakai oleh ${dupInduk.nama_anak}.`,
+      errorMessage: `NISN "${cleanInduk}" sudah dipakai oleh ${dupInduk.nama_anak}.`,
     };
   }
 
-  const dupNamaDob = (sameDobRows ?? []).find(
-    (r) => r.nama_anak.trim().toLowerCase() === cleanNama.toLowerCase()
+  const dupNamaDob = ((sameDobRows ?? []) as unknown as Record<string, unknown>[]).find(
+    (r) => String(r.nama_anak ?? "").trim().toLowerCase() === cleanNama.toLowerCase()
   );
   if (dupNamaDob) {
     return {
       synced: false,
-      errorMessage: `Anak "${cleanNama}" (${payload.tanggalLahir}) sudah terdaftar dengan No. Induk ${dupNamaDob.nomor_induk}.`,
+      errorMessage: `Anak "${cleanNama}" (${payload.tanggalLahir}) sudah terdaftar dengan NISN ${readNisnValue(dupNamaDob)}.`,
     };
   }
 
   const idKelas = await ensureKelasIdByName(ctx, payload.kelas);
   const updateBody: Record<string, unknown> = {
     id_kelas: idKelas,
-    nomor_induk: cleanInduk,
+    [nisnCol]: cleanInduk,
     nama_anak: cleanNama,
     tanggal_lahir: payload.tanggalLahir,
     jenis_kelamin: fullGender,
     nama_orang_tua: payload.namaOrangTua.trim(),
     no_telepon_orang_tua: payload.noTeleponOrtu.trim() || "-",
   };
+  if (hasBiodata) {
+    updateBody.nama_panggilan = payload.namaPanggilan?.trim() || null;
+    updateBody.tempat_lahir = payload.tempatLahir?.trim() || null;
+    updateBody.agama = payload.agama?.trim() || "Islam";
+    updateBody.anak_ke = payload.anakKe?.trim() || null;
+    updateBody.pekerjaan_ayah = payload.pekerjaanAyah?.trim() || null;
+    updateBody.pekerjaan_ibu = payload.pekerjaanIbu?.trim() || null;
+  }
   if (payload.alamat !== undefined) {
     updateBody.alamat = payload.alamat.trim() || null;
   }
@@ -1787,16 +2011,21 @@ export async function bulkCreateAnakInSupabase(
     };
   }
 
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
   const { data: existingRows } = await ctx.supabase
     .from("anak")
-    .select("nomor_induk, nama_anak, tanggal_lahir");
+    .select(`${nisnCol}, nama_anak, tanggal_lahir`);
 
+  const typedExisting = (existingRows ?? []) as unknown as Record<string, unknown>[];
   const existingIndukSet = new Set(
-    (existingRows ?? []).map((e) => e.nomor_induk.trim().toLowerCase())
+    typedExisting.map((e) => readNisnValue(e).trim().toLowerCase())
   );
   const existingNameDobSet = new Set(
-    (existingRows ?? []).map(
-      (e) => `${e.nama_anak.trim().toLowerCase()}::${e.tanggal_lahir}`
+    typedExisting.map(
+      (e) => `${String(e.nama_anak ?? "").trim().toLowerCase()}::${String(e.tanggal_lahir ?? "")}`
     )
   );
 
@@ -1815,27 +2044,40 @@ export async function bulkCreateAnakInSupabase(
 
     const idKelas = await ensureKelasIdByName(ctx, r.kelas);
     const fullGender = normalizeJenisKelamin(r.jenisKelamin);
+    const biodataExtra: Record<string, unknown> = hasBiodata
+      ? {
+          nama_panggilan: r.namaPanggilan?.trim() || null,
+          tempat_lahir: r.tempatLahir?.trim() || null,
+          agama: r.agama?.trim() || "Islam",
+          anak_ke: r.anakKe?.trim() || null,
+          pekerjaan_ayah: r.pekerjaanAyah?.trim() || null,
+          pekerjaan_ibu: r.pekerjaanIbu?.trim() || null,
+        }
+      : {};
+
     let { error } = await ctx.supabase.from("anak").insert({
       id_kelas: idKelas,
-      nomor_induk: r.nomorInduk.trim(),
+      [nisnCol]: r.nomorInduk.trim(),
       nama_anak: r.namaAnak.trim(),
       tanggal_lahir: r.tanggalLahir,
       jenis_kelamin: fullGender,
       nama_orang_tua: r.namaOrangTua.trim(),
       no_telepon_orang_tua: r.noTeleponOrtu.trim() || "-",
       alamat: r.alamat?.trim() || null,
+      ...biodataExtra,
     });
 
     if (error && isEnumGenderMismatch(error.message)) {
       const retry = await ctx.supabase.from("anak").insert({
         id_kelas: idKelas,
-        nomor_induk: r.nomorInduk.trim(),
+        [nisnCol]: r.nomorInduk.trim(),
         nama_anak: r.namaAnak.trim(),
         tanggal_lahir: r.tanggalLahir,
         jenis_kelamin: toLegacyGenderCode(fullGender),
         nama_orang_tua: r.namaOrangTua.trim(),
         no_telepon_orang_tua: r.noTeleponOrtu.trim() || "-",
         alamat: r.alamat?.trim() || null,
+        ...biodataExtra,
       });
       error = retry.error;
     }
@@ -2087,6 +2329,7 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
   const ctx = await getActiveContext();
   if (!ctx) return [];
 
+  const ukgCol = await resolveGuruUkgColumn(ctx.supabase);
   const [
     { data: guruRows },
     relations,
@@ -2096,7 +2339,7 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
   ] = await Promise.all([
     ctx.supabase
       .from("guru")
-      .select("id_guru, id_pengguna, nip, nama_guru, no_telepon, pengguna(email, status_aktif)")
+      .select(`id_guru, id_pengguna, ${ukgCol}, nama_guru, no_telepon, pengguna(email, status_aktif)`)
       .order("id_guru", { ascending: true }),
     loadKelasGuruRelations(ctx.supabase),
     ctx.supabase.from("anak").select("id_anak, id_kelas"),
@@ -2116,13 +2359,15 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
       .filter((id): id is number => Boolean(id))
   );
 
-  return (guruRows ?? []).map((g) => {
+  return ((guruRows ?? []) as unknown as Record<string, unknown>[]).map((g) => {
     const pObj = g.pengguna as unknown as {
       email?: string;
       status_aktif?: boolean;
     } | null;
 
-    const kelasIds = relations.kelasIdsByGuru.get(g.id_guru) ?? [];
+    const idGuru = Number(g.id_guru);
+    const idPengguna = Number(g.id_pengguna);
+    const kelasIds = relations.kelasIdsByGuru.get(idGuru) ?? [];
     const kelasNames = kelasIds
       .map((kid) => relations.kelasNamesById.get(kid))
       .filter((n): n is string => Boolean(n));
@@ -2145,12 +2390,12 @@ export async function fetchGuruCmsFromSupabase(): Promise<GuruCmsItem[]> {
     ).length;
 
     return {
-      id: g.id_guru,
-      idPengguna: g.id_pengguna,
-      nip: g.nip ?? "-",
-      nama: g.nama_guru,
+      id: idGuru,
+      idPengguna,
+      nip: readUkgValue(g),
+      nama: String(g.nama_guru ?? ""),
       email: pObj?.email ?? "-",
-      noTelepon: g.no_telepon ?? "-",
+      noTelepon: String(g.no_telepon ?? "-"),
       kelas: kelasNames.length > 0 ? kelasNames.join(", ") : "Belum ditentukan",
       kelasIds,
       kelasNames,
@@ -2227,7 +2472,7 @@ async function registerSupabaseAuthUserIsolated(
 
 export async function createGuruInSupabase(payload: {
   nama: string;
-  email: string;
+  email?: string;
   password?: string;
   nip?: string;
   noTelepon?: string;
@@ -2243,10 +2488,11 @@ export async function createGuruInSupabase(payload: {
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
   const cleanNama = payload.nama.trim();
-  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanEmail =
+    payload.email?.trim().toLowerCase() || buildGuruInternalEmail(cleanNama);
   const cleanPassword = payload.password?.trim() || "paud123";
   const cleanNip = payload.nip?.trim() ?? "";
-  const baseUsername = cleanEmail.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  const baseUsername = buildGuruSlug(cleanNama).replace(/\./g, "_");
 
   if (cleanPassword.length < 6) {
     return {
@@ -2255,30 +2501,34 @@ export async function createGuruInSupabase(payload: {
     };
   }
 
-  // Validasi ketat duplikasi Email, NIP, dan Nama Guru sebelum menyimpan
-  const [{ data: existingUsers }, { data: existingGurus }] = await Promise.all([
+  const ukgCol = await resolveGuruUkgColumn(ctx.supabase);
+
+  // Validasi ketat duplikasi No. UKG dan Nama Guru sebelum menyimpan
+  const [{ data: existingUsers }, { data: existingGurusRaw }] = await Promise.all([
     ctx.supabase.from("pengguna").select("id_pengguna, email, username"),
-    ctx.supabase.from("guru").select("id_guru, id_pengguna, nip, nama_guru"),
+    ctx.supabase.from("guru").select(`id_guru, id_pengguna, ${ukgCol}, nama_guru`),
   ]);
+
+  const existingGurus = (existingGurusRaw ?? []) as unknown as Record<string, unknown>[];
 
   const matchedUserByEmail = (existingUsers ?? []).find(
     (u) => (u.email ?? "").trim().toLowerCase() === cleanEmail
   );
 
   if (matchedUserByEmail) {
-    const alreadyGuru = (existingGurus ?? []).find(
-      (g) => g.id_pengguna === matchedUserByEmail.id_pengguna
+    const alreadyGuru = existingGurus.find(
+      (g) => Number(g.id_pengguna) === matchedUserByEmail.id_pengguna
     );
     if (alreadyGuru) {
       return {
         synced: false,
-        errorMessage: `Email "${cleanEmail}" sudah terdaftar pada guru ${alreadyGuru.nama_guru}.`,
+        errorMessage: `Akun guru "${String(alreadyGuru.nama_guru ?? cleanNama)}" sudah terdaftar.`,
       };
     }
   }
 
-  const dupNama = (existingGurus ?? []).find(
-    (g) => g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+  const dupNama = existingGurus.find(
+    (g) => String(g.nama_guru ?? "").trim().toLowerCase() === cleanNama.toLowerCase()
   );
   if (dupNama) {
     return {
@@ -2289,13 +2539,13 @@ export async function createGuruInSupabase(payload: {
 
   if (cleanNip && cleanNip !== "-") {
     const normalizedNip = cleanNip.replace(/\s+/g, "");
-    const dupNip = (existingGurus ?? []).find(
-      (g) => (g.nip ?? "").replace(/\s+/g, "") === normalizedNip
+    const dupNip = existingGurus.find(
+      (g) => readUkgValue(g).replace(/\s+/g, "") === normalizedNip
     );
     if (dupNip) {
       return {
         synced: false,
-        errorMessage: `NIP "${cleanNip}" sudah terdaftar pada ${dupNip.nama_guru}.`,
+        errorMessage: `No. UKG "${cleanNip}" sudah terdaftar pada ${String(dupNip.nama_guru ?? "")}.`,
       };
     }
   }
@@ -2344,7 +2594,7 @@ export async function createGuruInSupabase(payload: {
     .from("guru")
     .insert({
       id_pengguna: idPengguna,
-      nip: cleanNip || `NIP-${Date.now().toString().slice(-6)}`,
+      [ukgCol]: cleanNip || `UKG-${Date.now().toString().slice(-6)}`,
       nama_guru: cleanNama,
       no_telepon: payload.noTelepon?.trim() || "-",
     })
@@ -2407,16 +2657,18 @@ export async function updateGuruInSupabase(
     return { synced: false, errorMessage: "Nama lengkap guru wajib diisi." };
   }
 
-  const { data: existingGurus } = await ctx.supabase
+  const ukgCol = await resolveGuruUkgColumn(ctx.supabase);
+  const { data: existingGurusRaw } = await ctx.supabase
     .from("guru")
-    .select("id_guru, id_pengguna, nip, nama_guru");
+    .select(`id_guru, id_pengguna, ${ukgCol}, nama_guru`);
 
-  const currentRow = (existingGurus ?? []).find((g) => g.id_guru === idGuru);
+  const existingGurus = (existingGurusRaw ?? []) as unknown as Record<string, unknown>[];
+  const currentRow = existingGurus.find((g) => Number(g.id_guru) === idGuru);
 
-  const dupNama = (existingGurus ?? []).find(
+  const dupNama = existingGurus.find(
     (g) =>
-      g.id_guru !== idGuru &&
-      g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+      Number(g.id_guru) !== idGuru &&
+      String(g.nama_guru ?? "").trim().toLowerCase() === cleanNama.toLowerCase()
   );
   if (dupNama) {
     return {
@@ -2427,15 +2679,15 @@ export async function updateGuruInSupabase(
 
   if (cleanNip && cleanNip !== "-") {
     const normalizedNip = cleanNip.replace(/\s+/g, "");
-    const dupNip = (existingGurus ?? []).find(
+    const dupNip = existingGurus.find(
       (g) =>
-        g.id_guru !== idGuru &&
-        (g.nip ?? "").replace(/\s+/g, "") === normalizedNip
+        Number(g.id_guru) !== idGuru &&
+        readUkgValue(g).replace(/\s+/g, "") === normalizedNip
     );
     if (dupNip) {
       return {
         synced: false,
-        errorMessage: `NIP "${cleanNip}" sudah dipakai oleh ${dupNip.nama_guru}.`,
+        errorMessage: `No. UKG "${cleanNip}" sudah dipakai oleh ${String(dupNip.nama_guru ?? "")}.`,
       };
     }
   }
@@ -2444,7 +2696,7 @@ export async function updateGuruInSupabase(
     .from("guru")
     .update({
       nama_guru: cleanNama,
-      nip: cleanNip || "-",
+      [ukgCol]: cleanNip || "-",
       no_telepon: payload.noTelepon?.trim() || "-",
     })
     .eq("id_guru", idGuru);
@@ -2457,7 +2709,7 @@ export async function updateGuruInSupabase(
     await ctx.supabase
       .from("pengguna")
       .update({ status_aktif: payload.statusAktif })
-      .eq("id_pengguna", currentRow.id_pengguna);
+      .eq("id_pengguna", Number(currentRow.id_pengguna));
   }
 
   if (payload.kelasIds !== undefined) {
@@ -3300,8 +3552,8 @@ export async function fetchPenggunaCmsFromSupabase(): Promise<PenggunaCmsItem[]>
 
 export async function createPenggunaInSupabase(payload: {
   nama: string;
-  email: string;
-  username: string;
+  email?: string;
+  username?: string;
   password: string;
   peran: PenggunaCmsItem["peran"];
   nip?: string;
@@ -3317,21 +3569,25 @@ export async function createPenggunaInSupabase(payload: {
   if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
 
   const cleanNama = payload.nama.trim();
-  const cleanEmail = payload.email.trim().toLowerCase();
-  const cleanUsername = payload.username
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "");
+  const isGuru = payload.peran === "guru";
+  const cleanEmail =
+    payload.email?.trim().toLowerCase() ||
+    (isGuru ? buildGuruInternalEmail(cleanNama) : "");
+  const cleanUsername =
+    payload.username?.trim().toLowerCase().replace(/\s+/g, "") ||
+    (isGuru ? buildGuruSlug(cleanNama).replace(/\./g, "_") : "");
   const cleanPassword = payload.password.trim();
   const cleanNip = payload.nip?.trim() ?? "";
 
-  if (!cleanNama || !cleanEmail || !cleanUsername || !cleanPassword) {
+  if (!cleanNama || !cleanPassword || (!isGuru && (!cleanEmail || !cleanUsername))) {
     return {
       synced: false,
-      errorMessage: "Nama lengkap, email, username, dan kata sandi wajib diisi.",
+      errorMessage: isGuru
+        ? "Nama lengkap guru dan kata sandi awal wajib diisi."
+        : "Nama lengkap, email, username, dan kata sandi wajib diisi.",
     };
   }
-  if (!cleanEmail.includes("@")) {
+  if (!isGuru && !cleanEmail.includes("@")) {
     return {
       synced: false,
       errorMessage: "Format alamat email belum valid (contoh: nama@gmail.com).",
@@ -3344,12 +3600,16 @@ export async function createPenggunaInSupabase(payload: {
     };
   }
 
-  const [{ data: existingUsers }, { data: existingGurus }] = await Promise.all([
+  const ukgCol = await resolveGuruUkgColumn(ctx.supabase);
+  const [{ data: existingUsers }, { data: existingGurusRaw }] = await Promise.all([
     ctx.supabase.from("pengguna").select("id_pengguna, email, username"),
-    ctx.supabase.from("guru").select("id_guru, nip, nama_guru"),
+    ctx.supabase.from("guru").select(`id_guru, ${ukgCol}, nama_guru`),
   ]);
 
+  const existingGurus = (existingGurusRaw ?? []) as unknown as Record<string, unknown>[];
+
   if (
+    !isGuru &&
     (existingUsers ?? []).some(
       (u) => (u.email ?? "").trim().toLowerCase() === cleanEmail
     )
@@ -3360,20 +3620,25 @@ export async function createPenggunaInSupabase(payload: {
     };
   }
 
+  let finalUsername = cleanUsername;
   if (
     (existingUsers ?? []).some(
-      (u) => u.username.trim().toLowerCase() === cleanUsername
+      (u) => u.username.trim().toLowerCase() === finalUsername
     )
   ) {
-    return {
-      synced: false,
-      errorMessage: `Username "${cleanUsername}" sudah digunakan. Pilih username lain.`,
-    };
+    if (isGuru) {
+      finalUsername = `${cleanUsername}_${Date.now().toString().slice(-4)}`;
+    } else {
+      return {
+        synced: false,
+        errorMessage: `Username "${cleanUsername}" sudah digunakan. Pilih username lain.`,
+      };
+    }
   }
 
-  if (payload.peran === "guru") {
-    const dupGuruNama = (existingGurus ?? []).find(
-      (g) => g.nama_guru.trim().toLowerCase() === cleanNama.toLowerCase()
+  if (isGuru) {
+    const dupGuruNama = existingGurus.find(
+      (g) => String(g.nama_guru ?? "").trim().toLowerCase() === cleanNama.toLowerCase()
     );
     if (dupGuruNama) {
       return {
@@ -3383,13 +3648,13 @@ export async function createPenggunaInSupabase(payload: {
     }
     if (cleanNip && cleanNip !== "-") {
       const normNip = cleanNip.replace(/\s+/g, "");
-      const dupNip = (existingGurus ?? []).find(
-        (g) => (g.nip ?? "").replace(/\s+/g, "") === normNip
+      const dupNip = existingGurus.find(
+        (g) => readUkgValue(g).replace(/\s+/g, "") === normNip
       );
       if (dupNip) {
         return {
           synced: false,
-          errorMessage: `NIP "${cleanNip}" sudah dipakai oleh ${dupNip.nama_guru}.`,
+          errorMessage: `No. UKG "${cleanNip}" sudah dipakai oleh ${String(dupNip.nama_guru ?? "")}.`,
         };
       }
     }
@@ -3410,7 +3675,7 @@ export async function createPenggunaInSupabase(payload: {
     .from("pengguna")
     .insert({
       auth_user_id: authRes.authUserId ?? null,
-      username: cleanUsername,
+      username: finalUsername,
       email: cleanEmail,
       password: encodeAuthPlaceholderWithName(cleanNama),
       peran: payload.peran,
@@ -3424,12 +3689,12 @@ export async function createPenggunaInSupabase(payload: {
   }
 
   // 3. Jika peran adalah Guru, otomatis buat profil di public.guru & hubungkan kelas bila dipilih
-  if (payload.peran === "guru") {
+  if (isGuru) {
     const { data: guruRow, error: guruErr } = await ctx.supabase
       .from("guru")
       .insert({
         id_pengguna: userRow.id_pengguna,
-        nip: cleanNip || `NIP-${Date.now().toString().slice(-6)}`,
+        [ukgCol]: cleanNip || `UKG-${Date.now().toString().slice(-6)}`,
         nama_guru: cleanNama,
         no_telepon: payload.noTelepon?.trim() || "-",
       })
@@ -3610,9 +3875,10 @@ export async function updatePenggunaInSupabase(
       .update({ nama_guru: cleanNama })
       .eq("id_guru", guruRow.id_guru);
   } else if (payload.peran === "guru") {
+    const ukgCol = await resolveGuruUkgColumn(ctx.supabase);
     await ctx.supabase.from("guru").insert({
       id_pengguna: idPengguna,
-      nip: `NIP-${Date.now().toString().slice(-6)}`,
+      [ukgCol]: `UKG-${Date.now().toString().slice(-6)}`,
       nama_guru: cleanNama,
       no_telepon: "-",
     });
@@ -3815,6 +4081,10 @@ export async function fetchSemesterHistoryFromSupabase(
     };
   }
 
+  const [nisnCol, hasBiodata] = await Promise.all([
+    resolveAnakNisnColumn(ctx.supabase),
+    resolveAnakHasBiodataLengkap(ctx.supabase),
+  ]);
   const [
     { data: anakRows },
     { data: kelasRows },
@@ -3827,7 +4097,7 @@ export async function fetchSemesterHistoryFromSupabase(
     ctx.supabase
       .from("anak")
       .select(
-        "id_anak, id_kelas, nomor_induk, nama_anak, jenis_kelamin, tanggal_lahir, nama_orang_tua, no_telepon_orang_tua"
+        `id_anak, id_kelas, ${nisnCol}, nama_anak, jenis_kelamin, tanggal_lahir, nama_orang_tua, no_telepon_orang_tua, alamat${hasBiodata ? ANAK_BIODATA_EXTRA_COLS : ""}`
       )
       .order("nama_anak", { ascending: true }),
     ctx.supabase.from("kelas").select("id_kelas, nama_kelas"),
@@ -3903,14 +4173,17 @@ export async function fetchSemesterHistoryFromSupabase(
     ...Array.from(kegiatanCountByAnak.keys()),
   ]);
 
-  const rows: SemesterHistoryRow[] = (anakRows ?? [])
-    .filter((a) => recordedAnakIds.has(a.id_anak))
-    .map((a) => {
-      const kInfo = kelasMap.get(a.id_kelas) ?? {
+  const typedAnakRows = (anakRows ?? []) as unknown as Record<string, unknown>[];
+  const rows: SemesterHistoryRow[] = typedAnakRows
+    .filter((rec) => recordedAnakIds.has(Number(rec.id_anak)))
+    .map((rec) => {
+      const idAnakNum = Number(rec.id_anak);
+      const idKelasNum = Number(rec.id_kelas);
+      const kInfo = kelasMap.get(idKelasNum) ?? {
         namaKelas: "Kelas A",
         waliKelas: "Belum ditentukan",
       };
-      const rap = raporByAnak.get(a.id_anak);
+      const rap = raporByAnak.get(idAnakNum);
       const statusRapor: SemesterHistoryRow["statusRapor"] =
         rap?.status === "disetujui"
           ? "Disetujui"
@@ -3935,15 +4208,24 @@ export async function fetchSemesterHistoryFromSupabase(
         })) ?? [];
 
       return {
-        idAnak: a.id_anak,
-        nomorInduk: a.nomor_induk,
-        namaAnak: a.nama_anak,
-        jenisKelamin: normalizeJenisKelamin(a.jenis_kelamin),
-        tanggalLahir: a.tanggal_lahir,
+        idAnak: idAnakNum,
+        nomorInduk: readNisnValue(rec),
+        namaAnak: String(rec.nama_anak ?? ""),
+        namaPanggilan: rec.nama_panggilan ? String(rec.nama_panggilan) : "",
+        jenisKelamin: normalizeJenisKelamin(String(rec.jenis_kelamin ?? "")),
+        tempatLahir: rec.tempat_lahir ? String(rec.tempat_lahir) : "",
+        tanggalLahir: String(rec.tanggal_lahir ?? ""),
+        agama: rec.agama ? String(rec.agama) : "Islam",
+        anakKe: rec.anak_ke ? String(rec.anak_ke) : "",
         kelas: kInfo.namaKelas,
         waliKelas: kInfo.waliKelas,
-        namaOrangTua: a.nama_orang_tua,
-        noTeleponOrtu: a.no_telepon_orang_tua ?? "-",
+        namaOrangTua: String(rec.nama_orang_tua ?? ""),
+        noTeleponOrtu: rec.no_telepon_orang_tua
+          ? String(rec.no_telepon_orang_tua)
+          : "-",
+        pekerjaanAyah: rec.pekerjaan_ayah ? String(rec.pekerjaan_ayah) : "",
+        pekerjaanIbu: rec.pekerjaan_ibu ? String(rec.pekerjaan_ibu) : "",
+        alamat: rec.alamat ? String(rec.alamat) : "",
         idPeriode: targetPeriode.id,
         tahunAjaran: targetPeriode.tahunAjaran,
         semester: targetPeriode.semester,
@@ -3955,9 +4237,9 @@ export async function fetchSemesterHistoryFromSupabase(
             })
           : "",
         catatanKepala: rap?.catatan_kepala ?? "",
-        kegiatanCount: kegiatanCountByAnak.get(a.id_anak) ?? 0,
-        observasiCount: obsCountByAnak.get(a.id_anak) ?? 0,
-        karyaCount: kryCountByAnak.get(a.id_anak) ?? 0,
+        kegiatanCount: kegiatanCountByAnak.get(idAnakNum) ?? 0,
+        observasiCount: obsCountByAnak.get(idAnakNum) ?? 0,
+        karyaCount: kryCountByAnak.get(idAnakNum) ?? 0,
         detailAspek,
       };
     });
@@ -4563,7 +4845,10 @@ export async function verifyPublicPortofolioOrtu(
       anak: {
         idAnak: payload.anak.id_anak,
         namaAnak: payload.anak.nama_anak,
-        nomorInduk: payload.anak.nomor_induk,
+        nomorInduk:
+          (payload.anak as unknown as Record<string, unknown>).nisn
+            ? String((payload.anak as unknown as Record<string, unknown>).nisn)
+            : payload.anak.nomor_induk,
         jenisKelamin: normalizeJenisKelamin(payload.anak.jenis_kelamin),
         namaKelas: payload.anak.nama_kelas,
       },
@@ -4572,16 +4857,18 @@ export async function verifyPublicPortofolioOrtu(
   }
 
   // Fallback jika staf sekolah menguji dari sesi login aktif sebelum menjalankan enable_portofolio_ortu.sql
+  const nisnCol = await resolveAnakNisnColumn(supabase);
   const { data: authAnak } = await supabase
     .from("anak")
     .select(
-      "id_anak, nama_anak, nomor_induk, jenis_kelamin, tanggal_lahir, kelas(nama_kelas)"
+      `id_anak, nama_anak, ${nisnCol}, jenis_kelamin, tanggal_lahir, kelas(nama_kelas)`
     )
     .eq("id_anak", anakId)
     .maybeSingle();
 
   if (authAnak) {
-    if (authAnak.tanggal_lahir !== tanggalLahirIso) {
+    const authAnakRec = authAnak as unknown as Record<string, unknown>;
+    if (String(authAnakRec.tanggal_lahir ?? "") !== tanggalLahirIso) {
       return {
         valid: false,
         errorMessage:
@@ -4589,15 +4876,17 @@ export async function verifyPublicPortofolioOrtu(
         karyaList: [],
       };
     }
-    const kObj = authAnak.kelas as unknown as { nama_kelas?: string } | null;
+    const kObj = authAnakRec.kelas as { nama_kelas?: string } | null;
     const karyaList = await fetchPortofolioKaryaAnakFromSupabase(anakId);
     return {
       valid: true,
       anak: {
-        idAnak: authAnak.id_anak,
-        namaAnak: authAnak.nama_anak,
-        nomorInduk: authAnak.nomor_induk,
-        jenisKelamin: normalizeJenisKelamin(authAnak.jenis_kelamin),
+        idAnak: Number(authAnakRec.id_anak),
+        namaAnak: String(authAnakRec.nama_anak ?? ""),
+        nomorInduk: readNisnValue(authAnakRec),
+        jenisKelamin: normalizeJenisKelamin(
+          String(authAnakRec.jenis_kelamin ?? "")
+        ),
         namaKelas: kObj?.nama_kelas ?? "PAUD Gembira RW 06",
       },
       karyaList,

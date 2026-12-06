@@ -3,10 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, Search, X } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
-import { Button } from "@/components/ui/Button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   loadKegiatanList,
   type KegiatanItem,
@@ -127,125 +131,112 @@ function KegiatanContent() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[24px] flex flex-col gap-[16px]">
-        {/* Search bar */}
+        {/* Search bar berbasis Input shadcn/ui */}
         {searchOpen ? (
-          <div className="flex items-center gap-[10px] rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[10px]">
-            <img src="/icons/search.svg" alt="" width={18} height={18} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari judul kegiatan atau tema..."
-              className="flex-1 text-[15px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-            />
-          </div>
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari judul kegiatan atau tema..."
+            leftIcon={<Search className="size-4.5 text-[#9EA2AE]" />}
+          />
         ) : null}
 
         {/* Toast sukses 2.4 / 2.11 */}
         {toastMessage ? (
-          <div
-            role="status"
-            className="flex items-center justify-between gap-[12px] rounded-[12px] border-[1.5px] border-[#43B75D] bg-[#E7F6EE] px-[14px] py-[12px]"
-          >
-            <div className="flex items-center gap-[10px]">
-              <img src="/icons/check-circle.svg" alt="" width={20} height={20} />
+          <Alert variant="success" className="py-3 px-3.5">
+            <CheckCircle2 className="size-5" />
+            <div className="flex items-center justify-between gap-2 col-start-2">
               <p className="text-[14px] font-semibold text-[#131927]">{toastMessage}</p>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="text-[#646464] cursor-pointer"
+                aria-label="Tutup notifikasi"
+              >
+                <X className="size-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              className="text-[#646464] cursor-pointer"
-              aria-label="Tutup notifikasi"
-            >
-              <X className="size-[16px]" />
-            </button>
-          </div>
+          </Alert>
         ) : null}
 
         {syncMessage ? (
-          <div className="rounded-[12px] bg-[#EEF0FE] px-[14px] py-[10px] text-[13px] text-[#1E2235]">
-            {syncMessage}
-          </div>
+          <Alert variant="info" className="py-2.5 px-3.5">
+            <AlertDescription>{syncMessage}</AlertDescription>
+          </Alert>
         ) : null}
 
         {/* Layar 2.12: Alert Sedang Offline & Antrean Sinkronisasi */}
         {isOffline || displayPending.length > 0 ? (
-          <section className="flex flex-col gap-[14px]">
-            <div className="rounded-[12px] border-[1.5px] border-[#FFAA00] bg-[#FFF7E6] p-[16px] flex items-start gap-[16px]">
-              <img
-                src="/icons/warning-amber.svg"
-                alt=""
-                width={24}
-                height={24}
-                className="shrink-0 size-[24px]"
-              />
-              <div className="flex flex-col gap-[4px]">
-                <p className="text-[16px] font-semibold leading-[24px] text-[#131927]">
-                  Sedang offline
-                </p>
-                <p className="text-[14px] leading-[20px] text-[#6D717F]">
-                  Catatan tetap bisa dibuat. Semua tersimpan di perangkat dan dikirim
-                  otomatis saat internet tersambung lagi.
-                </p>
-              </div>
-            </div>
+          <section className="flex flex-col gap-3.5">
+            <Alert variant="warning">
+              <AlertTriangle className="size-5" />
+              <AlertTitle>Sedang offline</AlertTitle>
+              <AlertDescription>
+                Catatan tetap bisa dibuat. Semua tersimpan di perangkat dan dikirim
+                otomatis saat internet tersambung lagi.
+              </AlertDescription>
+            </Alert>
 
             <h2 className="text-[16px] font-semibold leading-[24px] text-[#1E2235]">
               Menunggu dikirim ({displayPending.length})
             </h2>
 
-            <div className="flex flex-col gap-[10px]">
+            <div className="flex flex-col gap-2.5">
               {displayPending.map((item) => (
-                <div
+                <Card
                   key={item.id}
-                  className="bg-white border border-[#E6E8EE] rounded-[14px] px-[16px] py-[14px] flex items-center gap-[12px]"
+                  className="rounded-[14px] px-4 py-3.5 flex-row items-center gap-3"
                 >
-                  <div className="size-[40px] rounded-[12px] bg-[#FFF6E5] flex items-center justify-center shrink-0">
+                  <div className="size-10 rounded-[12px] bg-[#FFF6E5] flex items-center justify-center shrink-0">
                     <img src="/icons/cloud-upload.svg" alt="" width={20} height={20} />
                   </div>
-                  <div className="flex-1 min-w-0 flex flex-col gap-[2px]">
+                  <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                     <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235] truncate">
                       {item.title}
                     </p>
-                    <p className="text-[12px] leading-[16px] text-[#6B7085] truncate">
+                    <p className="text-[12px] leading-[16px] text-muted-foreground truncate">
                       {item.subtitle}
                     </p>
                   </div>
-                  <span className="shrink-0 h-[24px] px-[10px] rounded-[8px] bg-[#FFAA00] text-white text-[10px] font-semibold leading-[12px] inline-flex items-center justify-center">
+                  <Badge variant="warning" className="rounded-[8px]">
                     Menunggu
-                  </span>
-                </div>
+                  </Badge>
+                </Card>
               ))}
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="default"
+              fullWidth
               onClick={handleTrySyncNow}
-              className="h-[40px] w-full rounded-[12px] border-[1.5px] border-[#4E61F6] text-[14px] font-semibold text-[#4E61F6] hover:bg-[#EEF0FE]/50 transition-colors cursor-pointer"
+              className="border-primary text-primary hover:bg-secondary/60"
             >
               Coba Kirim Sekarang
-            </button>
+            </Button>
           </section>
         ) : null}
 
         {/* Daftar Kegiatan atau Empty State (2.2 / 2.13) */}
-        <section className="flex flex-col gap-[12px]">
+        <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h2 className="text-[16px] font-semibold leading-[24px] text-[#1E2235]">
               Daftar kegiatan ({filteredKegiatan.length})
             </h2>
             <Link
               href="/kegiatan/tambah"
-              className="inline-flex items-center gap-[4px] text-[14px] font-semibold text-[#4E61F6] hover:underline"
+              className="inline-flex items-center gap-1 text-[14px] font-semibold text-primary hover:underline"
             >
-              <Plus className="size-[16px]" />
+              <Plus className="size-4" />
               <span>Tambah</span>
             </Link>
           </div>
 
           {filteredKegiatan.length === 0 ? (
-            <div className="bg-white border border-[#E6E8EE] rounded-[16px] px-[20px] py-[36px] flex flex-col items-center text-center gap-[10px]">
-              <div className="size-[64px] rounded-full bg-[#EEF0FE] flex items-center justify-center">
+            <Card className="rounded-[16px] px-5 py-9 items-center text-center gap-2.5">
+              <div className="size-16 rounded-full bg-secondary flex items-center justify-center">
                 <img src="/icons/nav-calendar.svg" alt="" width={28} height={28} />
               </div>
               <h3 className="text-[16px] font-semibold text-[#1E2235]">
@@ -253,42 +244,49 @@ function KegiatanContent() {
                   ? "Kegiatan tidak ditemukan"
                   : "Belum ada kegiatan belajar"}
               </h3>
-              <p className="text-[14px] leading-[20px] text-[#6B7085] max-w-[260px]">
+              <p className="text-[14px] leading-[20px] text-muted-foreground max-w-[260px]">
                 {searchQuery.trim()
                   ? "Coba periksa kata kunci pencarian atau tambah kegiatan baru."
                   : "Tambahkan kegiatan hari ini agar bisa mencatat observasi dan hasil karya anak."}
               </p>
-              <div className="w-full pt-[6px]">
-                <Link href="/kegiatan/tambah" className="block w-full">
-                  <Button type="button">Tambah Kegiatan</Button>
-                </Link>
+              <div className="w-full pt-1.5">
+                <Button asChild fullWidth>
+                  <Link href="/kegiatan/tambah">Tambah Kegiatan</Link>
+                </Button>
               </div>
-            </div>
+            </Card>
           ) : (
-            <div className="flex flex-col gap-[12px]">
+            <div className="flex flex-col gap-3">
               {filteredKegiatan.map((kegiatan) => (
-                <Link
+                <Card
                   key={kegiatan.id}
-                  href={`/kegiatan/${kegiatan.id}`}
-                  className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[6px] hover:border-[#4E61F6]/50 transition-colors"
+                  className="p-0 gap-0 rounded-[16px] hover:border-primary/50 transition-colors"
                 >
-                  <div className="flex items-start justify-between gap-[8px]">
-                    <h3 className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E]">
-                      {kegiatan.judul}
-                    </h3>
-                    {kegiatan.isToday ? (
-                      <span className="shrink-0 h-[24px] px-[12px] rounded-[8px] bg-[#E6F4FF] border-[1.5px] border-[#0095FF] text-[#0095FF] text-[10px] font-semibold leading-[12px] inline-flex items-center justify-center">
-                        Hari ini
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-[14px] leading-[20px] text-[#646464]">
-                    Tema: {kegiatan.tema} · {kegiatan.pesertaIds.length} peserta
-                  </p>
-                  <p className="text-[12px] leading-[16px] text-[#9EA2AE]">
-                    {kegiatan.tanggal} · {kegiatan.waktu}
-                  </p>
-                </Link>
+                  <Link
+                    href={`/kegiatan/${kegiatan.id}`}
+                    className="p-4 flex flex-col gap-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-[16px] font-semibold leading-[24px] text-foreground">
+                        {kegiatan.judul}
+                      </h3>
+                      {kegiatan.isToday ? (
+                        <Badge
+                          variant="secondary"
+                          className="bg-[#E6F4FF] border border-[#0095FF]/40 text-[#0095FF]"
+                        >
+                          Hari ini
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p className="text-[14px] leading-[20px] text-[#646464]">
+                      Tema: {kegiatan.tema} · {kegiatan.pesertaIds.length} peserta
+                    </p>
+                    <p className="text-[12px] leading-[16px] text-[#9EA2AE]">
+                      {kegiatan.tanggal} · {kegiatan.waktu}
+                    </p>
+                  </Link>
+                </Card>
               ))}
             </div>
           )}

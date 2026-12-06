@@ -3,9 +3,19 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Users, Smartphone } from "lucide-react";
+import { ChevronRight, Users, Smartphone } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { PwaInstallSheet } from "@/components/pwa/PwaInstallSheet";
 import { offlineDb } from "@/lib/offline/db";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
@@ -70,117 +80,117 @@ function AkunContent() {
         </h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[28px] flex flex-col gap-[12px]">
+      <div className="flex-1 overflow-y-auto px-5 pt-1 pb-7 flex flex-col gap-3">
         {/* Kartu Akun Guru */}
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex items-center gap-[14px]">
-          <div className="size-[48px] rounded-full bg-[#4E61F6] text-white text-[18px] font-semibold flex items-center justify-center shrink-0">
-            {userProfile.inisial}
-          </div>
+        <Card className="rounded-[16px] p-4 flex-row items-center gap-3.5">
+          <Avatar className="size-12 shrink-0">
+            <AvatarFallback className="bg-primary text-primary-foreground text-[18px] font-semibold">
+              {userProfile.inisial}
+            </AvatarFallback>
+          </Avatar>
           <div className="flex-1 min-w-0">
-            <p className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E] truncate">
+            <p className="text-[16px] font-semibold leading-[24px] text-foreground truncate">
               {userProfile.nama}
             </p>
-            <p className="text-[12px] leading-[16px] text-[#6B7085]">
+            <p className="text-[12px] leading-[16px] text-muted-foreground">
               {userProfile.roleLabel}
             </p>
-            <p className="text-[12px] leading-[16px] text-[#6B7085] truncate">
-              {userProfile.email}
+            <p className="text-[12px] leading-[16px] text-muted-foreground truncate">
+              {userProfile.kelas}
             </p>
           </div>
-        </section>
+        </Card>
 
         {/* Menu Pengaturan */}
-        <Link
-          href="/anak"
-          className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0 text-[#4E61F6]">
-            <Users className="size-[20px]" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-semibold text-[#1E2235]">
-              Data anak ({userProfile.kelas})
-            </p>
-            <p className="text-[12px] text-[#6B7085]">
-              Daftar siswa, profil &amp; riwayat catatan
-            </p>
-          </div>
-          <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
-        </Link>
+        <Card className="p-0 gap-0 rounded-[14px] hover:border-primary/50 transition-colors">
+          <Link href="/anak" className="p-3.5 flex items-center gap-3">
+            <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0 text-primary">
+              <Users className="size-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[#1E2235]">
+                Data anak ({userProfile.kelas})
+              </p>
+              <p className="text-[12px] text-muted-foreground">
+                Daftar siswa, profil &amp; riwayat catatan
+              </p>
+            </div>
+            <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+          </Link>
+        </Card>
 
-        <Link
-          href="/akun/ubah-sandi"
-          className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
-            <img src="/icons/lock-primary.svg" alt="" width={20} height={20} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-semibold text-[#1E2235]">
-              Ubah kata sandi
-            </p>
-            <p className="text-[12px] text-[#6B7085]">
-              Terakhir diubah 3 bulan lalu
-            </p>
-          </div>
-          <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
-        </Link>
+        <Card className="p-0 gap-0 rounded-[14px] hover:border-primary/50 transition-colors">
+          <Link href="/akun/ubah-sandi" className="p-3.5 flex items-center gap-3">
+            <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
+              <img src="/icons/lock-primary.svg" alt="" width={20} height={20} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[#1E2235]">
+                Ubah kata sandi
+              </p>
+              <p className="text-[12px] text-muted-foreground">
+                Terakhir diubah 3 bulan lalu
+              </p>
+            </div>
+            <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+          </Link>
+        </Card>
 
-        <Link
-          href="/notifikasi"
-          className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
-            <img src="/icons/bell.svg" alt="" width={20} height={20} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-semibold text-[#1E2235]">Notifikasi</p>
-            <p className="text-[12px] text-[#6B7085]">Aktif</p>
-          </div>
-          <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
-        </Link>
+        <Card className="p-0 gap-0 rounded-[14px] hover:border-primary/50 transition-colors">
+          <Link href="/notifikasi" className="p-3.5 flex items-center gap-3">
+            <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
+              <img src="/icons/bell.svg" alt="" width={20} height={20} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[#1E2235]">Notifikasi</p>
+              <p className="text-[12px] text-muted-foreground">Aktif</p>
+            </div>
+            <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+          </Link>
+        </Card>
 
-        <Link
-          href="/akun/offline"
-          className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
-            <img src="/icons/cloud-upload.svg" alt="" width={20} height={20} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-semibold text-[#1E2235]">
-              Mode offline &amp; sinkronisasi
-            </p>
-            <p className="text-[12px] text-[#6B7085]">
-              {pendingCount > 0
-                ? `${pendingCount} catatan menunggu dikirim`
-                : "Tersinkron · 10.24"}
-            </p>
-          </div>
-          <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
-        </Link>
+        <Card className="p-0 gap-0 rounded-[14px] hover:border-primary/50 transition-colors">
+          <Link href="/akun/offline" className="p-3.5 flex items-center gap-3">
+            <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
+              <img src="/icons/cloud-upload.svg" alt="" width={20} height={20} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[#1E2235]">
+                Mode offline &amp; sinkronisasi
+              </p>
+              <p className="text-[12px] text-muted-foreground">
+                {pendingCount > 0
+                  ? `${pendingCount} catatan menunggu dikirim`
+                  : "Tersinkron · 10.24"}
+              </p>
+            </div>
+            <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+          </Link>
+        </Card>
 
-        <button
-          type="button"
-          onClick={() => setShowInstallSheet(true)}
-          className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px] hover:border-[#4E61F6]/50 text-left cursor-pointer"
-        >
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0 text-[#4E61F6]">
-            <Smartphone className="size-[20px]" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-semibold text-[#1E2235]">
-              Pasang aplikasi (PWA)
-            </p>
-            <p className="text-[12px] text-[#6B7085]">
-              Tambahkan PAUD Gembira ke layar utama HP
-            </p>
-          </div>
-          <img src="/icons/nav-arrow-right.svg" alt="" width={18} height={18} />
-        </button>
+        <Card className="p-0 gap-0 rounded-[14px] hover:border-primary/50 transition-colors">
+          <button
+            type="button"
+            onClick={() => setShowInstallSheet(true)}
+            className="w-full p-3.5 flex items-center gap-3 text-left cursor-pointer"
+          >
+            <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0 text-primary">
+              <Smartphone className="size-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[14px] font-semibold text-[#1E2235]">
+                Pasang aplikasi (PWA)
+              </p>
+              <p className="text-[12px] text-muted-foreground">
+                Tambahkan PAUD Gembira ke layar utama HP
+              </p>
+            </div>
+            <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+          </button>
+        </Card>
 
-        <div className="bg-white border border-[#E6E8EE] rounded-[14px] p-[14px] flex items-center gap-[12px]">
-          <div className="size-[40px] rounded-[12px] bg-[#EEF0FE] flex items-center justify-center shrink-0">
+        <Card className="rounded-[14px] p-3.5 flex-row items-center gap-3">
+          <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
             <img
               src="/icons/book.svg"
               alt=""
@@ -196,23 +206,25 @@ function AkunContent() {
             <p className="text-[14px] font-semibold text-[#1E2235]">
               Tentang aplikasi
             </p>
-            <p className="text-[12px] text-[#6B7085]">Versi 1.0.0</p>
+            <p className="text-[12px] text-muted-foreground">Versi 1.0.0</p>
           </div>
-        </div>
+        </Card>
 
         {/* Tombol Keluar dari Akun */}
-        <button
+        <Button
           type="button"
+          variant="outline"
+          fullWidth
           onClick={() => setShowLogoutModal(true)}
-          className="mt-[6px] h-[44px] w-full rounded-[12px] border-[1.5px] border-[#EE443F] text-[14px] font-semibold text-[#EE443F] hover:bg-[#FDECEC] transition-colors cursor-pointer"
+          className="mt-1.5 h-11 border-destructive text-destructive hover:bg-[#FDECEC] hover:border-destructive"
         >
           Keluar dari Akun
-        </button>
+        </Button>
       </div>
 
       {/* Layar 6.6 Snackbar Kata sandi berhasil diubah */}
       {showPasswordToast ? (
-        <div className="mx-[20px] mb-[16px] rounded-[12px] bg-[#1E2235] px-[16px] py-[12px] flex items-center justify-between gap-[10px] text-white">
+        <div className="mx-5 mb-4 rounded-[12px] bg-[#1E2235] px-4 py-3 flex items-center justify-between gap-2.5 text-white">
           <p className="text-[13px] leading-[18px]">
             Kata sandi berhasil diubah. Pakai kata sandi baru saat masuk berikutnya.
           </p>
@@ -226,43 +238,41 @@ function AkunContent() {
         </div>
       ) : null}
 
-      {/* Layar 6.7 (Konfirmasi keluar) & 6.8 (Keluar saat ada catatan belum terkirim) */}
-      {showLogoutModal ? (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[12px]">
-            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
+      {/* Dialog Konfirmasi Keluar berbasis shadcn/ui */}
+      <Dialog open={showLogoutModal} onOpenChange={setShowLogoutModal}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>
               {pendingCount > 0
                 ? `Masih ada ${pendingCount} catatan belum terkirim`
                 : "Keluar dari akun?"}
-            </h3>
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+            </DialogTitle>
+            <DialogDescription>
               {pendingCount > 0
                 ? "Sebaiknya sinkronkan dulu saat internet tersambung agar catatan offline tidak tertunda."
                 : "Anda perlu memasukkan nama pengguna dan kata sandi lagi saat membuka aplikasi."}
-            </p>
-            <div className="flex flex-col gap-[10px] pt-[4px]">
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="h-[44px] w-full rounded-[12px] bg-[#EE443F] text-white text-[15px] font-semibold hover:bg-[#D63631] cursor-pointer"
-              >
-                Ya, Keluar
-              </button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowLogoutModal(false)}
-              >
-                Batal
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2.5 sm:flex-col">
+            <Button
+              type="button"
+              variant="destructive"
+              fullWidth
+              onClick={handleLogout}
+            >
+              Ya, Keluar
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => setShowLogoutModal(false)}
+            >
+              Batal
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <PwaInstallSheet
         open={showInstallSheet}

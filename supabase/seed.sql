@@ -71,7 +71,7 @@ VALUES
   ('bu.rina', 'rina.pratiwi@paudgembira.sch.id', 'guru', TRUE)
 ON CONFLICT (username) DO NOTHING;
 
-INSERT INTO guru (id_pengguna, nip, nama_guru, no_telepon)
+INSERT INTO guru (id_pengguna, no_ukg, nama_guru, no_telepon)
 SELECT id_pengguna, '19890412 201503 2 001', 'Rina Pratiwi', '081234567891'
 FROM pengguna WHERE username = 'bu.rina'
 ON CONFLICT (id_pengguna) DO NOTHING;
@@ -84,8 +84,8 @@ JOIN pengguna p ON p.id_pengguna = g.id_pengguna
 WHERE p.username = 'bu.rina'
   AND NOT EXISTS (SELECT 1 FROM kelas WHERE nama_kelas = 'Kelas A' AND tahun_ajaran = '2026/2027');
 
-INSERT INTO anak (id_kelas, nomor_induk, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat)
-SELECT k.id_kelas, v.nomor_induk, v.nama_anak, v.tanggal_lahir::DATE, v.jk::jenis_kelamin_enum, v.ortu, v.hp, v.alamat
+INSERT INTO anak (id_kelas, nisn, nama_anak, tanggal_lahir, jenis_kelamin, nama_orang_tua, no_telepon_orang_tua, alamat)
+SELECT k.id_kelas, v.nisn, v.nama_anak, v.tanggal_lahir::DATE, v.jk::jenis_kelamin_enum, v.ortu, v.hp, v.alamat
 FROM kelas k
 CROSS JOIN (
   VALUES
@@ -93,6 +93,6 @@ CROSS JOIN (
     ('2026002', 'Bima Saputra', '2021-06-22', 'Laki-Laki', 'Bapak Hendra Saputra', '081344228810', 'RW 06 Blok B No. 04'),
     ('2026003', 'Citra Lestari', '2022-01-08', 'Perempuan', 'Ibu Ratna Lestari', '085711092309', 'RW 06 Blok C No. 07'),
     ('2026004', 'Dimas Pratama', '2021-05-19', 'Laki-Laki', 'Bapak Budi Pratama', '081288773321', 'RW 06 Blok A No. 19')
-) AS v(nomor_induk, nama_anak, tanggal_lahir, jk, ortu, hp, alamat)
+) AS v(nisn, nama_anak, tanggal_lahir, jk, ortu, hp, alamat)
 WHERE k.nama_kelas = 'Kelas A' AND k.tahun_ajaran = '2026/2027'
-ON CONFLICT (nomor_induk) DO NOTHING;
+ON CONFLICT (nisn) DO NOTHING;

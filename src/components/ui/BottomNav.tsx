@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 
 interface NavItem {
   label: string;
@@ -42,8 +43,9 @@ export function BottomNav() {
 
   return (
     <nav
+      data-slot="bottom-nav"
       aria-label="Navigasi utama"
-      className="sticky bottom-0 z-30 w-full bg-white border-t border-[#E6E8EE] pt-[8px] pb-[12px] px-[8px]"
+      className="sticky bottom-0 z-30 w-full bg-card border-t border-border pt-2 pb-3 px-2"
     >
       <div className="flex items-center justify-between w-full">
         {NAV_ITEMS.map((item) => {
@@ -55,16 +57,17 @@ export function BottomNav() {
             <Link
               key={item.href}
               href={item.href}
-              className="flex-1 flex flex-col items-center justify-center gap-[2px] py-[2px]"
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-0.5 rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               <img
                 src={item.icon}
                 alt=""
                 width={24}
                 height={24}
-                className={`size-[24px] transition-opacity ${
+                className={cn(
+                  "size-6 transition-opacity",
                   isActive ? "opacity-100" : "opacity-55"
-                }`}
+                )}
                 style={
                   isActive
                     ? {
@@ -75,9 +78,10 @@ export function BottomNav() {
                 }
               />
               <span
-                className={`text-[10px] font-medium leading-[14px] ${
-                  isActive ? "text-[#4E61F6]" : "text-[#9EA2AE]"
-                }`}
+                className={cn(
+                  "text-[10px] font-medium leading-[14px]",
+                  isActive ? "text-primary font-semibold" : "text-[#9EA2AE]"
+                )}
               >
                 {item.label}
               </span>

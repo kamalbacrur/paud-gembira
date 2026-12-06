@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function LupaKataSandiPage() {
@@ -84,10 +85,10 @@ export default function LupaKataSandiPage() {
   // Layar 1.6 Tautan atur ulang terkirim
   if (sentToEmail) {
     return (
-      <div className="min-h-dvh w-full bg-[#F7F8FA] sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-[24px]">
-        <div className="w-full sm:max-w-[460px] bg-[#F7F8FA] sm:bg-white sm:rounded-[24px] sm:border sm:border-[#E6E8EE] sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] flex flex-col items-center justify-center px-[24px] py-[48px]">
-          <div className="flex flex-col items-center gap-[12px] w-full">
-            <div className="size-[80px] rounded-full bg-[#E7F6EE] flex items-center justify-center shrink-0">
+      <div className="min-h-dvh w-full bg-background sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-6">
+        <Card className="w-full sm:max-w-[460px] bg-background sm:bg-card rounded-none sm:rounded-[24px] border-0 sm:border sm:border-border sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] items-center justify-center px-6 py-12">
+          <div className="flex flex-col items-center gap-3 w-full">
+            <div className="size-20 rounded-full bg-[#E7F6EE] flex items-center justify-center shrink-0">
               <img src="/icons/check-circle.svg" alt="" width={32} height={32} />
             </div>
 
@@ -95,18 +96,15 @@ export default function LupaKataSandiPage() {
               Cek email masuk
             </h1>
 
-            <p className="text-[14px] leading-[20px] text-[#6B7085] text-center max-w-[300px]">
+            <p className="text-[14px] leading-[20px] text-muted-foreground text-center max-w-[300px]">
               Tautan atur ulang sudah dikirim ke {sentToEmail}. Tautan berlaku selama 30
               menit.
             </p>
 
-            <div className="flex flex-col gap-[12px] w-full pt-[8px]">
-              <a
-                href="mailto:"
-                className="inline-flex items-center justify-center h-[48px] w-full rounded-[12px] bg-[#4E61F6] px-[20px] py-[14px] text-[16px] font-semibold leading-[20px] text-white hover:bg-[#3D50E0] transition-colors"
-              >
-                Buka Aplikasi Email
-              </a>
+            <div className="flex flex-col gap-3 w-full pt-2">
+              <Button asChild fullWidth>
+                <a href="mailto:">Buka Aplikasi Email</a>
+              </Button>
 
               <Button
                 type="button"
@@ -119,33 +117,30 @@ export default function LupaKataSandiPage() {
                   : "Kirim Ulang Tautan"}
               </Button>
 
-              <Link
-                href="/masuk"
-                className="inline-flex items-center justify-center h-[40px] w-full rounded-[12px] px-[16px] py-[12px] text-[14px] font-semibold leading-[16px] text-[#4E61F6] hover:bg-[#EEF0FE]/60 transition-colors"
-              >
-                Kembali ke Halaman Masuk
-              </Link>
+              <Button asChild variant="ghost" fullWidth>
+                <Link href="/masuk">Kembali ke Halaman Masuk</Link>
+              </Button>
             </div>
 
-            <p className="text-[12px] leading-[16px] text-[#6B7085] text-center max-w-[300px] pt-[4px]">
+            <p className="text-[12px] leading-[16px] text-muted-foreground text-center max-w-[300px] pt-1">
               Email belum masuk? Coba cek folder Spam atau Promosi.
             </p>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
 
   // Layar 1.5 Lupa kata sandi & 1.7 Email belum terdaftar
   return (
-    <div className="min-h-dvh w-full bg-[#F7F8FA] sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-[24px]">
-      <div className="w-full sm:max-w-[460px] bg-[#F7F8FA] sm:bg-white sm:rounded-[24px] sm:border sm:border-[#E6E8EE] sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] flex flex-col overflow-hidden">
+    <div className="min-h-dvh w-full bg-background sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-6">
+      <Card className="w-full sm:max-w-[460px] bg-background sm:bg-card rounded-none sm:rounded-[24px] border-0 sm:border sm:border-border p-0 gap-0 sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] overflow-hidden">
         {/* Header */}
-        <header className="flex items-center gap-[12px] px-[20px] py-[16px]">
+        <header className="flex items-center gap-3 px-5 py-4">
           <Link
             href="/masuk"
             aria-label="Kembali ke halaman masuk"
-            className="size-[24px] flex items-center justify-center shrink-0"
+            className="size-6 flex items-center justify-center shrink-0"
           >
             <img src="/icons/nav-arrow-left.svg" alt="" width={24} height={24} />
           </Link>
@@ -155,8 +150,8 @@ export default function LupaKataSandiPage() {
         </header>
 
         <form onSubmit={handleSubmit} noValidate className="flex-1 flex flex-col justify-between">
-          <div className="flex flex-col gap-[20px] px-[20px] pt-[12px] pb-[24px]">
-            <div className="size-[64px] rounded-full bg-[#EEF0FE] flex items-center justify-center shrink-0">
+          <div className="flex flex-col gap-5 px-5 pt-3 pb-6">
+            <div className="size-16 rounded-full bg-secondary flex items-center justify-center shrink-0">
               <img src="/icons/lock-primary.svg" alt="" width={28} height={28} />
             </div>
 
@@ -164,7 +159,7 @@ export default function LupaKataSandiPage() {
               Atur ulang kata sandi
             </h2>
 
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+            <p className="text-[14px] leading-[20px] text-muted-foreground">
               Masukkan email akun yang terdaftar. Tautan untuk membuat kata sandi baru akan
               dikirim ke email tersebut.
             </p>
@@ -185,20 +180,17 @@ export default function LupaKataSandiPage() {
           </div>
 
           {/* Sticky White Footer */}
-          <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex flex-col gap-[12px]">
+          <footer className="bg-card border-t border-border px-5 pt-4 pb-7 flex flex-col gap-3">
             <Button type="submit" disabled={isLoading}>
               {isLoading ? "Mengirim..." : "Kirim Tautan"}
             </Button>
 
-            <Link
-              href="/masuk"
-              className="inline-flex items-center justify-center h-[40px] w-full rounded-[12px] px-[16px] py-[12px] text-[14px] font-semibold leading-[16px] text-[#4E61F6] hover:bg-[#EEF0FE]/60 transition-colors"
-            >
-              Kembali ke Halaman Masuk
-            </Link>
+            <Button asChild variant="ghost" fullWidth>
+              <Link href="/masuk">Kembali ke Halaman Masuk</Link>
+            </Button>
           </footer>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

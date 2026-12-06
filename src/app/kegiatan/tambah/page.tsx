@@ -3,11 +3,13 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   loadAnakList,
   loadKegiatanList,
@@ -315,30 +317,23 @@ function TambahKegiatanContent() {
             </p>
           ) : null}
 
-          <div className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[14px]">
+          <Card className="rounded-[16px] p-4 gap-3.5">
             {visibleAnak.map((anak) => {
               const checked = selectedIds.includes(anak.id);
               return (
-                <button
+                <label
                   key={anak.id}
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => toggleAnak(anak.id)}
-                  className="flex items-center gap-[12px] w-full text-left cursor-pointer disabled:opacity-60"
+                  className="flex items-center gap-3 w-full text-left cursor-pointer select-none"
                 >
-                  <span
-                    className={`size-[24px] rounded-[8px] flex items-center justify-center shrink-0 transition-colors ${
-                      checked
-                        ? "bg-[#4E61F6] text-white"
-                        : "border-[1.5px] border-[#E5E7EA] bg-white"
-                    }`}
-                  >
-                    {checked ? <Check className="size-[16px] stroke-[2.5]" /> : null}
-                  </span>
-                  <span className="text-[16px] leading-[24px] text-[#0E0E0E]">
+                  <Checkbox
+                    checked={checked}
+                    disabled={isSubmitting}
+                    onCheckedChange={() => toggleAnak(anak.id)}
+                  />
+                  <span className="text-[16px] leading-[24px] text-foreground">
                     {anak.nama}
                   </span>
-                </button>
+                </label>
               );
             })}
 
@@ -346,12 +341,12 @@ function TambahKegiatanContent() {
               <button
                 type="button"
                 onClick={() => setShowAllAnak(true)}
-                className="text-left text-[14px] font-medium leading-[20px] text-[#646464] hover:text-[#4E61F6] cursor-pointer"
+                className="text-left text-[14px] font-medium leading-[20px] text-[#646464] hover:text-primary cursor-pointer"
               >
                 + {remainingCount} anak lainnya
               </button>
             ) : null}
-          </div>
+          </Card>
         </div>
 
         <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px]">

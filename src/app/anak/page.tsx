@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Search } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { KartuAnak } from "@/components/ui/KartuAnak";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   loadAnakList,
   loadObservasiList,
@@ -75,42 +77,35 @@ export default function DaftarAnakPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto px-[20px] pt-[6px] pb-[24px] flex flex-col gap-[14px]">
-        {/* Input Cari Nama Anak */}
-        <div className="flex items-center gap-[10px] rounded-[12px] border-[1.5px] border-[#E5E7EA] bg-white px-[12px] py-[11px] focus-within:border-[#4E61F6]">
-          <img src="/icons/search.svg" alt="" width={20} height={20} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama anak..."
-            className="flex-1 text-[15px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
-          />
-        </div>
+        {/* Input Cari Nama Anak berbasis shadcn/ui */}
+        <Input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari nama anak..."
+          leftIcon={<Search className="size-4.5 text-[#9EA2AE]" />}
+        />
 
         {/* Tab Semua | Belum diobservasi */}
-        <div className="inline-flex gap-[8px]">
-          <button
+        <div className="inline-flex gap-2">
+          <Button
             type="button"
+            size="sm"
+            variant={tab === "semua" ? "default" : "outline"}
             onClick={() => setTab("semua")}
-            className={`h-[38px] px-[14px] rounded-[12px] text-[13px] font-semibold transition-colors cursor-pointer ${
-              tab === "semua"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
+            className="h-[38px] px-3.5 rounded-[12px]"
           >
             Semua ({anakList.length})
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant={tab === "belum" ? "default" : "outline"}
             onClick={() => setTab("belum")}
-            className={`h-[38px] px-[14px] rounded-[12px] text-[13px] font-semibold transition-colors cursor-pointer ${
-              tab === "belum"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
+            className="h-[38px] px-3.5 rounded-[12px]"
           >
             Belum diobservasi ({belumList.length})
-          </button>
+          </Button>
         </div>
 
         {/* Daftar Anak atau Empty State 5.4 */}

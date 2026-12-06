@@ -1,3 +1,7 @@
+import { ChevronRight } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
+
 interface KartuAnakProps {
   inisial: string;
   nama: string;
@@ -13,41 +17,45 @@ export function KartuAnak({
 }: KartuAnakProps) {
   const content = (
     <>
-      <div className="size-[40px] rounded-full bg-[#4E61F6] text-white flex items-center justify-center shrink-0 text-[16px] font-semibold leading-[24px]">
-        {inisial}
-      </div>
-      <div className="flex-1 min-w-0 flex flex-col gap-[2px] text-left">
-        <p className="text-[16px] font-semibold leading-[24px] text-[#0E0E0E] truncate">
+      <Avatar className="size-10 shrink-0">
+        <AvatarFallback className="bg-primary text-primary-foreground text-[15px] font-semibold">
+          {inisial}
+        </AvatarFallback>
+      </Avatar>
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5 text-left">
+        <p className="text-[16px] font-semibold leading-[24px] text-foreground truncate">
           {nama}
         </p>
         <p className="text-[14px] leading-[20px] text-[#646464] truncate">
           {keterangan}
         </p>
       </div>
-      <img
-        src="/icons/nav-arrow-right.svg"
-        alt=""
-        width={20}
-        height={20}
-        className="size-[20px] shrink-0"
-      />
+      <ChevronRight className="size-5 shrink-0 text-[#9EA2AE]" />
     </>
   );
 
   const baseClass =
-    "w-full bg-white border border-[#E6E8EE] rounded-[16px] pl-[16px] pr-[12px] py-[14px] flex items-center gap-[12px] transition-colors";
+    "w-full bg-card border border-border rounded-[16px] pl-4 pr-3 py-3.5 flex items-center gap-3 shadow-2xs transition-all";
 
   if (onClick) {
     return (
       <button
         type="button"
+        data-slot="kartu-anak"
         onClick={onClick}
-        className={`${baseClass} hover:border-[#4E61F6]/50 active:bg-[#F7F8FA] cursor-pointer`}
+        className={cn(
+          baseClass,
+          "hover:border-primary/50 hover:shadow-xs active:bg-background cursor-pointer focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
+        )}
       >
         {content}
       </button>
     );
   }
 
-  return <div className={baseClass}>{content}</div>;
+  return (
+    <div data-slot="kartu-anak" className={baseClass}>
+      {content}
+    </div>
+  );
 }

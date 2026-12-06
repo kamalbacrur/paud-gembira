@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   Eye,
@@ -10,13 +11,33 @@ import {
   Pencil,
   Plus,
   Power,
+  Search,
   Trash2,
   X,
 } from "lucide-react";
 import { DesktopShell } from "@/components/desktop/DesktopShell";
-import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { KelasCmsItem, PenggunaCmsItem } from "@/lib/data/cmsStore";
 import {
   createPenggunaInSupabase,
@@ -103,8 +124,13 @@ export default function OperatorPenggunaPage() {
     setAddError("");
     setErrorAlert(null);
 
-    if (!newNama.trim() || !newEmail.trim() || !newUsername.trim() || !newPassword.trim()) {
-      setAddError("Nama lengkap, email login, username, dan kata sandi awal wajib diisi.");
+    const isGuru = newPeran === "guru";
+    if (!newNama.trim() || !newPassword.trim() || (!isGuru && (!newEmail.trim() || !newUsername.trim()))) {
+      setAddError(
+        isGuru
+          ? "Nama lengkap guru dan kata sandi awal wajib diisi."
+          : "Nama lengkap, email login, username, dan kata sandi awal wajib diisi."
+      );
       return;
     }
     if (newPassword.trim().length < 6) {
@@ -116,13 +142,13 @@ export default function OperatorPenggunaPage() {
     try {
       const res = await createPenggunaInSupabase({
         nama: newNama.trim(),
-        email: newEmail.trim(),
-        username: newUsername.trim(),
+        email: isGuru ? undefined : newEmail.trim(),
+        username: isGuru ? undefined : newUsername.trim(),
         password: newPassword.trim(),
         peran: newPeran,
-        nip: newPeran === "guru" ? newNip.trim() : undefined,
-        noTelepon: newPeran === "guru" ? newNoTelp.trim() : undefined,
-        kelasAwal: newPeran === "guru" ? newKelasAwal.trim() : undefined,
+        nip: isGuru ? newNip.trim() : undefined,
+        noTelepon: isGuru ? newNoTelp.trim() : undefined,
+        kelasAwal: isGuru ? newKelasAwal.trim() : undefined,
       });
 
       if (!res.synced) {
@@ -285,72 +311,85 @@ export default function OperatorPenggunaPage() {
   return (
     <DesktopShell
       role="operator"
-      title="Akun Pengguna"
-      subtitle="Tambah dan kelola akun Guru, Kepala PAUD, serta Operator beserta hak aksesnya."
+      title="Akun & Hak Akses"
+      subtitle="Kelola akses masuk, status aktif akun, dan kata sandi untuk Guru, Kepala PAUD, serta Operator."
       actions={
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="h-[38px] px-[14px] rounded-[10px] bg-[#4E61F6] text-[13px] font-semibold text-white hover:bg-[#3D50E0] inline-flex items-center gap-[6px] cursor-pointer"
-        >
+        <Button size="sm" onClick={openAddModal}>
           <Plus className="size-[16px]" />
           <span>Tambah Pengguna</span>
-        </button>
+        </Button>
       }
     >
       <div className="flex flex-col gap-[16px]">
+        <Alert variant="info" className="py-3 px-4">
+          <Info className="size-[17px]" />
+          <AlertDescription className="text-[13px] text-[#1E2235]">
+            Halaman ini khusus mengelola <strong>akses masuk &amp; status aktif akun</strong>. Untuk mengubah <strong>No. UKG</strong> atau <strong>penugasan kelas mengajar</strong> guru, buka menu{" "}
+            <Link
+              href="/operator/guru-kelas"
+              className="font-semibold text-[#4E61F6] hover:underline"
+            >
+              Guru &amp; Kelas →
+            </Link>
+          </AlertDescription>
+        </Alert>
+
         {errorAlert ? (
           <Alert title="Perhatian Akses Pengguna" description={errorAlert} />
         ) : null}
 
         {notice ? (
-          <div className="rounded-[12px] border border-[#43B75D] bg-[#E7F6EE] px-[16px] py-[12px] flex items-center justify-between gap-[8px] text-[14px] font-semibold text-[#131927]">
+          <Alert variant="success" className="flex items-center justify-between py-3 px-4">
             <div className="flex items-center gap-[8px]">
-              <CheckCircle2 className="size-[18px] text-[#2B8A44] shrink-0" />
-              <span>{notice}</span>
+              <CheckCircle2 className="size-[18px] text-[#1A7F4B] shrink-0" />
+              <AlertDescription className="text-[14px] font-semibold text-[#131927]">
+                {notice}
+              </AlertDescription>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setNotice(null)}
-              className="cursor-pointer"
+              className="size-7 text-[#646464] hover:text-[#131927]"
             >
-              <X className="size-[16px] text-[#646464]" />
-            </button>
-          </div>
+              <X className="size-[16px]" />
+            </Button>
+          </Alert>
         ) : null}
 
         {/* Baris Pencarian & Filter Peran */}
-        <div className="flex flex-wrap items-center justify-between gap-[12px]">
-          <div className="flex items-center gap-[10px] w-full max-w-[380px] rounded-[12px] border border-[#E5E7EA] bg-white px-[14px] py-[10px]">
-            <img src="/icons/search.svg" alt="" width={18} height={18} />
-            <input
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[12px]">
+          <div className="w-full sm:max-w-[380px]">
+            <Input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama, email, atau username..."
-              className="flex-1 text-[14px] text-[#131927] placeholder:text-[#9EA2AE] focus:outline-none"
+              leftIcon={<Search className="size-[17px]" />}
             />
           </div>
 
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="h-[42px] px-[14px] rounded-[12px] border border-[#E5E7EA] bg-white text-[14px] font-medium text-[#1E2235]"
-          >
-            <option value="Semua">Semua Peran ({users.length})</option>
-            <option value="guru">
-              Guru ({users.filter((u) => u.peran === "guru").length})
-            </option>
-            <option value="kepala_paud">
-              Kepala PAUD ({users.filter((u) => u.peran === "kepala_paud").length})
-            </option>
-            <option value="operator">
-              Operator ({users.filter((u) => u.peran === "operator").length})
-            </option>
-          </select>
+          <div className="w-full sm:w-[220px]">
+            <NativeSelect
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="Semua">Semua Peran ({users.length})</option>
+              <option value="guru">
+                Guru ({users.filter((u) => u.peran === "guru").length})
+              </option>
+              <option value="kepala_paud">
+                Kepala PAUD ({users.filter((u) => u.peran === "kepala_paud").length})
+              </option>
+              <option value="operator">
+                Operator ({users.filter((u) => u.peran === "operator").length})
+              </option>
+            </NativeSelect>
+          </div>
         </div>
 
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] overflow-hidden">
+        <Card className="p-0 gap-0 overflow-hidden">
           {filteredUsers.length === 0 ? (
             <div className="py-[48px] px-[24px] text-center text-[14px] text-[#6B7085]">
               {search.trim() || roleFilter !== "Semua"
@@ -358,109 +397,113 @@ export default function OperatorPenggunaPage() {
                 : "Memuat daftar akun pengguna dari Supabase..."}
             </div>
           ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-[#F7F8FA] border-b border-[#E6E8EE] text-[12px] font-semibold text-[#6B7085]">
-                  <th className="py-[12px] px-[20px]">Nama &amp; Email</th>
-                  <th className="py-[12px] px-[16px]">Username</th>
-                  <th className="py-[12px] px-[16px]">Peran</th>
-                  <th className="py-[12px] px-[16px]">Status</th>
-                  <th className="py-[12px] px-[20px] text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E6E8EE] text-[14px]">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nama &amp; Email</TableHead>
+                  <TableHead>Username</TableHead>
+                  <TableHead>Peran</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filteredUsers.map((u) => (
-                  <tr key={u.id} className="hover:bg-[#F7F8FA]/60">
-                    <td className="py-[14px] px-[20px]">
+                  <TableRow key={u.id}>
+                    <TableCell>
                       <p className="font-semibold text-[#1E2235]">{u.nama}</p>
-                      <p className="text-[12px] text-[#6B7085]">{u.email}</p>
-                    </td>
-                    <td className="py-[14px] px-[16px] font-mono text-[13px] text-[#646464]">
+                      <p className="text-[12px] text-[#6B7085]">
+                        {u.peran === "guru" ? "Login pakai Nama Lengkap" : u.email}
+                      </p>
+                    </TableCell>
+                    <TableCell className="font-mono text-[13px] text-[#646464]">
                       {u.username}
-                    </td>
-                    <td className="py-[14px] px-[16px]">
-                      <span className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[12px] font-semibold inline-flex items-center">
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary" className="rounded-[8px] px-[10px] py-0.5">
                         {u.peran === "kepala_paud"
                           ? "Kepala PAUD"
                           : u.peran === "operator"
                             ? "Operator"
                             : "Guru"}
-                      </span>
-                    </td>
-                    <td className="py-[14px] px-[16px]">
-                      <span
-                        className={`h-[24px] px-[10px] rounded-[8px] text-[12px] font-semibold inline-flex items-center ${
-                          u.statusAktif
-                            ? "bg-[#E7F6EE] text-[#2B8A44]"
-                            : "bg-[#FDECEC] text-[#EE443F]"
-                        }`}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={u.statusAktif ? "success" : "destructive"}
+                        className="rounded-[8px] px-[10px] py-0.5"
                       >
                         {u.statusAktif ? "Aktif" : "Nonaktif"}
-                      </span>
-                    </td>
-                    <td className="py-[14px] px-[20px] text-right">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
                       <div className="inline-flex items-center justify-end gap-[6px]">
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => openEditModal(u)}
-                          className="h-[32px] px-[10px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:border-[#4E61F6] hover:text-[#4E61F6] inline-flex items-center gap-[5px] cursor-pointer"
+                          className="h-8 px-2.5 text-[12px]"
                         >
                           <Pencil className="size-[13px]" />
                           <span>Ubah</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => setResetTarget(u)}
-                          className="h-[32px] px-[10px] rounded-[8px] border border-[#E6E8EE] text-[12px] font-semibold text-[#1E2235] hover:bg-[#F7F8FA] inline-flex items-center gap-[5px] cursor-pointer"
+                          className="h-8 px-2.5 text-[12px]"
                         >
                           <KeyRound className="size-[13px]" />
                           <span>Reset Sandi</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => toggleActive(u)}
-                          className={`h-[32px] px-[10px] rounded-[8px] border text-[12px] font-semibold inline-flex items-center gap-[5px] cursor-pointer ${
+                          className={`h-8 px-2.5 text-[12px] ${
                             u.statusAktif
-                              ? "border-[#EE443F]/40 text-[#EE443F] hover:bg-[#FDECEC]"
-                              : "border-[#43B75D]/40 text-[#2B8A44] hover:bg-[#E7F6EE]"
+                              ? "border-[#EE443F]/40 text-[#EE443F] hover:bg-[#FDECEC] hover:border-[#EE443F]/60"
+                              : "border-[#43B75D]/40 text-[#2B8A44] hover:bg-[#E7F6EE] hover:border-[#43B75D]/60"
                           }`}
                         >
                           <Power className="size-[13px]" />
                           <span>{u.statusAktif ? "Nonaktifkan" : "Aktifkan"}</span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon"
                           onClick={() => setDeleteTarget(u)}
                           title="Hapus akun pengguna"
                           aria-label={`Hapus ${u.nama}`}
-                          className="p-[7px] rounded-[8px] text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F] cursor-pointer"
+                          className="size-8 text-[#6B7085] hover:bg-[#FDECEC] hover:text-[#EE443F]"
                         >
                           <Trash2 className="size-[15px]" />
-                        </button>
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           )}
-        </section>
+        </Card>
       </div>
 
       {/* Modal Tambah Akun Pengguna Baru */}
-      {showAddModal ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setShowAddModal(false)}
-        >
-          <form
-            onSubmit={handleCreateUser}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Tambah Akun Pengguna Baru
-            </h3>
+      <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Tambah Akun Pengguna Baru</DialogTitle>
+            <DialogDescription>
+              Daftarkan akun login baru untuk Guru, Kepala PAUD, atau Operator.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateUser} className="flex flex-col gap-[14px]">
             {addError ? (
               <Alert title="Gagal mendaftarkan pengguna" description={addError} />
             ) : null}
@@ -469,17 +512,17 @@ export default function OperatorPenggunaPage() {
               <label className="text-[15px] font-medium text-[#131927]">
                 Peran Akses
               </label>
-              <select
+              <NativeSelect
                 value={newPeran}
                 onChange={(e) =>
                   setNewPeran(e.target.value as PenggunaCmsItem["peran"])
                 }
-                className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                className="h-[46px] text-[15px]"
               >
                 <option value="guru">Guru (PWA Mobile)</option>
                 <option value="kepala_paud">Kepala PAUD (CMS Desktop)</option>
                 <option value="operator">Operator PAUD (CMS Desktop)</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <Input
@@ -495,34 +538,36 @@ export default function OperatorPenggunaPage() {
               onChange={(e) => setNewNama(e.target.value)}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
-              <Input
-                label="Email Login"
-                type="email"
-                placeholder="sinta@gmail.com"
-                value={newEmail}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setNewEmail(val);
-                  if (!usernameTouched) {
-                    const suggested = val
-                      .split("@")[0]
-                      .toLowerCase()
-                      .replace(/[^a-z0-9._-]/g, "");
-                    setNewUsername(suggested);
-                  }
-                }}
-              />
-              <Input
-                label="Username"
-                placeholder="Contoh: sinta"
-                value={newUsername}
-                onChange={(e) => {
-                  setUsernameTouched(true);
-                  setNewUsername(e.target.value);
-                }}
-              />
-            </div>
+            {newPeran !== "guru" ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
+                <Input
+                  label="Email Login"
+                  type="email"
+                  placeholder="kepsek@gmail.com"
+                  value={newEmail}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewEmail(val);
+                    if (!usernameTouched) {
+                      const suggested = val
+                        .split("@")[0]
+                        .toLowerCase()
+                        .replace(/[^a-z0-9._-]/g, "");
+                      setNewUsername(suggested);
+                    }
+                  }}
+                />
+                <Input
+                  label="Username"
+                  placeholder="Contoh: kepsek06"
+                  value={newUsername}
+                  onChange={(e) => {
+                    setUsernameTouched(true);
+                    setNewUsername(e.target.value);
+                  }}
+                />
+              </div>
+            ) : null}
 
             <Input
               label="Kata Sandi Awal (Min. 6 Karakter)"
@@ -556,8 +601,8 @@ export default function OperatorPenggunaPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-[12px]">
                   <Input
-                    label="NIP (Opsional)"
-                    placeholder="19940101..."
+                    label="No. UKG (Opsional)"
+                    placeholder="Contoh: 201502..."
                     value={newNip}
                     onChange={(e) => setNewNip(e.target.value)}
                   />
@@ -573,10 +618,10 @@ export default function OperatorPenggunaPage() {
                   <label className="text-[14px] font-medium text-[#131927]">
                     Penugasan Awal Kelas Mengajar (Opsional)
                   </label>
-                  <select
+                  <NativeSelect
                     value={newKelasAwal}
                     onChange={(e) => setNewKelasAwal(e.target.value)}
-                    className="h-[44px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[14px] text-[#131927] bg-white"
+                    className="h-[44px] text-[14px]"
                   >
                     <option value="">— Atur nanti lewat menu Guru &amp; Kelas —</option>
                     {kelasList.map((k) => (
@@ -588,7 +633,7 @@ export default function OperatorPenggunaPage() {
                         )
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               </div>
             ) : (
@@ -605,49 +650,53 @@ export default function OperatorPenggunaPage() {
               </p>
             )}
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setShowAddModal(false)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isCreating}>
+              <Button type="submit" size="default" disabled={isCreating}>
                 {isCreating ? "Mendaftarkan..." : "Simpan Pengguna"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Ubah Akun Pengguna */}
-      {editingUser ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setEditingUser(null)}
-        >
-          <form
-            onSubmit={handleSaveEdit}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Ubah Akun Pengguna
-            </h3>
+      <Dialog
+        open={Boolean(editingUser)}
+        onOpenChange={(open) => {
+          if (!open) setEditingUser(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>Ubah Akun Pengguna</DialogTitle>
+            <DialogDescription>
+              Perbarui nama tampilan, username login, peran, atau status akses akun.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveEdit} className="flex flex-col gap-[14px]">
             {formError ? (
               <Alert title="Gagal menyimpan perubahan" description={formError} />
             ) : null}
 
-            <div className="flex flex-col gap-[6px]">
-              <span className="text-[14px] font-medium text-[#131927]">
-                Email Login (Terikat ke Supabase Auth)
-              </span>
-              <div className="h-[44px] px-[12px] rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] flex items-center text-[14px] text-[#6B7085]">
-                {editingUser.email}
+            {editingUser?.peran !== "guru" ? (
+              <div className="flex flex-col gap-[6px]">
+                <span className="text-[14px] font-medium text-[#131927]">
+                  Email Login (Terikat ke Supabase Auth)
+                </span>
+                <div className="h-[44px] px-[12px] rounded-[12px] bg-[#F7F8FA] border border-[#E6E8EE] flex items-center text-[14px] text-[#6B7085]">
+                  {editingUser?.email}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <Input
               label="Nama Lengkap / Tampilan"
@@ -668,133 +717,130 @@ export default function OperatorPenggunaPage() {
                 <label className="text-[15px] font-medium text-[#131927]">
                   Peran Akses
                 </label>
-                <select
+                <NativeSelect
                   value={draftPeran}
                   onChange={(e) =>
                     setDraftPeran(e.target.value as PenggunaCmsItem["peran"])
                   }
-                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                  className="h-[46px] text-[15px]"
                 >
                   <option value="guru">Guru</option>
                   <option value="kepala_paud">Kepala PAUD</option>
                   <option value="operator">Operator</option>
-                </select>
+                </NativeSelect>
               </div>
 
               <div className="flex flex-col gap-[6px]">
                 <label className="text-[15px] font-medium text-[#131927]">
                   Status Akses
                 </label>
-                <select
+                <NativeSelect
                   value={draftStatusAktif ? "aktif" : "nonaktif"}
                   onChange={(e) =>
                     setDraftStatusAktif(e.target.value === "aktif")
                   }
-                  className="h-[46px] rounded-[12px] border-[1.5px] border-[#E5E7EA] px-[12px] text-[15px] text-[#131927] bg-white"
+                  className="h-[46px] text-[15px]"
                 >
                   <option value="aktif">Aktif</option>
                   <option value="nonaktif">Nonaktif</option>
-                </select>
+                </NativeSelect>
               </div>
             </div>
 
-            <div className="flex justify-end gap-[10px] pt-[6px]">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                fullWidth={false}
+                size="default"
                 onClick={() => setEditingUser(null)}
               >
                 Batal
               </Button>
-              <Button type="submit" fullWidth={false} disabled={isSaving}>
+              <Button type="submit" size="default" disabled={isSaving}>
                 {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Konfirmasi Reset Kata Sandi */}
-      {resetTarget ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setResetTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Kirim Tautan Reset Kata Sandi?
-            </h3>
-            <p className="text-[14px] leading-[21px] text-[#6B7085]">
+      <Dialog
+        open={Boolean(resetTarget)}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Kirim Tautan Reset Kata Sandi?</DialogTitle>
+            <DialogDescription>
               Sistem akan mengirimkan email pemulihan kata sandi resmi Supabase ke{" "}
-              <strong>{resetTarget.email}</strong> ({resetTarget.nama}).
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setResetTarget(null)}
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                fullWidth={false}
-                disabled={isSendingReset}
-                onClick={handleConfirmResetPassword}
-              >
-                {isSendingReset ? "Mengirim..." : "Kirim Email Reset"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+              <strong>{resetTarget?.email}</strong> ({resetTarget?.nama}).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setResetTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              size="default"
+              disabled={isSendingReset}
+              onClick={handleConfirmResetPassword}
+            >
+              {isSendingReset ? "Mengirim..." : "Kirim Email Reset"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Konfirmasi Hapus Pengguna */}
-      {deleteTarget ? (
-        <div
-          className="fixed inset-0 z-50 bg-[rgba(14,16,32,0.45)] flex items-center justify-center p-[24px]"
-          onClick={() => setDeleteTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[440px] bg-white rounded-[20px] p-[24px] flex flex-col gap-[14px]"
-          >
-            <h3 className="text-[18px] font-bold text-[#1E2235]">
-              Hapus Akun {deleteTarget.nama}?
-            </h3>
-            <p className="text-[14px] leading-[21px] text-[#6B7085]">
-              Akun <strong>{deleteTarget.email}</strong> akan dihapus dari daftar
-              pengguna{deleteTarget.peran === "guru"
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle>Hapus Akun {deleteTarget?.nama}?</DialogTitle>
+            <DialogDescription>
+              Akun <strong>{deleteTarget?.email}</strong> akan dihapus dari daftar
+              pengguna
+              {deleteTarget?.peran === "guru"
                 ? " beserta profilnya di menu Data Guru"
-                : ""}. Jika hanya ingin menangguhkan sementara, gunakan tombol{" "}
+                : ""}
+              . Jika hanya ingin menangguhkan sementara, gunakan tombol{" "}
               <strong>Nonaktifkan</strong>.
-            </p>
-            <div className="flex justify-end gap-[10px] pt-[6px]">
-              <Button
-                type="button"
-                variant="outline"
-                fullWidth={false}
-                onClick={() => setDeleteTarget(null)}
-              >
-                Batal
-              </Button>
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={handleConfirmDelete}
-                className="h-[44px] px-[18px] rounded-[12px] bg-[#EE443F] text-[14px] font-semibold text-white hover:bg-[#D63631] disabled:opacity-50 cursor-pointer"
-              >
-                {isDeleting ? "Menghapus..." : "Ya, Hapus Akun"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="default"
+              onClick={() => setDeleteTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="default"
+              disabled={isDeleting}
+              onClick={handleConfirmDelete}
+            >
+              {isDeleting ? "Menghapus..." : "Ya, Hapus Akun"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DesktopShell>
   );
 }

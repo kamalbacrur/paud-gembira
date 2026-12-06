@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS pengguna (
 CREATE TABLE IF NOT EXISTS guru (
   id_guru       SERIAL PRIMARY KEY,
   id_pengguna   INT UNIQUE REFERENCES pengguna(id_pengguna) ON DELETE CASCADE,
-  nip           VARCHAR(30) UNIQUE,
+  no_ukg        VARCHAR(30) UNIQUE,
   nama_guru     VARCHAR(100) NOT NULL,
   no_telepon    VARCHAR(20),
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -96,12 +96,18 @@ CREATE TABLE IF NOT EXISTS guru_kelas (
 CREATE TABLE IF NOT EXISTS anak (
   id_anak               SERIAL PRIMARY KEY,
   id_kelas              INT NOT NULL REFERENCES kelas(id_kelas) ON DELETE RESTRICT,
-  nomor_induk           VARCHAR(20) NOT NULL UNIQUE,
+  nisn                  VARCHAR(20) NOT NULL UNIQUE,
   nama_anak             VARCHAR(100) NOT NULL,
+  nama_panggilan        VARCHAR(80),
+  tempat_lahir          VARCHAR(100),
   tanggal_lahir         DATE NOT NULL,
   jenis_kelamin         jenis_kelamin_enum NOT NULL,
+  agama                 VARCHAR(30) DEFAULT 'Islam',
+  anak_ke               VARCHAR(30),
   nama_orang_tua        VARCHAR(100) NOT NULL,
   no_telepon_orang_tua  VARCHAR(20),
+  pekerjaan_ayah        VARCHAR(100),
+  pekerjaan_ibu         VARCHAR(100),
   alamat                TEXT,
   created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()

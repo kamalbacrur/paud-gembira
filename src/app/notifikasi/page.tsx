@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   fetchRoleNotificationsFromSupabase,
   hydrateGuruDataFromSupabase,
@@ -88,41 +91,37 @@ export default function NotifikasiPage() {
           ) : null}
         </div>
         {hasUnread ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={handleMarkAllRead}
-            className="text-[13px] font-semibold text-[#4E61F6] hover:underline cursor-pointer shrink-0"
+            className="shrink-0 px-2.5"
           >
             Tandai dibaca
-          </button>
+          </Button>
         ) : null}
       </header>
 
       {/* Filter Semua vs Belum Dibaca */}
       {!isLoading && items.length > 0 ? (
-        <div className="px-[20px] pb-[8px] flex items-center gap-[8px]">
-          <button
+        <div className="px-5 pb-2 flex items-center gap-2">
+          <Button
             type="button"
+            size="sm"
+            variant={filterMode === "semua" ? "default" : "outline"}
             onClick={() => setFilterMode("semua")}
-            className={`h-[34px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer transition-colors ${
-              filterMode === "semua"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
           >
             Semua ({items.length})
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant={filterMode === "belum" ? "default" : "outline"}
             onClick={() => setFilterMode("belum")}
-            className={`h-[34px] px-[14px] rounded-[10px] text-[13px] font-semibold cursor-pointer transition-colors ${
-              filterMode === "belum"
-                ? "bg-[#4E61F6] text-white"
-                : "bg-white border border-[#E6E8EE] text-[#646464]"
-            }`}
           >
             Belum dibaca ({unreadItems.length})
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -164,48 +163,47 @@ export default function NotifikasiPage() {
                     {section.label}
                   </p>
                   {section.list.map((notif) => (
-                    <Link
+                    <Card
                       key={notif.id}
-                      href={notif.href}
-                      onClick={() => handleMarkOneRead(notif.id)}
-                      className={`border rounded-[14px] p-[14px] flex items-center gap-[12px] transition-colors ${
+                      className={`p-0 gap-0 rounded-[14px] transition-colors ${
                         notif.unread
-                          ? "bg-[#EEF0FE]/40 border-[#4E61F6]/35 hover:border-[#4E61F6]"
-                          : "bg-white border-[#E6E8EE] hover:border-[#4E61F6]/50"
+                          ? "bg-secondary/45 border-primary/35 hover:border-primary"
+                          : "bg-card border-border hover:border-primary/50"
                       }`}
                     >
-                      <div
-                        className={`size-[40px] rounded-[12px] flex items-center justify-center shrink-0 ${
-                          notif.category === "revisi"
-                            ? "bg-[#FDECEC]"
-                            : notif.category === "disetujui"
-                              ? "bg-[#E7F6EE]"
-                              : "bg-[#EEF0FE]"
-                        }`}
+                      <Link
+                        href={notif.href}
+                        onClick={() => handleMarkOneRead(notif.id)}
+                        className="p-3.5 flex items-center gap-3"
                       >
-                        <img src={notif.icon} alt="" width={20} height={20} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235]">
-                          {notif.title}
-                        </p>
-                        <p className="text-[12px] leading-[17px] text-[#6B7085] line-clamp-2 mt-[1px]">
-                          {notif.subtitle}
-                        </p>
-                      </div>
-                      {notif.unread ? (
-                        <span className="shrink-0 h-[24px] px-[10px] rounded-[8px] bg-[#4E61F6] text-white text-[10px] font-semibold inline-flex items-center">
-                          Baru
-                        </span>
-                      ) : (
-                        <img
-                          src="/icons/nav-arrow-right.svg"
-                          alt=""
-                          width={18}
-                          height={18}
-                        />
-                      )}
-                    </Link>
+                        <div
+                          className={`size-10 rounded-[12px] flex items-center justify-center shrink-0 ${
+                            notif.category === "revisi"
+                              ? "bg-[#FDECEC]"
+                              : notif.category === "disetujui"
+                                ? "bg-[#E7F6EE]"
+                                : "bg-secondary"
+                          }`}
+                        >
+                          <img src={notif.icon} alt="" width={20} height={20} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[14px] font-semibold leading-[20px] text-[#1E2235]">
+                            {notif.title}
+                          </p>
+                          <p className="text-[12px] leading-[17px] text-muted-foreground line-clamp-2 mt-0.5">
+                            {notif.subtitle}
+                          </p>
+                        </div>
+                        {notif.unread ? (
+                          <Badge className="rounded-[8px] h-6 px-2.5 text-[10px]">
+                            Baru
+                          </Badge>
+                        ) : (
+                          <ChevronRight className="size-4.5 text-[#9EA2AE] shrink-0" />
+                        )}
+                      </Link>
+                    </Card>
                   ))}
                 </section>
               ) : null

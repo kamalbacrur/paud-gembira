@@ -40,8 +40,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${figtree.variable} h-full antialiased`}>
-      <body className="min-h-dvh bg-[#F7F8FA] text-[#0E0E0E] font-sans flex flex-col">
+    <html
+      lang="id"
+      className={`${figtree.variable} h-full antialiased print:h-auto print:block`}
+    >
+      <body className="min-h-dvh bg-[#F7F8FA] text-[#0E0E0E] font-sans flex flex-col print:block print:min-h-0 print:h-auto print:bg-white print:m-0 print:p-0">
         <PwaRegistrar />
         {children}
       </body>

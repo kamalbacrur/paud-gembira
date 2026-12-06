@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye } from "lucide-react";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert } from "@/components/ui/alert";
+import { Card } from "@/components/ui/card";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { buildGuruInternalEmail } from "@/lib/supabase/syncService";
 import {
   buildProfileFromEmail,
   saveActiveUserProfile,
@@ -82,7 +84,7 @@ function MasukContent() {
 
     let hasEmptyError = false;
     if (!trimmedUser) {
-      setUsernameError("Nama pengguna belum diisi");
+      setUsernameError("Nama lengkap / nama pengguna belum diisi");
       hasEmptyError = true;
     }
     if (!trimmedPass) {
@@ -97,12 +99,19 @@ function MasukContent() {
       const lowerUser = trimmedUser.toLowerCase();
       const USERNAME_EMAIL_MAP: Record<string, string> = {
         marsuli: "marsuli@gmail.com",
+        "bu marsuli": "marsuli@gmail.com",
         fitri: "fitri@gmail.com",
+        "bu fitri": "fitri@gmail.com",
         eka: "eka@gmail.com",
+        "bu eka": "eka@gmail.com",
         ade: "ade@gmail.com",
+        "bu ade": "ade@gmail.com",
         handarti: "handarti@gmail.com",
+        "bu handarti": "handarti@gmail.com",
         adminpaud: "adminpaud@gmail.com",
+        "operator paud": "adminpaud@gmail.com",
         kepsek06: "kepsek06@gmail.com",
+        "kepala paud": "kepsek06@gmail.com",
       };
 
       if (!isSupabaseConfigured()) {
@@ -125,31 +134,56 @@ function MasukContent() {
         return;
       }
 
-      const email = trimmedUser.includes("@")
-        ? lowerUser
-        : USERNAME_EMAIL_MAP[lowerUser] ?? `${lowerUser}@gmail.com`;
+      // Resolusi Nama Lengkap Guru / Username -> email autentikasi internal Supabase
+      let email = trimmedUser.includes("@") ? lowerUser : "";
+      if (!email) {
+        const { data: rpcEmail } = await supabase.rpc("resolve_login_email", {
+          p_identifier: trimmedUser,
+        });
+        if (typeof rpcEmail === "string" && rpcEmail.includes("@")) {
+          email = rpcEmail.trim().toLowerCase();
+        } else if (USERNAME_EMAIL_MAP[lowerUser]) {
+          email = USERNAME_EMAIL_MAP[lowerUser];
+        } else {
+          email = buildGuruInternalEmail(trimmedUser);
+        }
+      }
 
-      const { data, error } = await supabase.auth.signInWithPassword({
+      let { data, error } = await supabase.auth.signInWithPassword({
         email,
         password: trimmedPass,
       });
+
+      // Fallback kedua jika guru lama belum punya RPC dan mengetik username tanpa "@gmail.com"
+      if ((error || !data.user) && !trimmedUser.includes("@") && !email.endsWith("@gmail.com")) {
+        const legacyEmail = `${lowerUser.replace(/\s+/g, "")}@gmail.com`;
+        const retry = await supabase.auth.signInWithPassword({
+          email: legacyEmail,
+          password: trimmedPass,
+        });
+        if (!retry.error && retry.data.user) {
+          email = legacyEmail;
+          data = retry.data;
+          error = null;
+        }
+      }
 
       if (error || !data.user) {
         if (error?.message?.toLowerCase().includes("email not confirmed")) {
           setAlertState({
             type: "mismatch",
-            title: "Email akun belum dikonfirmasi",
+            title: "Akun belum dikonfirmasi",
             description:
-              "Buka Supabase → Authentication → Users, lalu pastikan email sudah terkonfirmasi (Auto Confirm User).",
+              "Buka Supabase → Authentication → Users, lalu pastikan akun sudah terkonfirmasi (Auto Confirm User).",
           });
           return;
         }
 
         setAlertState({
           type: "mismatch",
-          title: "Email atau kata sandi belum cocok",
+          title: "Nama lengkap atau kata sandi belum cocok",
           description:
-            "Pastikan email dan kata sandi sesuai dengan yang terdaftar di Supabase Authentication.",
+            "Pastikan nama lengkap (contoh: Bu Marsuli) dan kata sandi sesuai dengan yang didaftarkan oleh Operator PAUD.",
         });
         setPasswordError("Kata sandi tidak cocok dengan akun yang terdaftar");
         return;
@@ -327,118 +361,120 @@ function MasukContent() {
   const isDisabledState = alertState?.type === "disabled";
 
   return (
-    <div className="min-h-dvh w-full bg-[#F7F8FA] sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-[24px]">
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="w-full sm:max-w-[460px] bg-[#F7F8FA] sm:bg-white sm:rounded-[24px] sm:border sm:border-[#E6E8EE] sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] flex flex-col justify-between"
-      >
-        <div className="flex flex-col gap-[20px] px-[20px] pt-[36px] pb-[20px]">
-          {/* Header Brand PAUD Gembira */}
-          <div className="flex items-center gap-[12px]">
-            <div className="size-[48px] rounded-[14px] bg-[#4E61F6] flex items-center justify-center shrink-0">
-              <img src="/icons/book.svg" alt="Logo PAUD Gembira" width={26} height={26} />
+    <div className="min-h-dvh w-full bg-background sm:bg-[#ECEEF4] flex items-stretch sm:items-center justify-center sm:p-6">
+      <Card className="w-full sm:max-w-[460px] bg-background sm:bg-card rounded-none sm:rounded-[24px] border-0 sm:border sm:border-border p-0 gap-0 sm:shadow-[0_12px_40px_rgba(14,16,32,0.06)] justify-between">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex-1 flex flex-col justify-between"
+        >
+          <div className="flex flex-col gap-5 px-5 pt-9 pb-5">
+            {/* Header Brand PAUD Gembira */}
+            <div className="flex items-center gap-3">
+              <div className="size-12 rounded-[14px] bg-primary flex items-center justify-center shrink-0">
+                <img src="/icons/book.svg" alt="Logo PAUD Gembira" width={26} height={26} />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[18px] font-semibold leading-[26px] text-foreground">
+                  PAUD Gembira
+                </span>
+                <span className="text-[14px] leading-[20px] text-[#646464]">RW 06</span>
+              </div>
             </div>
-            <div className="flex flex-col">
-              <span className="text-[18px] font-semibold leading-[26px] text-[#0E0E0E]">
-                PAUD Gembira
-              </span>
-              <span className="text-[14px] leading-[20px] text-[#646464]">RW 06</span>
+
+            {/* Salam Pembuka */}
+            <div className="flex flex-col gap-1.5 pt-4">
+              <h1 className="text-[28px] font-bold leading-[36px] text-foreground">
+                Selamat datang!
+              </h1>
+              <p className="text-[16px] leading-[24px] text-[#646464]">
+                Masuk untuk mulai mencatat perkembangan anak hari ini.
+              </p>
             </div>
-          </div>
 
-          {/* Salam Pembuka */}
-          <div className="flex flex-col gap-[6px] pt-[16px]">
-            <h1 className="text-[28px] font-bold leading-[36px] text-[#0E0E0E]">
-              Selamat datang!
-            </h1>
-            <p className="text-[16px] leading-[24px] text-[#646464]">
-              Masuk untuk mulai mencatat perkembangan anak hari ini.
-            </p>
-          </div>
+            {/* Alert 1.3 / 1.8 */}
+            {alertState ? (
+              <Alert title={alertState.title} description={alertState.description} />
+            ) : null}
 
-          {/* Alert 1.3 / 1.8 */}
-          {alertState ? (
-            <Alert title={alertState.title} description={alertState.description} />
-          ) : null}
+            {/* Input Nama Lengkap / Nama Pengguna */}
+            <Input
+              label="Nama lengkap / Nama pengguna"
+              name="username"
+              autoComplete="username"
+              placeholder="Contoh: Bu Marsuli"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (usernameError) setUsernameError("");
+              }}
+              error={usernameError}
+              leftIcon={<img src="/icons/user.svg" alt="" width={24} height={24} />}
+            />
 
-          {/* Input Nama Pengguna */}
-          <Input
-            label="Nama pengguna"
-            name="username"
-            autoComplete="username"
-            placeholder="Masukkan nama pengguna"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              if (usernameError) setUsernameError("");
-            }}
-            error={usernameError}
-            leftIcon={<img src="/icons/user.svg" alt="" width={24} height={24} />}
-          />
+            {/* Input Kata Sandi */}
+            <Input
+              label="Kata sandi"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Masukkan kata sandi"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordError) setPasswordError("");
+              }}
+              error={passwordError}
+              leftIcon={<img src="/icons/lock.svg" alt="" width={24} height={24} />}
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  className="p-0.5 text-[#131927] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <Eye className="size-[22px] text-[#131927]" />
+                  ) : (
+                    <img src="/icons/eye-off.svg" alt="" width={24} height={24} />
+                  )}
+                </button>
+              }
+            />
 
-          {/* Input Kata Sandi */}
-          <Input
-            label="Kata sandi"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            placeholder="Masukkan kata sandi"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (passwordError) setPasswordError("");
-            }}
-            error={passwordError}
-            leftIcon={<img src="/icons/lock.svg" alt="" width={24} height={24} />}
-            rightElement={
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                className="p-0.5 text-[#131927] cursor-pointer"
+            {/* Lupa Kata Sandi */}
+            <div className="flex justify-end w-full">
+              <Link
+                href="/lupa-kata-sandi"
+                className="text-[16px] font-semibold leading-[20px] text-primary hover:underline"
               >
-                {showPassword ? (
-                  <Eye className="size-[22px] text-[#131927]" />
-                ) : (
-                  <img src="/icons/eye-off.svg" alt="" width={24} height={24} />
-                )}
-              </button>
-            }
-          />
+                Lupa kata sandi?
+              </Link>
+            </div>
 
-          {/* Lupa Kata Sandi */}
-          <div className="flex justify-end w-full">
-            <Link
-              href="/lupa-kata-sandi"
-              className="text-[16px] font-semibold leading-[20px] text-[#4E61F6] hover:underline"
-            >
-              Lupa kata sandi?
-            </Link>
+            {/* Tombol Masuk */}
+            <Button type="submit" disabled={isLoading}>
+              {isLoading ? "Memeriksa..." : "Masuk"}
+            </Button>
           </div>
 
-          {/* Tombol Masuk */}
-          <Button type="submit" disabled={isLoading}>
-            {isLoading ? "Memeriksa..." : "Masuk"}
-          </Button>
-        </div>
-
-        {/* Footer */}
-        <div className="px-[20px] pb-[28px] pt-[12px]">
-          {isDisabledState ? (
-            <p className="text-[12px] leading-[16px] text-[#6B7085] text-center">
-              Butuh bantuan? Hubungi Operator PAUD di{" "}
-              <a href="tel:081234567890" className="font-medium text-[#4E61F6]">
-                0812 3456 7890
-              </a>
-            </p>
-          ) : (
-            <p className="text-[14px] leading-[20px] text-[#646464] text-center">
-              Belum punya akun? Minta operator PAUD untuk membuatkannya.
-            </p>
-          )}
-        </div>
-      </form>
+          {/* Footer */}
+          <div className="px-5 pb-7 pt-3">
+            {isDisabledState ? (
+              <p className="text-[12px] leading-[16px] text-muted-foreground text-center">
+                Butuh bantuan? Hubungi Operator PAUD di{" "}
+                <a href="tel:081234567890" className="font-medium text-primary">
+                  0812 3456 7890
+                </a>
+              </p>
+            ) : (
+              <p className="text-[14px] leading-[20px] text-[#646464] text-center">
+                Belum punya akun? Minta operator PAUD untuk membuatkannya.
+              </p>
+            )}
+          </div>
+        </form>
+      </Card>
     </div>
   );
 }

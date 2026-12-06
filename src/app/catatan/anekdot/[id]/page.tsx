@@ -4,8 +4,20 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { MobileShell } from "@/components/ui/MobileShell";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   findAnakById,
   loadAnekdotList,
@@ -156,18 +168,20 @@ function DetailAnekdotContent() {
         </h1>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-[20px] pt-[4px] pb-[24px] flex flex-col gap-[12px]">
-        <section className="bg-white border border-[#E6E8EE] rounded-[16px] p-[16px] flex flex-col gap-[14px]">
+      <div className="flex-1 overflow-y-auto px-5 pt-1 pb-6 flex flex-col gap-3">
+        <Card className="rounded-[16px] p-4 gap-3.5">
           {/* Identitas Anak */}
-          <div className="flex items-center gap-[12px]">
-            <div className="size-[40px] rounded-full bg-[#4E61F6] text-white text-[16px] font-semibold flex items-center justify-center shrink-0">
-              {anak.inisial}
-            </div>
+          <div className="flex items-center gap-3">
+            <Avatar className="size-10 shrink-0">
+              <AvatarFallback className="bg-primary text-primary-foreground text-[15px] font-semibold">
+                {anak.inisial}
+              </AvatarFallback>
+            </Avatar>
             <div>
-              <p className="text-[15px] font-semibold leading-[20px] text-[#0E0E0E]">
+              <p className="text-[15px] font-semibold leading-[20px] text-foreground">
                 {anak.nama}
               </p>
-              <p className="text-[12px] leading-[16px] text-[#6B7085]">
+              <p className="text-[12px] leading-[16px] text-muted-foreground">
                 {anak.kelas} · {anak.usia}
               </p>
             </div>
@@ -175,8 +189,8 @@ function DetailAnekdotContent() {
 
           {/* Info Waktu & Tempat */}
           {isEditing ? (
-            <div className="flex flex-col gap-[12px]">
-              <div className="grid grid-cols-2 gap-[10px]">
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Input
                   label="Tanggal"
                   type="date"
@@ -197,7 +211,7 @@ function DetailAnekdotContent() {
               />
             </div>
           ) : (
-            <div className="flex flex-col gap-[10px]">
+            <div className="flex flex-col gap-2.5">
               {[
                 {
                   label: "Tanggal",
@@ -206,8 +220,8 @@ function DetailAnekdotContent() {
                 { label: "Waktu", value: item.waktu },
                 { label: "Tempat", value: item.tempat },
               ].map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-[12px]">
-                  <span className="text-[14px] text-[#6B7085]">{row.label}</span>
+                <div key={row.label} className="flex items-center justify-between gap-3">
+                  <span className="text-[14px] text-muted-foreground">{row.label}</span>
                   <span className="text-[14px] font-semibold text-[#1E2235]">
                     {row.value}
                   </span>
@@ -217,16 +231,15 @@ function DetailAnekdotContent() {
           )}
 
           {/* Kejadian */}
-          <div className="rounded-[12px] bg-[#F7F8FA] p-[14px] flex flex-col gap-[6px]">
-            <p className="text-[12px] font-semibold leading-[16px] text-[#6B7085]">
+          <div className="rounded-[12px] bg-background p-3.5 flex flex-col gap-1.5">
+            <p className="text-[12px] font-semibold leading-[16px] text-muted-foreground">
               Kejadian
             </p>
             {isEditing ? (
-              <textarea
+              <Textarea
                 rows={4}
                 value={draftUraian}
                 onChange={(e) => setDraftUraian(e.target.value)}
-                className="w-full rounded-[8px] border border-[#4E61F6] bg-white p-[10px] text-[14px] leading-[20px] text-[#1E2235] focus:outline-none"
               />
             ) : (
               <p className="text-[14px] leading-[20px] text-[#1E2235]">
@@ -236,28 +249,24 @@ function DetailAnekdotContent() {
           </div>
 
           {/* Badges Aspek */}
-          <div className="flex flex-wrap gap-[8px]">
+          <div className="flex flex-wrap gap-2">
             {item.aspekTags.map((tag) => (
-              <span
-                key={tag}
-                className="h-[24px] px-[10px] rounded-[8px] bg-[#EEF0FE] text-[#4E61F6] text-[11px] font-semibold inline-flex items-center"
-              >
+              <Badge key={tag} variant="secondary" className="rounded-[8px]">
                 {tag}
-              </span>
+              </Badge>
             ))}
           </div>
 
           {/* Tindak lanjut */}
-          <div className="rounded-[12px] bg-[#F7F8FA] p-[14px] flex flex-col gap-[6px]">
-            <p className="text-[12px] font-semibold leading-[16px] text-[#6B7085]">
+          <div className="rounded-[12px] bg-background p-3.5 flex flex-col gap-1.5">
+            <p className="text-[12px] font-semibold leading-[16px] text-muted-foreground">
               Tindak lanjut
             </p>
             {isEditing ? (
-              <textarea
+              <Textarea
                 rows={2}
                 value={draftTindakLanjut}
                 onChange={(e) => setDraftTindakLanjut(e.target.value)}
-                className="w-full rounded-[8px] border border-[#4E61F6] bg-white p-[10px] text-[14px] leading-[20px] text-[#1E2235] focus:outline-none"
               />
             ) : (
               <p className="text-[14px] leading-[20px] text-[#1E2235]">
@@ -265,16 +274,16 @@ function DetailAnekdotContent() {
               </p>
             )}
           </div>
-        </section>
+        </Card>
 
-        <p className="text-[12px] leading-[16px] text-[#6B7085]">
+        <p className="text-[12px] leading-[16px] text-muted-foreground">
           Terakhir diubah oleh {item.updatedBy} · {item.updatedAtLabel}
         </p>
       </div>
 
       {/* Layar 3.8 Snackbar Perubahan catatan tersimpan */}
       {showSnackbar ? (
-        <div className="mx-[20px] mb-[12px] h-[48px] rounded-[12px] bg-[#1E2235] px-[16px] flex items-center justify-between text-white">
+        <div className="mx-5 mb-3 h-12 rounded-[12px] bg-[#1E2235] px-4 flex items-center justify-between text-white">
           <span className="text-[14px] leading-[20px]">
             Perubahan catatan tersimpan
           </span>
@@ -289,35 +298,41 @@ function DetailAnekdotContent() {
       ) : null}
 
       {/* Footer 2 Tombol */}
-      <footer className="bg-white border-t border-[#E6E8EE] px-[20px] pt-[16px] pb-[28px] flex items-center gap-[12px]">
+      <footer className="bg-card border-t border-border px-5 pt-4 pb-7 flex items-center gap-3">
         {isEditing ? (
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="default"
               onClick={() => setIsEditing(false)}
-              className="flex-1 h-[40px] rounded-[12px] border-[1.5px] border-[#E5E7EA] text-[14px] font-semibold text-[#131927] cursor-pointer"
+              className="flex-1"
             >
               Batal
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="default"
               onClick={handleSaveEdit}
-              className="flex-1 h-[40px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white cursor-pointer"
+              className="flex-1"
             >
               Simpan Perubahan
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="default"
               onClick={() => setShowDeleteDialog(true)}
-              className="flex-1 h-[40px] rounded-[12px] border-[1.5px] border-[#EE443F] text-[14px] font-semibold text-[#EE443F] hover:bg-[#FDECEC] transition-colors cursor-pointer"
+              className="flex-1 border-destructive text-destructive hover:bg-[#FDECEC]"
             >
               Hapus
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="default"
               onClick={() => {
                 setDraftTanggal(normalizeIsoDateForPicker(item.tanggal));
                 setDraftWaktu(normalizeTimeForPicker(item.waktu));
@@ -326,48 +341,44 @@ function DetailAnekdotContent() {
                 setDraftTindakLanjut(item.analisisGuru);
                 setIsEditing(true);
               }}
-              className="flex-1 h-[40px] rounded-[12px] bg-[#4E61F6] text-[14px] font-semibold text-white hover:bg-[#3D50E0] transition-colors cursor-pointer"
+              className="flex-1"
             >
               Ubah Catatan
-            </button>
+            </Button>
           </>
         )}
       </footer>
 
-      {/* Layar 3.9 PopUp Hapus catatan ini? */}
-      {showDeleteDialog ? (
-        <div
-          className="absolute inset-0 z-50 flex items-center justify-center px-[20px] bg-[rgba(14,16,32,0.45)]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full rounded-[20px] bg-white p-[20px] flex flex-col gap-[12px]">
-            <h3 className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">
-              Hapus catatan ini?
-            </h3>
-            <p className="text-[14px] leading-[20px] text-[#6B7085]">
+      {/* Layar 3.9 Dialog Hapus catatan berbasis shadcn/ui */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent className="sm:max-w-[380px]">
+          <DialogHeader>
+            <DialogTitle>Hapus catatan ini?</DialogTitle>
+            <DialogDescription>
               Catatan anekdot milik {anak.nama} akan dihapus permanen dan tidak muncul
               lagi di draf rapor.
-            </p>
-            <div className="flex flex-col gap-[10px] pt-[4px]">
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="h-[44px] w-full rounded-[12px] bg-[#EE443F] text-white text-[15px] font-semibold hover:bg-[#D63631] cursor-pointer"
-              >
-                Ya, Hapus Catatan
-              </button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowDeleteDialog(false)}
-              >
-                Batal
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2.5 sm:flex-col">
+            <Button
+              type="button"
+              variant="destructive"
+              fullWidth
+              onClick={handleDelete}
+            >
+              Ya, Hapus Catatan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => setShowDeleteDialog(false)}
+            >
+              Batal
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </MobileShell>
   );
 }
