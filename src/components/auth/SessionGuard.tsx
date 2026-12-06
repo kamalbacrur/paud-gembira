@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { clearActiveUserProfile } from "@/lib/auth/sessionProfile";
 
@@ -16,14 +16,15 @@ function isPublicPath(pathname: string): boolean {
 
 /**
  * Memastikan halaman terproteksi memiliki sesi Supabase aktif saat online.
- * Jika sesi kosong/kedaluwarsa (misalnya membuka URL langsung tanpa login),
- * pengguna otomatis diarahkan ke /masuk agar tidak terjebak error "Sesi Supabase belum aktif".
+ * Membaca window.location.pathname di dalam useEffect (tanpa usePathname)
+ * agar aman terhadap static prerendering Next.js 16 pada rute dinamis.
  */
 export function SessionGuard() {
-  const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pathname = window.location.pathname;
     if (!pathname || isPublicPath(pathname)) return;
     if (typeof navigator !== "undefined" && !navigator.onLine) return;
     if (!isSupabaseConfigured()) return;
@@ -41,7 +42,6 @@ export function SessionGuard() {
 
         if (session?.user) return;
 
-        // Coba segarkan sesi sekali sebelum menyatakan tidak aktif
         const { data: refreshed } = await supabase.auth.refreshSession();
         if (refreshed.session?.user) return;
 
@@ -63,7 +63,7 @@ export function SessionGuard() {
     return () => {
       cancelled = true;
     };
-  }, [pathname, router]);
+  }, [router]);
 
   return null;
 }
