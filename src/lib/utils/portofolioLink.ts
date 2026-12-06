@@ -1,6 +1,6 @@
 "use client";
 
-const DEFAULT_PUBLIC_ORIGIN = "https://paud-gembira06.netlify.app";
+const DEFAULT_PUBLIC_ORIGIN = "https://paud-gembira06.vercel.app";
 
 export function getPublicAppOrigin(): string {
   if (typeof window !== "undefined" && window.location?.origin) {

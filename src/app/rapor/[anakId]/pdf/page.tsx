@@ -149,7 +149,7 @@ function PdfPreviewContent() {
   };
 
   const [originUrl, setOriginUrl] = useState(
-    "https://paud-gembira06.netlify.app"
+    "https://paud-gembira06.vercel.app"
   );
 
   useEffect(() => {

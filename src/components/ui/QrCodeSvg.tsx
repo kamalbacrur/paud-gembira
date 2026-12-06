@@ -19,7 +19,7 @@ export function QrCodeSvg({
   className = "",
   title = "QR Code Portofolio Hasil Karya Anak",
 }: QrCodeSvgProps) {
-  const cleanValue = value.trim() || "https://paud-gembira06.netlify.app";
+  const cleanValue = value.trim() || "https://paud-gembira06.vercel.app";
   const qr = QRCode.create(cleanValue, {
     errorCorrectionLevel: "M",
   });
