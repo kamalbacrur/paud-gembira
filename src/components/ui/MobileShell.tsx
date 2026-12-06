@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { SessionGuard } from "@/components/auth/SessionGuard";
 
 interface MobileShellProps {
   children: ReactNode;
@@ -9,6 +10,7 @@ interface MobileShellProps {
 export function MobileShell({ children, className = "" }: MobileShellProps) {
   return (
     <div className="min-h-dvh w-full bg-[#ECEEF4] sm:py-6 flex justify-center items-stretch sm:items-center print:min-h-0 print:py-0 print:bg-white print:block">
+      <SessionGuard />
       <main
         data-slot="mobile-shell"
         className={cn(

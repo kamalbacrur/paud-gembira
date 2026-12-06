@@ -282,101 +282,143 @@ export async function fetchActivePeriodeFromSupabase(): Promise<PeriodeCmsItem |
   }
 }
 
+function getSessionErrorMessage(): string {
+  if (!isSupabaseConfigured()) {
+    return "Konfigurasi database Supabase (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY) belum terbaca di environment deployment.";
+  }
+  if (!isOnline()) {
+    return "Koneksi internet terputus. Sambungkan internet lalu coba lagi.";
+  }
+  return "Sesi login Anda belum aktif atau sudah berakhir. Silakan klik Keluar lalu masuk kembali.";
+}
+
 async function getActiveContext(): Promise<ActiveContext | null> {
   if (!isSupabaseConfigured() || !isOnline()) return null;
   const supabase = createClient();
   if (!supabase) return null;
 
   try {
+    let authUser: { id: string; email?: string } | null = null;
+
     const {
       data: { session },
     } = await supabase.auth.getSession();
+    authUser = session?.user ?? null;
 
-    if (!session?.user) return null;
+    if (!authUser) {
+      try {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        authUser = refreshed.session?.user ?? null;
+      } catch {
+        // Lanjut cek getUser
+      }
+    }
 
-    const defaults = await ensureDefaultMasterRows(supabase);
+    if (!authUser) {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        authUser = user ?? null;
+      } catch {
+        // Sesi benar-benar tidak tersedia
+      }
+    }
+
+    if (!authUser) return null;
+
+    let defaults = { idGuru: 1, idKelas: 1, idPeriode: 1 };
+    try {
+      defaults = await ensureDefaultMasterRows(supabase);
+    } catch {
+      // Tetap lanjutkan dengan default agar sesi valid tidak dibatalkan oleh error sekunder
+    }
 
     let ownGuruId: number | null = null;
     let ownKelasId: number | null = null;
     const ownKelasIds: number[] = [];
     let resolvedPeran: "guru" | "kepala_paud" | "operator" = "guru";
 
-    let { data: penggunaRow } = await supabase
-      .from("pengguna")
-      .select("id_pengguna, peran")
-      .eq("auth_user_id", session.user.id)
-      .maybeSingle();
-
-    if (!penggunaRow && session.user.email) {
-      const { data: byEmail } = await supabase
+    try {
+      let { data: penggunaRow } = await supabase
         .from("pengguna")
-        .select("id_pengguna, auth_user_id, peran")
-        .ilike("email", session.user.email)
+        .select("id_pengguna, peran")
+        .eq("auth_user_id", authUser.id)
         .maybeSingle();
-      if (byEmail) {
-        if (!byEmail.auth_user_id) {
-          await supabase
-            .from("pengguna")
-            .update({ auth_user_id: session.user.id })
-            .eq("id_pengguna", byEmail.id_pengguna);
+
+      if (!penggunaRow && authUser.email) {
+        const { data: byEmail } = await supabase
+          .from("pengguna")
+          .select("id_pengguna, auth_user_id, peran")
+          .ilike("email", authUser.email)
+          .maybeSingle();
+        if (byEmail) {
+          if (!byEmail.auth_user_id) {
+            await supabase
+              .from("pengguna")
+              .update({ auth_user_id: authUser.id })
+              .eq("id_pengguna", byEmail.id_pengguna);
+          }
+          penggunaRow = {
+            id_pengguna: byEmail.id_pengguna,
+            peran: byEmail.peran,
+          };
         }
-        penggunaRow = {
-          id_pengguna: byEmail.id_pengguna,
-          peran: byEmail.peran,
-        };
       }
-    }
 
-    if (
-      penggunaRow?.peran === "kepala_paud" ||
-      penggunaRow?.peran === "operator"
-    ) {
-      resolvedPeran = penggunaRow.peran;
-    }
+      if (
+        penggunaRow?.peran === "kepala_paud" ||
+        penggunaRow?.peran === "operator"
+      ) {
+        resolvedPeran = penggunaRow.peran;
+      }
 
-    if (penggunaRow?.id_pengguna) {
-      const { data: ownGuru } = await supabase
-        .from("guru")
-        .select("id_guru")
-        .eq("id_pengguna", penggunaRow.id_pengguna)
-        .maybeSingle();
-      if (ownGuru?.id_guru) {
-        ownGuruId = ownGuru.id_guru;
-        const [{ data: relRows, error: relErr }, { data: legacyKelasRows }] =
-          await Promise.all([
-            supabase
-              .from("guru_kelas")
-              .select("id_kelas")
-              .eq("id_guru", ownGuru.id_guru),
-            supabase
-              .from("kelas")
-              .select("id_kelas")
-              .eq("id_guru", ownGuru.id_guru),
-          ]);
+      if (penggunaRow?.id_pengguna) {
+        const { data: ownGuru } = await supabase
+          .from("guru")
+          .select("id_guru")
+          .eq("id_pengguna", penggunaRow.id_pengguna)
+          .maybeSingle();
+        if (ownGuru?.id_guru) {
+          ownGuruId = ownGuru.id_guru;
+          const [{ data: relRows, error: relErr }, { data: legacyKelasRows }] =
+            await Promise.all([
+              supabase
+                .from("guru_kelas")
+                .select("id_kelas")
+                .eq("id_guru", ownGuru.id_guru),
+              supabase
+                .from("kelas")
+                .select("id_kelas")
+                .eq("id_guru", ownGuru.id_guru),
+            ]);
 
-        if (!relErr && relRows) {
-          for (const r of relRows) {
-            if (r.id_kelas && !ownKelasIds.includes(r.id_kelas)) {
-              ownKelasIds.push(r.id_kelas);
+          if (!relErr && relRows) {
+            for (const r of relRows) {
+              if (r.id_kelas && !ownKelasIds.includes(r.id_kelas)) {
+                ownKelasIds.push(r.id_kelas);
+              }
             }
           }
-        }
-        for (const lk of legacyKelasRows ?? []) {
-          if (lk.id_kelas && !ownKelasIds.includes(lk.id_kelas)) {
-            ownKelasIds.push(lk.id_kelas);
+          for (const lk of legacyKelasRows ?? []) {
+            if (lk.id_kelas && !ownKelasIds.includes(lk.id_kelas)) {
+              ownKelasIds.push(lk.id_kelas);
+            }
+          }
+
+          if (ownKelasIds.length > 0) {
+            ownKelasId = ownKelasIds[0];
           }
         }
-
-        if (ownKelasIds.length > 0) {
-          ownKelasId = ownKelasIds[0];
-        }
       }
+    } catch {
+      // Abaikan error profil tambahan agar operasi utama tetap berjalan dengan sesi valid
     }
 
     return {
       supabase,
-      userId: session.user.id,
-      userEmail: session.user.email ?? "",
+      userId: authUser.id,
+      userEmail: authUser.email ?? "",
       peran: resolvedPeran,
       idGuru: ownGuruId ?? defaults.idGuru,
       idKelas: ownKelasId ?? defaults.idKelas,
@@ -858,7 +900,7 @@ export async function syncHasilKaryaToSupabase(
     return {
       synced: false,
       errorMessage: isOnline()
-        ? "Sesi login Supabase tidak aktif. Silakan masuk ulang."
+        ? getSessionErrorMessage()
         : undefined,
     };
   }
@@ -1795,7 +1837,7 @@ export async function createAnakInSupabase(payload: {
   if (!ctx) {
     return {
       synced: false,
-      errorMessage: "Sesi login Supabase tidak aktif. Silakan masuk kembali.",
+      errorMessage: getSessionErrorMessage(),
     };
   }
 
@@ -1913,7 +1955,7 @@ export async function updateAnakInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase tidak aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanInduk = payload.nomorInduk.trim();
   const cleanNama = payload.namaAnak.trim();
@@ -2007,7 +2049,7 @@ export async function bulkCreateAnakInSupabase(
     return {
       insertedCount: 0,
       skippedCount: rows.length,
-      errorMessage: "Sesi login Supabase tidak aktif.",
+      errorMessage: getSessionErrorMessage(),
     };
   }
 
@@ -2485,7 +2527,7 @@ export async function createGuruInSupabase(payload: {
   errorMessage?: string;
 }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanNama = payload.nama.trim();
   const cleanEmail =
@@ -2648,7 +2690,7 @@ export async function updateGuruInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanNama = payload.nama.trim();
   const cleanNip = payload.nip?.trim() ?? "";
@@ -2730,7 +2772,7 @@ export async function deleteGuruInSupabase(
   idGuru: number
 ): Promise<{ deleted: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { deleted: false, errorMessage: getSessionErrorMessage() };
 
   const { data: targetGuru } = await ctx.supabase
     .from("guru")
@@ -2855,7 +2897,7 @@ export async function createKelasInSupabase(payload: {
   guruIds?: number[];
 }): Promise<{ id?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanKelas = payload.namaKelas.trim();
   const cleanTahun = payload.tahunAjaran.trim() || "2026/2027";
@@ -2923,7 +2965,7 @@ export async function updateKelasInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanKelas = payload.namaKelas.trim();
   const cleanTahun = payload.tahunAjaran.trim() || "2026/2027";
@@ -2983,7 +3025,7 @@ export async function deleteKelasInSupabase(
   idKelas: number
 ): Promise<{ deleted: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { deleted: false, errorMessage: getSessionErrorMessage() };
 
   const { count: anakCount } = await ctx.supabase
     .from("anak")
@@ -3127,7 +3169,7 @@ export async function upsertPeriodeInSupabase(payload: {
   tanggalSelesai: string;
 }): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanTahun = payload.tahunAjaran.trim();
   if (!cleanTahun) {
@@ -3222,7 +3264,7 @@ export async function createIndikatorInSupabase(payload: {
   deskripsi: string;
 }): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
   const cleanKode = payload.kode.trim().toUpperCase();
 
   const { data: dup } = await ctx.supabase
@@ -3256,7 +3298,7 @@ export async function updateIndikatorInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanKode = payload.kode.trim().toUpperCase();
   if (!cleanKode || !payload.deskripsi.trim()) {
@@ -3294,7 +3336,7 @@ export async function deleteIndikatorInSupabase(
   idIndikator: number
 ): Promise<{ deleted: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { deleted: false, errorMessage: getSessionErrorMessage() };
 
   const { count: obsCount } = await ctx.supabase
     .from("observasi")
@@ -3405,7 +3447,7 @@ export async function createTemplatAnekdotInSupabase(payload: {
   statusAktif?: boolean;
 }): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanLabel = payload.labelSingkat.trim();
   const cleanUraian = payload.templatUraian.trim();
@@ -3446,7 +3488,7 @@ export async function updateTemplatAnekdotInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanLabel = payload.labelSingkat.trim();
   const cleanUraian = payload.templatUraian.trim();
@@ -3483,7 +3525,7 @@ export async function toggleTemplatAnekdotStatusInSupabase(
   statusAktif: boolean
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const { error } = await ctx.supabase
     .from("templat_anekdot")
@@ -3500,7 +3542,7 @@ export async function deleteTemplatAnekdotInSupabase(
   idTemplat: number
 ): Promise<{ deleted: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { deleted: false, errorMessage: getSessionErrorMessage() };
 
   const { error } = await ctx.supabase
     .from("templat_anekdot")
@@ -3566,7 +3608,7 @@ export async function createPenggunaInSupabase(payload: {
   errorMessage?: string;
 }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanNama = payload.nama.trim();
   const isGuru = payload.peran === "guru";
@@ -3724,7 +3766,7 @@ export async function deletePenggunaInSupabase(
   idPengguna: number
 ): Promise<{ deleted: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { deleted: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { deleted: false, errorMessage: getSessionErrorMessage() };
 
   const { data: allUsers } = await ctx.supabase
     .from("pengguna")
@@ -3794,7 +3836,7 @@ export async function updatePenggunaInSupabase(
   }
 ): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanUsername = payload.username
     .trim()
@@ -3904,7 +3946,7 @@ export async function sendResetPasswordEmail(
   email: string
 ): Promise<{ ok: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { ok: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { ok: false, errorMessage: getSessionErrorMessage() };
   const redirectTo =
     typeof window !== "undefined"
       ? `${window.location.origin}/akun/ubah-sandi`
@@ -4260,7 +4302,7 @@ export async function createPastPeriodeArchiveInSupabase(payload: {
   copyActiveStudentsAsArchive: boolean;
 }): Promise<{ idPeriode?: number; synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const cleanTahun = payload.tahunAjaran.trim();
   if (!cleanTahun || !payload.tanggalMulai || !payload.tanggalSelesai) {
@@ -4355,7 +4397,7 @@ export async function updateHistoricalRaporInSupabase(payload: {
   catatanKepala: string;
 }): Promise<{ synced: boolean; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   const { error } = await ctx.supabase.from("rapor_naratif").upsert(
     {
@@ -4463,7 +4505,7 @@ export async function uploadSignatureAndBulkSignRapor(
   anakIds: number[]
 ): Promise<{ synced: boolean; signedUrl?: string; errorMessage?: string }> {
   const ctx = await getActiveContext();
-  if (!ctx) return { synced: false, errorMessage: "Sesi Supabase belum aktif." };
+  if (!ctx) return { synced: false, errorMessage: getSessionErrorMessage() };
 
   let signedUrl: string | undefined;
   if (file) {

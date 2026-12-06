@@ -1,16 +1,20 @@
 import { createBrowserClient } from "@supabase/ssr";
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 
+function getSupabaseEnv(): { url: string; anonKey: string } {
+  return {
+    url: (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim(),
+    anonKey: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim(),
+  };
+}
+
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  );
+  const { url, anonKey } = getSupabaseEnv();
+  return Boolean(url && anonKey);
 }
 
 export function createClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { url, anonKey } = getSupabaseEnv();
 
   if (!url || !anonKey) {
     return null;
@@ -24,8 +28,7 @@ export function createClient() {
  * tanpa menimpa sesi login Operator yang sedang aktif di browser.
  */
 export function createIsolatedAuthClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { url, anonKey } = getSupabaseEnv();
 
   if (!url || !anonKey) {
     return null;

@@ -27,6 +27,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { SessionGuard } from "@/components/auth/SessionGuard";
 import {
   clearActiveUserProfile,
   getDefaultProfileForRole,
@@ -317,6 +318,7 @@ export function DesktopShell({
 
   return (
     <div className="min-h-dvh w-full bg-[#F7F8FA] flex print:block print:min-h-0 print:bg-white">
+      <SessionGuard />
       {/* Sidebar Desktop (>= 1024px) */}
       <aside className="hidden lg:flex w-[248px] shrink-0 bg-white border-r border-[#E6E8EE] flex-col justify-between sticky top-0 h-dvh print:hidden">
         {sidebarBody()}
