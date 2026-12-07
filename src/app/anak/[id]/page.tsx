@@ -22,6 +22,7 @@ import {
   type ObservasiItem,
 } from "@/lib/data/guruStore";
 import { hydrateGuruDataFromSupabase } from "@/lib/supabase/syncService";
+import { formatIsoDateLongNoDay } from "@/lib/utils/wibDate";
 
 function ProfilAnakContent() {
   const params = useParams<{ id: string }>();
@@ -135,9 +136,16 @@ function ProfilAnakContent() {
                   : []),
                 {
                   label: "Tempat, tgl lahir",
-                  value: anak.tempatLahir
-                    ? `${anak.tempatLahir}, ${anak.tanggalLahir ?? "-"}`
-                    : anak.tanggalLahir ?? "Belum diisi",
+                  value: (() => {
+                    const dobLong = anak.tanggalLahir
+                      ? formatIsoDateLongNoDay(anak.tanggalLahir) ||
+                        anak.tanggalLahir
+                      : "";
+                    if (anak.tempatLahir && dobLong) {
+                      return `${anak.tempatLahir}, ${dobLong}`;
+                    }
+                    return dobLong || anak.tempatLahir || "Belum diisi";
+                  })(),
                   muted: !anak.tanggalLahir,
                 },
                 { label: "Jenis kelamin", value: jenisKelaminLabel, muted: false },

@@ -85,6 +85,24 @@ export function formatIsoDateToId(iso?: string): string {
   }).format(utcDate);
 }
 
+/**
+ * Format tanggal lahir resmi Indonesia tanpa nama hari dan dengan nama bulan lengkap
+ * Contoh: "2021-10-20" -> "20 Oktober 2021"
+ */
+export function formatIsoDateLongNoDay(iso?: string): string {
+  if (!iso) return "";
+  const trimmed = iso.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return iso;
+  const [y, m, d] = trimmed.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d, 5, 0, 0));
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: WIB_TZ,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(utcDate);
+}
+
 export function getWibIsoDate(date?: Date): string {
   if (typeof window === "undefined" && !date) return "2026-01-01";
   const target = date ?? new Date();

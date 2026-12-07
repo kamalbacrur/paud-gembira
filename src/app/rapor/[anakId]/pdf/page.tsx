@@ -36,7 +36,7 @@ import {
   buildPortofolioUrl,
   buildWhatsAppPortofolioUrl,
 } from "@/lib/utils/portofolioLink";
-import { formatIsoDateToId } from "@/lib/utils/wibDate";
+import { formatIsoDateLongNoDay } from "@/lib/utils/wibDate";
 
 const KEPALA_PAUD_OFFICIAL_NAME = "Fitriyah Wulandari, S.Pd";
 
@@ -249,7 +249,7 @@ function PdfPreviewContent() {
   });
 
   const formattedBirthDate = anak.tanggalLahir
-    ? formatIsoDateToId(anak.tanggalLahir) || anak.tanggalLahir
+    ? formatIsoDateLongNoDay(anak.tanggalLahir) || anak.tanggalLahir
     : "";
   const tempatTanggalLahirLabel =
     anak.tempatLahir && formattedBirthDate

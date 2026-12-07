@@ -86,7 +86,11 @@ import {
   parseAnakSpreadsheet,
   type AnakImportRow,
 } from "@/lib/utils/excelAndZip";
-import { formatIsoDateToId, getWibIsoDate } from "@/lib/utils/wibDate";
+import {
+  formatIsoDateLongNoDay,
+  formatIsoDateToId,
+  getWibIsoDate,
+} from "@/lib/utils/wibDate";
 
 export default function OperatorDataAnakPage() {
   const importFileRef = useRef<HTMLInputElement | null>(null);
@@ -1201,9 +1205,14 @@ export default function OperatorDataAnakPage() {
                               {genderLabel}
                             </div>
                             <div className="text-[12px] text-[#6B7085]">
-                              {anak.tempatLahir
-                                ? `${anak.tempatLahir}, ${anak.tanggalLahir}`
-                                : anak.tanggalLahir}
+                              {(() => {
+                                const dobLong =
+                                  formatIsoDateLongNoDay(anak.tanggalLahir) ||
+                                  anak.tanggalLahir;
+                                return anak.tempatLahir
+                                  ? `${anak.tempatLahir}, ${dobLong}`
+                                  : dobLong;
+                              })()}
                             </div>
                           </TableCell>
                           <TableCell className="text-[#646464]">

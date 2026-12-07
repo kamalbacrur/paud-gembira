@@ -14,6 +14,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { normalizeJenisKelamin } from "@/lib/data/guruStore";
+import { formatIsoDateLongNoDay } from "@/lib/utils/wibDate";
 
 export interface DetailBiodataAnakData {
   id: number;
@@ -111,7 +112,13 @@ export function DetailBiodataAnakSheet({
                     value: normalizeJenisKelamin(anak.jenisKelamin),
                   },
                   { label: "Tempat Lahir", value: anak.tempatLahir || "-" },
-                  { label: "Tanggal Lahir", value: anak.tanggalLahir || "-" },
+                  {
+                    label: "Tanggal Lahir",
+                    value: anak.tanggalLahir
+                      ? formatIsoDateLongNoDay(anak.tanggalLahir) ||
+                        anak.tanggalLahir
+                      : "-",
+                  },
                   { label: "Agama", value: anak.agama || "Islam" },
                   { label: "Anak ke", value: anak.anakKe || "-" },
                 ].map((item) => (

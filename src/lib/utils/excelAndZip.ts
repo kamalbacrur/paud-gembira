@@ -6,7 +6,7 @@ import {
   type JenisKelaminLabel,
   type RaporItem,
 } from "@/lib/data/guruStore";
-import { formatIsoDateToId } from "@/lib/utils/wibDate";
+import { formatIsoDateLongNoDay } from "@/lib/utils/wibDate";
 
 const KEPALA_PAUD_OFFICIAL_NAME = "Fitriyah Wulandari, S.Pd";
 
@@ -38,7 +38,7 @@ function buildHalamanBiodataHtml(params: {
   alamat?: string;
 }): string {
   const formattedDob = params.tanggalLahir
-    ? formatIsoDateToId(params.tanggalLahir) || params.tanggalLahir
+    ? formatIsoDateLongNoDay(params.tanggalLahir) || params.tanggalLahir
     : "";
   const ttl =
     params.tempatLahir && formattedDob
