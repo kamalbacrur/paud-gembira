@@ -241,9 +241,13 @@ export function DesktopShell({
       <div className="flex flex-col">
         {/* Brand */}
         <div className="h-[68px] lg:h-[76px] px-[20px] border-b border-[#E6E8EE] flex items-center gap-[12px]">
-          <div className="size-[40px] rounded-[12px] bg-[#4E61F6] flex items-center justify-center shrink-0">
-            <img src="/icons/book.svg" alt="" width={22} height={22} />
-          </div>
+          <img
+            src="/images/logo-bkb-paud-gembira.png"
+            alt="Logo BKB PAUD Gembira RW 06"
+            width={40}
+            height={40}
+            className="size-[40px] object-contain shrink-0"
+          />
           <div className="min-w-0 pr-6 lg:pr-0">
             <p className="text-[16px] font-semibold leading-[22px] text-[#0E0E0E] truncate">
               PAUD Gembira

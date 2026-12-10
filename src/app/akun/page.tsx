@@ -190,18 +190,13 @@ function AkunContent() {
         </Card>
 
         <Card className="rounded-[14px] p-3.5 flex-row items-center gap-3">
-          <div className="size-10 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
-            <img
-              src="/icons/book.svg"
-              alt=""
-              width={20}
-              height={20}
-              style={{
-                filter:
-                  "brightness(0) saturate(100%) invert(32%) sepia(93%) saturate(2697%) hue-rotate(227deg) brightness(98%) contrast(97%)",
-              }}
-            />
-          </div>
+          <img
+            src="/images/logo-bkb-paud-gembira.png"
+            alt="Logo BKB PAUD Gembira RW 06"
+            width={40}
+            height={40}
+            className="size-10 object-contain shrink-0"
+          />
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-semibold text-[#1E2235]">
               Tentang aplikasi

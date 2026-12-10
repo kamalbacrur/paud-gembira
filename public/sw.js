@@ -1,11 +1,12 @@
-const CACHE_NAME = "paud-gembira-v1";
+const CACHE_NAME = "paud-gembira-v2";
 const STATIC_ASSETS = [
   "/",
   "/masuk",
   "/lupa-kata-sandi",
   "/manifest.json",
-  "/icons/icon-192.svg",
-  "/icons/icon-512.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/images/logo-bkb-paud-gembira.png",
 ];
 
 self.addEventListener("install", (event) => {

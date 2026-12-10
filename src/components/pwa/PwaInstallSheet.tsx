@@ -64,9 +64,13 @@ export function PwaInstallSheet({ open, onClose }: PwaInstallSheetProps) {
           <div className="h-1 w-10 rounded-full bg-border" />
         </div>
 
-        <div className="size-14 rounded-[12px] bg-secondary flex items-center justify-center shrink-0">
-          <img src="/icons/home.svg" alt="" width={28} height={28} />
-        </div>
+        <img
+          src="/images/logo-bkb-paud-gembira.png"
+          alt="Logo BKB PAUD Gembira RW 06"
+          width={56}
+          height={56}
+          className="size-14 object-contain shrink-0"
+        />
 
         <SheetHeader className="gap-1.5 text-left">
           <SheetTitle className="text-[18px] font-semibold leading-[26px] text-[#1E2235]">

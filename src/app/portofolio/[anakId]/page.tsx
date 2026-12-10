@@ -160,9 +160,13 @@ function PortofolioOrtuContent() {
         {/* Header Identitas Sekolah */}
         <Card className="rounded-[20px] p-4.5 md:p-5.5 flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="size-11 rounded-[14px] bg-primary flex items-center justify-center shrink-0">
-              <img src="/icons/book.svg" alt="" width={24} height={24} />
-            </div>
+            <img
+              src="/images/logo-bkb-paud-gembira.png"
+              alt="Logo BKB PAUD Gembira RW 06"
+              width={44}
+              height={44}
+              className="size-11 object-contain shrink-0"
+            />
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
                 PORTOFOLIO DIGITAL HASIL KARYA

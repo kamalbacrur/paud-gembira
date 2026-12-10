@@ -371,9 +371,13 @@ function MasukContent() {
           <div className="flex flex-col gap-5 px-5 pt-9 pb-5">
             {/* Header Brand PAUD Gembira */}
             <div className="flex items-center gap-3">
-              <div className="size-12 rounded-[14px] bg-primary flex items-center justify-center shrink-0">
-                <img src="/icons/book.svg" alt="Logo PAUD Gembira" width={26} height={26} />
-              </div>
+              <img
+                src="/images/logo-bkb-paud-gembira.png"
+                alt="Logo BKB PAUD Gembira RW 06"
+                width={48}
+                height={48}
+                className="size-12 object-contain shrink-0"
+              />
               <div className="flex flex-col">
                 <span className="text-[18px] font-semibold leading-[26px] text-foreground">
                   PAUD Gembira
