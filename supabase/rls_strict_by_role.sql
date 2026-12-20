@@ -102,6 +102,14 @@ AS $$
   );
 $$;
 
+GRANT EXECUTE ON FUNCTION
+  public.current_user_peran(),
+  public.current_user_id_pengguna(),
+  public.current_guru_id(),
+  public.current_guru_teaches_kelas(INT),
+  public.current_guru_teaches_anak(INT)
+TO authenticated, service_role;
+
 -- Pastikan semua akun Auth terhubung ke auth_user_id terlebih dahulu
 UPDATE public.pengguna p
 SET auth_user_id = u.id
@@ -498,7 +506,7 @@ CREATE POLICY "rapor_guru_insert" ON public.rapor_naratif
   WITH CHECK (
     public.current_user_peran() = 'guru'
     AND public.current_guru_teaches_anak(id_anak)
-    AND status IN ('draf', 'menunggu_tinjauan')
+    AND status::TEXT IN ('draf', 'diajukan')
   );
 
 CREATE POLICY "rapor_guru_update" ON public.rapor_naratif
@@ -506,12 +514,12 @@ CREATE POLICY "rapor_guru_update" ON public.rapor_naratif
   USING (
     public.current_user_peran() = 'guru'
     AND public.current_guru_teaches_anak(id_anak)
-    AND status IN ('draf', 'menunggu_tinjauan', 'perlu_revisi')
+    AND status::TEXT IN ('draf', 'diajukan')
   )
   WITH CHECK (
     public.current_user_peran() = 'guru'
     AND public.current_guru_teaches_anak(id_anak)
-    AND status IN ('draf', 'menunggu_tinjauan')
+    AND status::TEXT IN ('draf', 'diajukan')
   );
 
 ALTER TABLE public.detail_rapor ENABLE ROW LEVEL SECURITY;
@@ -546,7 +554,7 @@ CREATE POLICY "detail_rapor_guru_write" ON public.detail_rapor
       FROM public.rapor_naratif r
       WHERE r.id_rapor = detail_rapor.id_rapor
         AND public.current_guru_teaches_anak(r.id_anak)
-        AND r.status IN ('draf', 'menunggu_tinjauan', 'perlu_revisi')
+        AND r.status::TEXT IN ('draf', 'diajukan')
     )
   )
   WITH CHECK (
@@ -556,7 +564,7 @@ CREATE POLICY "detail_rapor_guru_write" ON public.detail_rapor
       FROM public.rapor_naratif r
       WHERE r.id_rapor = detail_rapor.id_rapor
         AND public.current_guru_teaches_anak(r.id_anak)
-        AND r.status IN ('draf', 'menunggu_tinjauan', 'perlu_revisi')
+        AND r.status::TEXT IN ('draf', 'diajukan')
     )
   );
 
