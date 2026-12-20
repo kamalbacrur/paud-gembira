@@ -21,6 +21,7 @@ import { offlineDb } from "@/lib/offline/db";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import {
   clearActiveUserProfile,
+  clearSensitiveLocalCaches,
   loadActiveUserProfile,
   refreshActiveUserProfileFromSupabase,
   type ActiveUserProfile,
@@ -57,6 +58,8 @@ function AkunContent() {
 
   const handleLogout = async () => {
     clearActiveUserProfile();
+    await clearSensitiveLocalCaches({ preservePendingOfflineQueue: true });
+    await fetch("/api/auth/session-window", { method: "DELETE" }).catch(() => {});
     if (isSupabaseConfigured()) {
       const supabase = createClient();
       await supabase?.auth.signOut();

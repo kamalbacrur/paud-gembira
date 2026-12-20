@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
-import { buildGuruInternalEmail } from "@/lib/supabase/syncService";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 import {
-  buildProfileFromEmail,
   saveActiveUserProfile,
-  type UserRole,
+  setSessionExpiresAt,
+  startTimedSessionIfRequired,
+  type ActiveUserProfile,
 } from "@/lib/auth/sessionProfile";
 
 type AuthScreenMode = "form" | "offline" | "session-expired";
@@ -96,24 +96,6 @@ function MasukContent() {
     setIsLoading(true);
 
     try {
-      const lowerUser = trimmedUser.toLowerCase();
-      const USERNAME_EMAIL_MAP: Record<string, string> = {
-        marsuli: "marsuli@gmail.com",
-        "bu marsuli": "marsuli@gmail.com",
-        fitri: "fitri@gmail.com",
-        "bu fitri": "fitri@gmail.com",
-        eka: "eka@gmail.com",
-        "bu eka": "eka@gmail.com",
-        ade: "ade@gmail.com",
-        "bu ade": "ade@gmail.com",
-        handarti: "handarti@gmail.com",
-        "bu handarti": "handarti@gmail.com",
-        adminpaud: "adminpaud@gmail.com",
-        "operator paud": "adminpaud@gmail.com",
-        kepsek06: "kepsek06@gmail.com",
-        "kepala paud": "kepsek06@gmail.com",
-      };
-
       if (!isSupabaseConfigured()) {
         setAlertState({
           type: "mismatch",
@@ -124,159 +106,60 @@ function MasukContent() {
         return;
       }
 
-      const supabase = createClient();
-      if (!supabase) {
-        setAlertState({
-          type: "mismatch",
-          title: "Koneksi Supabase tidak tersedia",
-          description: "Muat ulang halaman lalu coba masuk kembali.",
-        });
-        return;
-      }
-
-      // Resolusi Nama Lengkap Guru / Username -> email autentikasi internal Supabase
-      let email = trimmedUser.includes("@") ? lowerUser : "";
-      if (!email) {
-        const { data: rpcEmail } = await supabase.rpc("resolve_login_email", {
-          p_identifier: trimmedUser,
-        });
-        if (typeof rpcEmail === "string" && rpcEmail.includes("@")) {
-          email = rpcEmail.trim().toLowerCase();
-        } else if (USERNAME_EMAIL_MAP[lowerUser]) {
-          email = USERNAME_EMAIL_MAP[lowerUser];
-        } else {
-          email = buildGuruInternalEmail(trimmedUser);
-        }
-      }
-
-      let { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password: trimmedPass,
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: trimmedUser,
+          password: trimmedPass,
+        }),
       });
 
-      // Fallback kedua jika guru lama belum punya RPC dan mengetik username tanpa "@gmail.com"
-      if ((error || !data.user) && !trimmedUser.includes("@") && !email.endsWith("@gmail.com")) {
-        const legacyEmail = `${lowerUser.replace(/\s+/g, "")}@gmail.com`;
-        const retry = await supabase.auth.signInWithPassword({
-          email: legacyEmail,
-          password: trimmedPass,
-        });
-        if (!retry.error && retry.data.user) {
-          email = legacyEmail;
-          data = retry.data;
-          error = null;
-        }
-      }
+      const result = (await response.json().catch(() => null)) as
+        | {
+            ok: true;
+            profile: ActiveUserProfile;
+            expiresAt: number | null;
+          }
+        | {
+            ok: false;
+            code?: string;
+            title?: string;
+            description?: string;
+          }
+        | null;
 
-      if (error || !data.user) {
-        if (error?.message?.toLowerCase().includes("email not confirmed")) {
-          setAlertState({
-            type: "mismatch",
-            title: "Akun belum dikonfirmasi",
-            description:
-              "Buka Supabase → Authentication → Users, lalu pastikan akun sudah terkonfirmasi (Auto Confirm User).",
-          });
-          return;
-        }
-
+      if (!response.ok || !result || !result.ok) {
+        const code = result && !result.ok ? result.code : "mismatch";
+        const alertType = code === "disabled" ? "disabled" : "mismatch";
         setAlertState({
-          type: "mismatch",
-          title: "Nama lengkap atau kata sandi belum cocok",
+          type: alertType,
+          title:
+            (result && !result.ok && result.title) ||
+            "Nama lengkap atau kata sandi belum cocok",
           description:
+            (result && !result.ok && result.description) ||
             "Pastikan nama lengkap (contoh: Bu Marsuli) dan kata sandi sesuai dengan yang didaftarkan oleh Operator PAUD.",
         });
-        setPasswordError("Kata sandi tidak cocok dengan akun yang terdaftar");
+        if (code === "mismatch") {
+          setPasswordError("Kata sandi tidak cocok dengan akun yang terdaftar");
+        }
         return;
       }
 
-      let { data: profile } = await supabase
-        .from("pengguna")
-        .select("id_pengguna, auth_user_id, username, password, status_aktif, peran, email")
-        .eq("auth_user_id", data.user.id)
-        .maybeSingle();
-
-      if (!profile) {
-        const { data: profileByEmail } = await supabase
-          .from("pengguna")
-          .select(
-            "id_pengguna, auth_user_id, username, password, status_aktif, peran, email"
-          )
-          .ilike("email", data.user.email ?? email)
-          .maybeSingle();
-        if (profileByEmail && !profileByEmail.auth_user_id) {
-          await supabase
-            .from("pengguna")
-            .update({ auth_user_id: data.user.id })
-            .eq("id_pengguna", profileByEmail.id_pengguna);
-        }
-        profile = profileByEmail ?? null;
+      const activeProfile = result.profile;
+      saveActiveUserProfile(activeProfile);
+      if (typeof result.expiresAt === "number" && Number.isFinite(result.expiresAt)) {
+        setSessionExpiresAt(result.expiresAt);
+      } else {
+        startTimedSessionIfRequired(activeProfile.peran);
       }
 
-      if (profile && profile.status_aktif === false) {
-        await supabase.auth.signOut();
-        setAlertState({
-          type: "disabled",
-          title: "Akun sedang dinonaktifkan",
-          description:
-            "Akun ini sedang dinonaktifkan oleh Operator PAUD. Hubungi Operator sekolah untuk mengaktifkannya kembali.",
-        });
-        return;
-      }
-
-      const encodedDisplayName =
-        profile?.password &&
-        profile.password.startsWith("managed-by-supabase-auth::")
-          ? profile.password.slice("managed-by-supabase-auth::".length).trim()
-          : undefined;
-
-      let namaGuru: string | undefined = encodedDisplayName;
-      let namaKelas: string | undefined;
-      if (profile?.id_pengguna) {
-        const { data: guruRow } = await supabase
-          .from("guru")
-          .select("id_guru, nama_guru")
-          .eq("id_pengguna", profile.id_pengguna)
-          .maybeSingle();
-        if (guruRow?.nama_guru) {
-          namaGuru = guruRow.nama_guru;
-          const { data: kelasRow } = await supabase
-            .from("kelas")
-            .select("nama_kelas")
-            .eq("id_guru", guruRow.id_guru)
-            .limit(1)
-            .maybeSingle();
-          if (kelasRow?.nama_kelas) {
-            namaKelas = kelasRow.nama_kelas;
-          } else {
-            namaKelas = "Belum ditentukan";
-          }
-        }
-      }
-
-      const resolvedRole: UserRole =
-        (profile?.peran as UserRole | undefined) ??
-        (email === "kepsek06@gmail.com"
-          ? "kepala_paud"
-          : email === "adminpaud@gmail.com"
-            ? "operator"
-            : "guru");
-
-      saveActiveUserProfile(
-        buildProfileFromEmail(
-          profile?.email ?? data.user.email ?? email,
-          resolvedRole,
-          "supabase",
-          namaGuru,
-          namaKelas,
-          profile?.username
-        )
-      );
-
-      if (resolvedRole === "kepala_paud") {
+      if (activeProfile.peran === "kepala_paud") {
         router.push("/kepala");
         return;
       }
-      if (resolvedRole === "operator") {
+      if (activeProfile.peran === "operator") {
         router.push("/operator");
         return;
       }
@@ -337,8 +220,8 @@ function MasukContent() {
               Sesi sudah berakhir
             </h1>
             <p className="text-[14px] leading-[20px] text-[#6B7085] text-center max-w-[300px]">
-              Demi keamanan data anak, sesi berakhir otomatis setelah 30 menit tidak
-              aktif. Catatan yang belum terkirim tetap aman di perangkat.
+              Demi keamanan data anak, sesi Operator dan Kepala PAUD berakhir otomatis
+              setelah 24 jam. Silakan masuk kembali untuk melanjutkan.
             </p>
             <div className="w-full pt-[8px]">
               <Button

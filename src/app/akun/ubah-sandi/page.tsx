@@ -8,7 +8,11 @@ import { MobileShell } from "@/components/ui/MobileShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  createClient,
+  createIsolatedAuthClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 
 export default function UbahSandiPage() {
   const router = useRouter();
@@ -20,7 +24,7 @@ export default function UbahSandiPage() {
   const [oldError, setOldError] = useState("");
   const [confirmError, setConfirmError] = useState("");
 
-  const hasMin8 = newPass.length >= 6;
+  const hasMin8 = newPass.length >= 8;
   const hasLetterAndNumber = /[A-Za-z]/.test(newPass) && /\d/.test(newPass);
   const isDifferent = newPass.length > 0 && newPass !== oldPass;
 
@@ -48,7 +52,29 @@ export default function UbahSandiPage() {
     try {
       if (isSupabaseConfigured()) {
         const supabase = createClient();
+        const isolated = createIsolatedAuthClient();
         if (supabase) {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+
+          if (!user?.email) {
+            setOldError("Sesi login tidak ditemukan. Silakan masuk ulang terlebih dahulu.");
+            return;
+          }
+
+          // Wajib verifikasi kata sandi lama di server sebelum mengizinkan penggantian sandi
+          if (isolated) {
+            const { error: verifyErr } = await isolated.auth.signInWithPassword({
+              email: user.email,
+              password: oldPass,
+            });
+            if (verifyErr) {
+              setOldError("Kata sandi lama tidak sesuai dengan akun Anda.");
+              return;
+            }
+          }
+
           const { error } = await supabase.auth.updateUser({ password: newPass });
           if (error) {
             setConfirmError(error.message);

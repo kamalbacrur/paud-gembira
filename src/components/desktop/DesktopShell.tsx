@@ -30,6 +30,7 @@ import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { SessionGuard } from "@/components/auth/SessionGuard";
 import {
   clearActiveUserProfile,
+  clearSensitiveLocalCaches,
   getDefaultProfileForRole,
   loadActiveUserProfile,
   refreshActiveUserProfileFromSupabase,
@@ -166,13 +167,17 @@ export function DesktopShell({
     syncNotifs();
 
     const handleDisabled = () => router.push("/masuk");
+    const handleSessionExpired = () =>
+      router.replace("/masuk?alasan=sesi-berakhir");
     window.addEventListener("pg-periode-updated", syncActivePeriode);
     window.addEventListener("pg-notifikasi-updated", syncNotifs);
     window.addEventListener("pg-account-disabled", handleDisabled);
+    window.addEventListener("pg-session-expired", handleSessionExpired);
     return () => {
       window.removeEventListener("pg-periode-updated", syncActivePeriode);
       window.removeEventListener("pg-notifikasi-updated", syncNotifs);
       window.removeEventListener("pg-account-disabled", handleDisabled);
+      window.removeEventListener("pg-session-expired", handleSessionExpired);
     };
   }, [router, expectedRole]);
 
@@ -229,6 +234,8 @@ export function DesktopShell({
 
   const handleLogout = async () => {
     clearActiveUserProfile();
+    await clearSensitiveLocalCaches({ preservePendingOfflineQueue: false });
+    await fetch("/api/auth/session-window", { method: "DELETE" }).catch(() => {});
     if (isSupabaseConfigured()) {
       const supabase = createClient();
       await supabase?.auth.signOut();

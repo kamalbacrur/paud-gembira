@@ -48,6 +48,7 @@ import {
   togglePenggunaStatusInSupabase,
   updatePenggunaInSupabase,
 } from "@/lib/supabase/syncService";
+import { generateStrongInitialPassword } from "@/lib/utils/passwordGenerator";
 
 export default function OperatorPenggunaPage() {
   const [users, setUsers] = useState<PenggunaCmsItem[]>([]);
@@ -64,8 +65,10 @@ export default function OperatorPenggunaPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newUsername, setNewUsername] = useState("");
   const [usernameTouched, setUsernameTouched] = useState(false);
-  const [newPassword, setNewPassword] = useState("paud123");
-  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState(() =>
+    generateStrongInitialPassword()
+  );
+  const [showNewPassword, setShowNewPassword] = useState(true);
   const [newNip, setNewNip] = useState("");
   const [newNoTelp, setNewNoTelp] = useState("");
   const [newKelasAwal, setNewKelasAwal] = useState("");
@@ -110,8 +113,8 @@ export default function OperatorPenggunaPage() {
     setNewEmail("");
     setNewUsername("");
     setUsernameTouched(false);
-    setNewPassword("paud123");
-    setShowNewPassword(false);
+    setNewPassword(generateStrongInitialPassword());
+    setShowNewPassword(true);
     setNewNip("");
     setNewNoTelp("");
     setNewKelasAwal("");
@@ -133,8 +136,8 @@ export default function OperatorPenggunaPage() {
       );
       return;
     }
-    if (newPassword.trim().length < 6) {
-      setAddError("Kata sandi awal minimal harus 6 karakter.");
+    if (newPassword.trim().length < 8) {
+      setAddError("Kata sandi awal minimal harus 8 karakter (huruf dan angka).");
       return;
     }
 

@@ -10,11 +10,11 @@ export function getPublicAppOrigin(): string {
 }
 
 export function buildPortofolioUrl(
-  anakId: number,
+  anakIdOrToken: number | string,
   options?: { origin?: string; semester?: "1" | "2" | null }
 ): string {
   const base = (options?.origin ?? getPublicAppOrigin()).replace(/\/+$/, "");
-  const path = `${base}/portofolio/${anakId}`;
+  const path = `${base}/portofolio/${encodeURIComponent(String(anakIdOrToken))}`;
   if (options?.semester) {
     return `${path}?sem=${options.semester}`;
   }

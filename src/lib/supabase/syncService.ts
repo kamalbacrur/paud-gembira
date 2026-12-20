@@ -60,6 +60,47 @@ interface ActiveContext {
   idPeriode: number;
 }
 
+let auditLogTableAvailable: boolean | null = null;
+
+/**
+ * Mencatat aksi sensitif ke tabel append-only `public.audit_log`.
+ * Gagal secara sunyi bila tabel belum dimigrasikan agar tidak mengganggu alur utama.
+ */
+async function recordAuditLogInSupabase(
+  ctx: ActiveContext,
+  entry: {
+    aksi: string;
+    entitas: string;
+    entitasId?: string;
+    ringkasan: string;
+    metadata?: Record<string, unknown>;
+  }
+): Promise<void> {
+  if (auditLogTableAvailable === false) return;
+  try {
+    const { error } = await ctx.supabase.from("audit_log").insert({
+      actor_auth_id: ctx.userId,
+      actor_email: ctx.userEmail,
+      actor_peran: ctx.peran,
+      aksi: entry.aksi,
+      entitas: entry.entitas,
+      entitas_id: entry.entitasId ?? null,
+      ringkasan: entry.ringkasan,
+      metadata: entry.metadata ?? {},
+    });
+    if (error) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes("does not exist") || msg.includes("could not find the table")) {
+        auditLogTableAvailable = false;
+      }
+      return;
+    }
+    auditLogTableAvailable = true;
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
 function toIsoDate(raw?: string): string {
   if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
     return raw.trim();
@@ -1932,6 +1973,13 @@ export async function createAnakInSupabase(payload: {
   if (error || !data) {
     return { synced: false, errorMessage: friendlyDbError(error?.message) };
   }
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "anak.create",
+    entitas: "anak",
+    entitasId: String(data.id_anak),
+    ringkasan: `Menambahkan anak "${cleanNama}" (${payload.kelas})`,
+    metadata: { kelas: payload.kelas, nisn: cleanInduk },
+  });
   return { id: data.id_anak, synced: true };
 }
 
@@ -2141,6 +2189,14 @@ export async function deleteAnakInSupabase(idAnak: number): Promise<boolean> {
   const ctx = await getActiveContext();
   if (!ctx) return false;
   const { error } = await ctx.supabase.from("anak").delete().eq("id_anak", idAnak);
+  if (!error) {
+    await recordAuditLogInSupabase(ctx, {
+      aksi: "anak.delete",
+      entitas: "anak",
+      entitasId: String(idAnak),
+      ringkasan: `Menghapus data anak ID ${idAnak}`,
+    });
+  }
   return !error;
 }
 
@@ -2471,6 +2527,44 @@ async function registerSupabaseAuthUserIsolated(
   needsEmailConfirm?: boolean;
   errorMessage?: string;
 }> {
+  // 1. Utamakan endpoint Admin server-side jika SUPABASE_SERVICE_ROLE_KEY tersedia
+  if (typeof window !== "undefined") {
+    try {
+      const resp = await fetch("/api/admin/create-auth-user", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          nama: meta.nama,
+          peran: meta.peran,
+        }),
+      });
+      const json = (await resp.json().catch(() => null)) as {
+        ok?: boolean;
+        fallbackRequired?: boolean;
+        authUserId?: string;
+        needsEmailConfirm?: boolean;
+        errorMessage?: string;
+      } | null;
+
+      if (resp.ok && json?.ok) {
+        return {
+          authUserId: json.authUserId,
+          needsEmailConfirm: Boolean(json.needsEmailConfirm),
+        };
+      }
+      if (!json?.fallbackRequired && resp.status !== 501) {
+        return {
+          errorMessage: json?.errorMessage ?? "Gagal mendaftarkan akun di server.",
+        };
+      }
+    } catch {
+      // Lanjut fallback isolated client jika endpoint tidak tersedia
+    }
+  }
+
+  // 2. Fallback lokal saat SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi
   const isolated = createIsolatedAuthClient();
   if (!isolated) {
     return { errorMessage: "Konfigurasi Supabase belum tersedia." };
@@ -2532,14 +2626,14 @@ export async function createGuruInSupabase(payload: {
   const cleanNama = payload.nama.trim();
   const cleanEmail =
     payload.email?.trim().toLowerCase() || buildGuruInternalEmail(cleanNama);
-  const cleanPassword = payload.password?.trim() || "paud123";
+  const cleanPassword = payload.password?.trim() ?? "";
   const cleanNip = payload.nip?.trim() ?? "";
   const baseUsername = buildGuruSlug(cleanNama).replace(/\./g, "_");
 
-  if (cleanPassword.length < 6) {
+  if (cleanPassword.length < 8) {
     return {
       synced: false,
-      errorMessage: "Kata sandi awal minimal 6 karakter.",
+      errorMessage: "Kata sandi awal wajib diisi minimal 8 karakter.",
     };
   }
 
@@ -3046,6 +3140,12 @@ export async function deleteKelasInSupabase(
   if (error) {
     return { deleted: false, errorMessage: friendlyDbError(error.message) };
   }
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "kelas.delete",
+    entitas: "kelas",
+    entitasId: String(idKelas),
+    ringkasan: `Menghapus kelas ID ${idKelas}`,
+  });
   return { deleted: true };
 }
 
@@ -3157,6 +3257,14 @@ export async function activatePeriodeInSupabase(idPeriode: number): Promise<bool
     .eq("id_periode", idPeriode);
   if (!error && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("pg-periode-updated"));
+  }
+  if (!error) {
+    await recordAuditLogInSupabase(ctx, {
+      aksi: "periode.activate",
+      entitas: "periode_penilaian",
+      entitasId: String(idPeriode),
+      ringkasan: `Mengaktifkan periode penilaian ID ${idPeriode}`,
+    });
   }
   return !error;
 }
@@ -3552,6 +3660,12 @@ export async function deleteTemplatAnekdotInSupabase(
   if (error) {
     return { deleted: false, errorMessage: friendlyDbError(error.message) };
   }
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "templat_anekdot.delete",
+    entitas: "templat_anekdot",
+    entitasId: String(idTemplat),
+    ringkasan: `Menghapus templat anekdot ID ${idTemplat}`,
+  });
   return { deleted: true };
 }
 
@@ -3755,6 +3869,14 @@ export async function createPenggunaInSupabase(payload: {
     }
   }
 
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "pengguna.create",
+    entitas: "pengguna",
+    entitasId: String(userRow.id_pengguna),
+    ringkasan: `Mendaftarkan akun "${cleanNama}" (${payload.peran})`,
+    metadata: { peran: payload.peran, username: cleanUsername },
+  });
+
   return {
     id: userRow.id_pengguna,
     synced: true,
@@ -3770,7 +3892,7 @@ export async function deletePenggunaInSupabase(
 
   const { data: allUsers } = await ctx.supabase
     .from("pengguna")
-    .select("id_pengguna, email, peran, status_aktif");
+    .select("id_pengguna, auth_user_id, email, peran, status_aktif");
 
   const target = (allUsers ?? []).find((u) => u.id_pengguna === idPengguna);
   if (!target) {
@@ -3823,6 +3945,23 @@ export async function deletePenggunaInSupabase(
   if (error) {
     return { deleted: false, errorMessage: friendlyDbError(error.message) };
   }
+
+  // Cabut akun di auth.users lewat Admin API server jika SUPABASE_SERVICE_ROLE_KEY aktif
+  if (target.auth_user_id && typeof window !== "undefined") {
+    await fetch("/api/admin/delete-auth-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ authUserId: target.auth_user_id }),
+    }).catch(() => {});
+  }
+
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "pengguna.delete",
+    entitas: "pengguna",
+    entitasId: String(idPengguna),
+    ringkasan: `Menghapus akun pengguna ID ${idPengguna} (${target.peran})`,
+    metadata: { peran: target.peran, email: target.email },
+  });
   return { deleted: true };
 }
 
@@ -3926,6 +4065,14 @@ export async function updatePenggunaInSupabase(
     });
   }
 
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "pengguna.update",
+    entitas: "pengguna",
+    entitasId: String(idPengguna),
+    ringkasan: `Memperbarui akun "${cleanNama}" (${payload.peran}, aktif=${payload.statusAktif})`,
+    metadata: { peran: payload.peran, statusAktif: payload.statusAktif },
+  });
+
   return { synced: true };
 }
 
@@ -3939,6 +4086,15 @@ export async function togglePenggunaStatusInSupabase(
     .from("pengguna")
     .update({ status_aktif: statusAktif })
     .eq("id_pengguna", idPengguna);
+  if (!error) {
+    await recordAuditLogInSupabase(ctx, {
+      aksi: "pengguna.toggle_status",
+      entitas: "pengguna",
+      entitasId: String(idPengguna),
+      ringkasan: `${statusAktif ? "Mengaktifkan" : "Menonaktifkan"} akun pengguna ID ${idPengguna}`,
+      metadata: { statusAktif },
+    });
+  }
   return !error;
 }
 
@@ -4509,17 +4665,32 @@ export async function uploadSignatureAndBulkSignRapor(
 
   let signedUrl: string | undefined;
   if (file) {
-    const ext = file.name.split(".").pop() ?? "png";
-    const path = `ttd-kepala/ttd-kepala-paud.${ext}`;
-    const { error: upErr } = await ctx.supabase.storage
-      .from("hasil-karya")
-      .upload(path, file, { upsert: true });
+    const rawExt = (file.name.split(".").pop() ?? "png").toLowerCase();
+    const ext = /^[a-z0-9]+$/.test(rawExt) ? rawExt : "png";
+    const randSuffix = Math.random().toString(36).slice(2, 8);
+    const path = `kepala/ttd-kepala-${Date.now()}-${randSuffix}.${ext}`;
 
-    if (!upErr) {
+    // Utamakan bucket private khusus `ttd-resmi` agar TTD tidak bisa diakses publik
+    const primaryUp = await ctx.supabase.storage
+      .from("ttd-resmi")
+      .upload(path, file, { upsert: false });
+
+    if (!primaryUp.error) {
       const { data: signed } = await ctx.supabase.storage
-        .from("hasil-karya")
-        .createSignedUrl(path, 60 * 60 * 24 * 30);
+        .from("ttd-resmi")
+        .createSignedUrl(path, 60 * 60 * 24);
       signedUrl = signed?.signedUrl;
+    } else {
+      // Fallback aman dengan path acak bila bucket `ttd-resmi` belum dimigrasikan
+      const fallbackUp = await ctx.supabase.storage
+        .from("hasil-karya")
+        .upload(path, file, { upsert: false });
+      if (!fallbackUp.error) {
+        const { data: signed } = await ctx.supabase.storage
+          .from("hasil-karya")
+          .createSignedUrl(path, 60 * 60 * 24);
+        signedUrl = signed?.signedUrl;
+      }
     }
   }
 
@@ -4537,6 +4708,14 @@ export async function uploadSignatureAndBulkSignRapor(
       return { synced: false, errorMessage: friendlyDbError(error.message) };
     }
   }
+
+  await recordAuditLogInSupabase(ctx, {
+    aksi: "rapor.bulk_sign",
+    entitas: "rapor_naratif",
+    entitasId: anakIds.join(","),
+    ringkasan: `Menandatangani & menyetujui ${anakIds.length} rapor anak`,
+    metadata: { jumlahAnak: anakIds.length, uploadTtdBaru: Boolean(file) },
+  });
 
   return { synced: true, signedUrl };
 }
@@ -4693,8 +4872,40 @@ export interface PublicPortofolioHeader {
   sqlNotInstalledYet?: boolean;
 }
 
-export async function fetchPublicPortofolioHeader(
+let cachedHasShareTokenCol: boolean | null = null;
+
+export async function fetchAnakShareTokenFromSupabase(
   anakId: number
+): Promise<string | null> {
+  if (!anakId || Number.isNaN(anakId) || cachedHasShareTokenCol === false) {
+    return null;
+  }
+  const ctx = await getActiveContext();
+  if (!ctx) return null;
+
+  const { data, error } = await ctx.supabase
+    .from("anak")
+    .select("share_token")
+    .eq("id_anak", anakId)
+    .maybeSingle();
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("share_token") && msg.includes("does not exist")) {
+      cachedHasShareTokenCol = false;
+    }
+    return null;
+  }
+  cachedHasShareTokenCol = true;
+  const token = (data as { share_token?: string | null } | null)?.share_token;
+  return typeof token === "string" && token.trim() ? token.trim() : null;
+}
+
+const PORTOFOLIO_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function fetchPublicPortofolioHeader(
+  identifier: number | string
 ): Promise<PublicPortofolioHeader> {
   if (!isSupabaseConfigured()) {
     return {
@@ -4714,9 +4925,17 @@ export async function fetchPublicPortofolioHeader(
     };
   }
 
-  const { data, error } = await supabase.rpc("get_portofolio_anak_header", {
-    p_id_anak: anakId,
-  });
+  const raw = String(identifier).trim();
+  const isUuid = PORTOFOLIO_UUID_REGEX.test(raw);
+  const numericId = !isUuid ? Number(raw) : NaN;
+
+  const { data, error } = isUuid
+    ? await supabase.rpc("get_portofolio_anak_header_by_token", {
+        p_token: raw,
+      })
+    : await supabase.rpc("get_portofolio_anak_header", {
+        p_id_anak: numericId,
+      });
 
   if (!error && data && typeof data === "object") {
     const parsed = data as {
@@ -4742,21 +4961,23 @@ export async function fetchPublicPortofolioHeader(
   }
 
   // Fallback apabila diakses dari sesi aktif (Guru/Operator/Kepala) sebelum SQL RPC dijalankan
-  const { data: authAnak } = await supabase
-    .from("anak")
-    .select("nama_anak, kelas(nama_kelas)")
-    .eq("id_anak", anakId)
-    .maybeSingle();
+  if (!isUuid && Number.isInteger(numericId) && numericId > 0) {
+    const { data: authAnak } = await supabase
+      .from("anak")
+      .select("nama_anak, kelas(nama_kelas)")
+      .eq("id_anak", numericId)
+      .maybeSingle();
 
-  if (authAnak) {
-    const kObj = authAnak.kelas as unknown as { nama_kelas?: string } | null;
-    return {
-      found: true,
-      namaPanggilan: authAnak.nama_anak.trim().split(/\s+/)[0] || authAnak.nama_anak,
-      namaKelas: kObj?.nama_kelas ?? "PAUD Gembira RW 06",
-      totalKarya: 0,
-      sqlNotInstalledYet: Boolean(error),
-    };
+    if (authAnak) {
+      const kObj = authAnak.kelas as unknown as { nama_kelas?: string } | null;
+      return {
+        found: true,
+        namaPanggilan: authAnak.nama_anak.trim().split(/\s+/)[0] || authAnak.nama_anak,
+        namaKelas: kObj?.nama_kelas ?? "PAUD Gembira RW 06",
+        totalKarya: 0,
+        sqlNotInstalledYet: Boolean(error),
+      };
+    }
   }
 
   return {
@@ -4782,7 +5003,7 @@ export interface VerifiedParentPortofolioResult {
 }
 
 export async function verifyPublicPortofolioOrtu(
-  anakId: number,
+  identifier: number | string,
   tanggalLahirIso: string
 ): Promise<VerifiedParentPortofolioResult> {
   if (!isSupabaseConfigured()) {
@@ -4801,100 +5022,54 @@ export async function verifyPublicPortofolioOrtu(
     };
   }
 
-  const { data, error } = await supabase.rpc("verify_portofolio_ortu", {
-    p_id_anak: anakId,
-    p_tanggal_lahir: tanggalLahirIso,
-  });
+  const rawId = String(identifier).trim();
+  const isUuid = PORTOFOLIO_UUID_REGEX.test(rawId);
+  const anakId = !isUuid ? Number(rawId) : NaN;
 
-  if (!error && data && typeof data === "object") {
-    const payload = data as {
-      valid?: boolean;
-      anak?: {
-        id_anak: number;
-        nama_anak: string;
-        nomor_induk: string;
-        jenis_kelamin: string;
-        nama_kelas: string;
-      };
-      karya?: {
-        id_karya: number;
-        judul_karya: string;
-        file_dokumentasi: string;
-        keterangan: string;
-        tanggal_unggah?: string;
-        judul_kegiatan: string;
-        tema: string;
-        semester: string;
-        tahun_ajaran: string;
-      }[];
-    };
+  // Utamakan verifikasi server-side (rate-limited + signed URL berbatas waktu)
+  try {
+    const resp = await fetch("/api/portofolio/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        identifier: rawId,
+        tanggalLahir: tanggalLahirIso,
+      }),
+    });
 
-    if (!payload.valid || !payload.anak) {
-      return {
-        valid: false,
-        errorMessage:
-          "Tanggal lahir belum sesuai dengan data sekolah. Pastikan tanggal, bulan, dan tahun lahir anak sudah benar.",
-        karyaList: [],
-      };
+    const apiData = (await resp.json().catch(() => null)) as
+      | VerifiedParentPortofolioResult
+      | null;
+
+    if (apiData && typeof apiData.valid === "boolean") {
+      if (apiData.valid && apiData.anak) {
+        return {
+          valid: true,
+          anak: {
+            ...apiData.anak,
+            jenisKelamin: normalizeJenisKelamin(apiData.anak.jenisKelamin),
+          },
+          karyaList: Array.isArray(apiData.karyaList) ? apiData.karyaList : [],
+        };
+      }
+      if (resp.status === 401 || resp.status === 429 || resp.status === 400) {
+        return {
+          valid: false,
+          errorMessage: apiData.errorMessage,
+          karyaList: [],
+        };
+      }
     }
+  } catch {
+    // Lanjut ke fallback staf terautentikasi di bawah bila server route tidak tersedia
+  }
 
-    const karyaList = await Promise.all(
-      (payload.karya ?? []).map(
-        async (row): Promise<PortofolioKaryaDetailItem> => {
-          const docPath = row.file_dokumentasi ?? "";
-          let fileUrl: string | undefined;
-          if (docPath.includes("/")) {
-            const { data: signed } = await supabase.storage
-              .from("hasil-karya")
-              .createSignedUrl(docPath, 60 * 60 * 24);
-            if (signed?.signedUrl) {
-              fileUrl = signed.signedUrl;
-            } else {
-              const { data: pub } = supabase.storage
-                .from("hasil-karya")
-                .getPublicUrl(docPath);
-              fileUrl = pub?.publicUrl;
-            }
-          }
-          const namaFile = docPath.split("/").pop() || docPath || "karya.jpg";
-          return {
-            id: `sb-kry-${row.id_karya}`,
-            anakId,
-            judulKarya: row.judul_karya,
-            namaFile,
-            isPdf: namaFile.toLowerCase().endsWith(".pdf"),
-            fileUrl,
-            keterangan: row.keterangan ?? "",
-            tanggalLabel: row.tanggal_unggah
-              ? new Date(row.tanggal_unggah).toLocaleDateString("id-ID", {
-                  timeZone: "Asia/Jakarta",
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })
-              : "-",
-            judulKegiatan: row.judul_kegiatan,
-            temaKegiatan: row.tema,
-            semester: row.semester === "2" ? "2" : "1",
-            tahunAjaran: row.tahun_ajaran,
-          };
-        }
-      )
-    );
-
+  if (isUuid || Number.isNaN(anakId) || anakId <= 0) {
     return {
-      valid: true,
-      anak: {
-        idAnak: payload.anak.id_anak,
-        namaAnak: payload.anak.nama_anak,
-        nomorInduk:
-          (payload.anak as unknown as Record<string, unknown>).nisn
-            ? String((payload.anak as unknown as Record<string, unknown>).nisn)
-            : payload.anak.nomor_induk,
-        jenisKelamin: normalizeJenisKelamin(payload.anak.jenis_kelamin),
-        namaKelas: payload.anak.nama_kelas,
-      },
-      karyaList,
+      valid: false,
+      errorMessage:
+        "Gagal memverifikasi tautan portofolio. Pastikan migrasi SQL terbaru sudah dijalankan.",
+      karyaList: [],
     };
   }
 

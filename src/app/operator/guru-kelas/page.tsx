@@ -46,6 +46,7 @@ import {
   updateGuruInSupabase,
   updateKelasInSupabase,
 } from "@/lib/supabase/syncService";
+import { generateStrongInitialPassword } from "@/lib/utils/passwordGenerator";
 
 export default function OperatorGuruKelasPage() {
   const [tab, setTab] = useState<"guru" | "kelas">("guru");
@@ -59,7 +60,9 @@ export default function OperatorGuruKelasPage() {
   const [showGuruModal, setShowGuruModal] = useState(false);
   const [editingGuru, setEditingGuru] = useState<GuruCmsItem | null>(null);
   const [namaGuru, setNamaGuru] = useState("");
-  const [passwordGuru, setPasswordGuru] = useState("paud123");
+  const [passwordGuru, setPasswordGuru] = useState(() =>
+    generateStrongInitialPassword()
+  );
   const [nipGuru, setNipGuru] = useState("");
   const [noTelpGuru, setNoTelpGuru] = useState("");
   const [statusAktifGuru, setStatusAktifGuru] = useState(true);
@@ -130,7 +133,7 @@ export default function OperatorGuruKelasPage() {
   const openAddGuru = () => {
     setEditingGuru(null);
     setNamaGuru("");
-    setPasswordGuru("paud123");
+    setPasswordGuru(generateStrongInitialPassword());
     setNipGuru("");
     setNoTelpGuru("");
     setStatusAktifGuru(true);
@@ -157,6 +160,11 @@ export default function OperatorGuruKelasPage() {
 
     if (!namaGuru.trim()) {
       setGuruError("Nama lengkap guru wajib diisi.");
+      return;
+    }
+
+    if (!editingGuru && passwordGuru.trim().length < 8) {
+      setGuruError("Kata sandi awal minimal 8 karakter (huruf dan angka).");
       return;
     }
 

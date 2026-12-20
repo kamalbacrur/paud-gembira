@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { QrCodeSvg } from "@/components/ui/QrCodeSvg";
 import {
+  fetchAnakShareTokenFromSupabase,
   fetchPortofolioKaryaAnakFromSupabase,
   type PortofolioKaryaDetailItem,
 } from "@/lib/supabase/syncService";
@@ -61,8 +62,9 @@ export function PortofolioKaryaModal({
   const [zoomItem, setZoomItem] = useState<PortofolioKaryaDetailItem | null>(
     null
   );
+  const [shareToken, setShareToken] = useState<string | null>(null);
 
-  const portofolioUrl = buildPortofolioUrl(anak.id, {
+  const portofolioUrl = buildPortofolioUrl(shareToken ?? anak.id, {
     semester: semesterFilter === "Semua" ? null : semesterFilter,
   });
 
@@ -76,6 +78,11 @@ export function PortofolioKaryaModal({
 
   useEffect(() => {
     let cancelled = false;
+    fetchAnakShareTokenFromSupabase(anak.id)
+      .then((tok) => {
+        if (!cancelled && tok) setShareToken(tok);
+      })
+      .catch(() => {});
     fetchPortofolioKaryaAnakFromSupabase(anak.id)
       .then((rows) => {
         if (!cancelled) setItems(rows);

@@ -27,6 +27,7 @@ import {
 } from "@/lib/data/guruStore";
 import {
   fetchAnakDetailByIdFromSupabase,
+  fetchAnakShareTokenFromSupabase,
   fetchKelasCmsFromSupabase,
   fetchRaporByPeriodeForPdfFromSupabase,
   hydrateGuruDataFromSupabase,
@@ -234,9 +235,25 @@ function PdfPreviewContent() {
         ? "Kembali ke Dasbor Kepala"
         : "Kembali";
 
+  const [shareToken, setShareToken] = useState<string | null>(null);
   const semesterLabel: "1" | "2" = rapor?.semester === "2" ? "2" : "1";
   const detailAspek = rapor?.detailAspek ?? [];
-  const portofolioUrl = buildPortofolioUrl(anak.id || anakId, {
+
+  useEffect(() => {
+    const targetId = anak.id || anakId;
+    if (!targetId) return;
+    let cancelled = false;
+    fetchAnakShareTokenFromSupabase(targetId)
+      .then((tok) => {
+        if (!cancelled && tok) setShareToken(tok);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [anak.id, anakId]);
+
+  const portofolioUrl = buildPortofolioUrl(shareToken ?? (anak.id || anakId), {
     origin: originUrl,
     semester: semesterLabel,
   });

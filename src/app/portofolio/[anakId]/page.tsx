@@ -38,7 +38,14 @@ import {
 function PortofolioOrtuContent() {
   const params = useParams<{ anakId: string }>();
   const searchParams = useSearchParams();
-  const anakId = Number(params.anakId);
+  const rawIdentifier = String(params.anakId ?? "").trim();
+  const isUuidToken =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      rawIdentifier
+    );
+  const numericAnakId = !isUuidToken ? Number(rawIdentifier) : NaN;
+  const isValidIdentifier =
+    isUuidToken || (Number.isInteger(numericAnakId) && numericAnakId > 0);
   const initialSemParam = searchParams.get("sem");
 
   const [headerInfo, setHeaderInfo] = useState<PublicPortofolioHeader | null>(
@@ -63,7 +70,7 @@ function PortofolioOrtuContent() {
     useState<PortofolioKaryaDetailItem | null>(null);
 
   useEffect(() => {
-    if (!anakId || Number.isNaN(anakId)) {
+    if (!isValidIdentifier) {
       const t = window.setTimeout(() => {
         setHeaderInfo({
           found: false,
@@ -77,11 +84,11 @@ function PortofolioOrtuContent() {
     }
 
     let cancelled = false;
-    const sessionKey = `pg_ortu_dob_${anakId}`;
+    const sessionKey = `pg_ortu_dob_${rawIdentifier}`;
 
     const init = async () => {
       try {
-        const hdr = await fetchPublicPortofolioHeader(anakId);
+        const hdr = await fetchPublicPortofolioHeader(rawIdentifier);
         if (cancelled) return;
         setHeaderInfo(hdr);
 
@@ -91,7 +98,7 @@ function PortofolioOrtuContent() {
             : null;
         if (savedDob && hdr.found) {
           setTanggalLahir(savedDob);
-          const res = await verifyPublicPortofolioOrtu(anakId, savedDob);
+          const res = await verifyPublicPortofolioOrtu(rawIdentifier, savedDob);
           if (!cancelled && res.valid && res.anak) {
             setVerifiedData(res.anak);
             setKaryaList(res.karyaList);
@@ -109,7 +116,7 @@ function PortofolioOrtuContent() {
     return () => {
       cancelled = true;
     };
-  }, [anakId]);
+  }, [rawIdentifier, isValidIdentifier]);
 
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,7 +129,10 @@ function PortofolioOrtuContent() {
 
     setIsVerifying(true);
     try {
-      const res = await verifyPublicPortofolioOrtu(anakId, tanggalLahir.trim());
+      const res = await verifyPublicPortofolioOrtu(
+        rawIdentifier,
+        tanggalLahir.trim()
+      );
       if (!res.valid || !res.anak) {
         setVerifyError(
           res.errorMessage ??
@@ -131,7 +141,10 @@ function PortofolioOrtuContent() {
         return;
       }
       if (typeof window !== "undefined") {
-        window.sessionStorage.setItem(`pg_ortu_dob_${anakId}`, tanggalLahir.trim());
+        window.sessionStorage.setItem(
+          `pg_ortu_dob_${rawIdentifier}`,
+          tanggalLahir.trim()
+        );
       }
       setVerifiedData(res.anak);
       setKaryaList(res.karyaList);
@@ -142,7 +155,7 @@ function PortofolioOrtuContent() {
 
   const handleLockAgain = () => {
     if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(`pg_ortu_dob_${anakId}`);
+      window.sessionStorage.removeItem(`pg_ortu_dob_${rawIdentifier}`);
     }
     setVerifiedData(null);
     setKaryaList([]);

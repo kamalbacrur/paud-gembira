@@ -20,7 +20,7 @@ ON CONFLICT (id) DO UPDATE SET public = TRUE;
 -- 2. Fungsi Header Ringkas (sebelum verifikasi Tanggal Lahir — tidak membocorkan data sensitif)
 CREATE OR REPLACE FUNCTION public.get_portofolio_anak_header(p_id_anak INT)
 RETURNS JSONB
-LANGUAGE plpgsqlca
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
@@ -141,3 +141,60 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.get_portofolio_anak_header(INT) TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.verify_portofolio_ortu(INT, DATE) TO anon, authenticated, service_role;
+
+-- 4. Token acak UUID non-enumerable untuk menggantikan ID anak berurutan pada URL & QR Portofolio
+ALTER TABLE public.anak
+  ADD COLUMN IF NOT EXISTS share_token UUID NOT NULL DEFAULT gen_random_uuid();
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_anak_share_token
+  ON public.anak(share_token);
+
+CREATE OR REPLACE FUNCTION public.get_portofolio_anak_header_by_token(p_token UUID)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id_anak INT;
+BEGIN
+  SELECT id_anak INTO v_id_anak
+  FROM public.anak
+  WHERE share_token = p_token
+  LIMIT 1;
+
+  IF v_id_anak IS NULL THEN
+    RETURN jsonb_build_object('found', FALSE);
+  END IF;
+
+  RETURN public.get_portofolio_anak_header(v_id_anak);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_portofolio_ortu_by_token(
+  p_token UUID,
+  p_tanggal_lahir DATE
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id_anak INT;
+BEGIN
+  SELECT id_anak INTO v_id_anak
+  FROM public.anak
+  WHERE share_token = p_token
+  LIMIT 1;
+
+  IF v_id_anak IS NULL THEN
+    RETURN jsonb_build_object('valid', FALSE);
+  END IF;
+
+  RETURN public.verify_portofolio_ortu(v_id_anak, p_tanggal_lahir);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_portofolio_anak_header_by_token(UUID) TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.verify_portofolio_ortu_by_token(UUID, DATE) TO anon, authenticated, service_role;
